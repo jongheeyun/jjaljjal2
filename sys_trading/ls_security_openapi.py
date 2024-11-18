@@ -83,6 +83,87 @@ class LSSecurityOpenAPI:
             self.logger.error("토큰 발급 중 오류 발생: %s", str(e))
             raise ValueError("토큰 발급에 실패했습니다.") from e
 
+    def get_today_stock_data(self, symbol: str) -> dict[str, (str, float)]:
+        """
+        오늘 주가 데이터 조회
+        Args:
+            symbol (str): 종목 코드 (예: '005930' for 삼성전자)
+        Request Body
+            ELEMENT           TYPE         LENGTH   DESCRIPTION
+            t1102InBlock	  Object        -
+            - shcode	      String	    6       종목코드
+        Response Body
+            ELEMENT          TYPE    LENGTH  DESCRIPTION
+            t1102OutBlock    Object           -       아래 ELEMENT를 포함한 객체
+            - shcode         String   6       종목코드
+        Response Header
+            ELEMENT         TYPE    LENGTH  DESCRIPTION
+            content-type    String  100     "application/json; charset=utf-8"
+            tr_cd            String  10     LS증권 거래코드
+            tr_cont          String  1      연속거래 여부 (Y:연속, N:연속아님)
+            tr_cont_key      String  18     연속일 경우 그전에 내려온 연속키 값 올림 (연속 거래 Key)
+        Response Body
+            ELEMENT         TYPE    LENGTH  DESCRIPTION
+            t1102OutBlock   Object    -       아래 ELEMENT를 포함한 객체
+            - hname          String   20      한글명
+            - price          Number   8       현재가
+            - open           Number   8       시가
+            - high           Number   8       고가
+            - low            Number   8       저가
+            - sign           String   1       전일대비구분
+            - change         Number   8       전일대비
+            - diff           Number   6.2     등락율
+            - volume         Number   12      누적거래량
+            - value          Number   12      누적거래대금
+        """
+        try:
+            # API 엔드포인트 설정
+            path = "/stock/market-data"
+            url = f"{self.config['base_url']}/{path}"
+            # 요청 헤더 설정
+            headers = {
+                "content-type": "application/json; charset=utf-8",
+                "authorization": f"Bearer {self.token_info['access_token']}",
+                "tr_cd": "t1102",  # 주식현재가(시세) 조회 TR 코드
+                "tr_cont": "N",    # 연속 거래 여부
+                "tr_cont_key": ""  # 연속 거래 키
+            }
+            # 요청 바디 설정
+            request_body = {
+                "t1102InBlock": {
+                    "shcode": symbol,
+                }
+            }
+            # POST 요청 전송
+            response = requests.post(
+                url=url,
+                headers=headers,
+                json=request_body,
+                timeout=10
+            )
+            # 응답 처리
+            if response.status_code == 200:
+                data = response.json()
+                if 't1102OutBlock' in data:
+                    price_data = {
+                        'price': data['t1102OutBlock']['price'],
+                        'open': data['t1102OutBlock']['open'],
+                        'high': data['t1102OutBlock']['high'],
+                        'low': data['t1102OutBlock']['low'],
+                        'sign': data['t1102OutBlock']['sign'],
+                        'change': data['t1102OutBlock']['change'],
+                        'diff': data['t1102OutBlock']['diff'],
+                        'volume': data['t1102OutBlock']['volume'],
+                        'value': data['t1102OutBlock']['value']
+                    }
+                    return price_data
+            self.logger.error("오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
+            raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
+        except Exception as e:
+            self.logger.error("오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
+            raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
+
+
     def get_historical_stock_data(self, symbol: str) -> dict[str, (str, float)]:
         """
         지난 5년 동안의 주가 데이터를 DB에 저장하는 메서드
@@ -120,32 +201,20 @@ class LSSecurityOpenAPI:
             - date           String    Y        8
             - idx            Number    Y        4
             t1305OutBlock1  Object Array    Y   -       아래 ELEMENT를 포함한 객체 배열 
+            - shcode         String    Y        6	    종목코드
             - date           String    Y        8       일자
             - open           Number    Y        8       시가
+            - high           Number    Y        8       고가
             - low            Number    Y        8       저가
             - close          Number    Y        8       종가
             - sign           String    Y        1       전일대비 구분
-            - change         Number    Y        8       전일대비 증감액
-            - volume         Number    Y        12	    누적거래량(단위:주)
             - diff           Number    Y        6.2	    등락율
             - diff_vol       Number    Y        10.2	거래량 증가율
-            - chdegree       Number    Y        6.2     체결강도	
-            - sojinrate      Number    Y        6.2	    소진율
-            - changerate     Number    Y        6.2     회전률	
+            - volume         Number    Y        12	    누적거래량(단위:주)
+            - value          Number    Y        12	    누적거래대금 (단위:백만)
             - fpvolume       Number    Y        12      외국인순매수량(단위:주)
             - covolume       Number    Y        12      기관순매수량(단위:주)
-            - shcode         String    Y        6	    종목코드
-            - value          Number    Y        12	    누적거래대금 (단위:백만)
             - ppvolume       Number    Y        12	    개인순매수량 (단위:주)
-            - o_sign         String    Y        1	    시가대비 구분
-            - o_change       Number    Y        8	    시가대비 증감액
-            - o_diff         Number    Y        6.2	    시가대비 등락율
-            - h_sign         String    Y        1	    고가대비 구분
-            - h_change       Number    Y        8	    고가대비 증감액
-            - h_diff         Number    Y        6.2	    고가대비 등락율
-            - l_sign         String    Y        1	    저가대비 구분
-            - l_change       Number    Y        8	    저가대비 증감액
-            - l_diff         Number    Y        6.2	    저가대비 등락율
             - marketcap      Number    Y        12	    시가총액(단위:백만)
         """
         try:
@@ -167,12 +236,13 @@ class LSSecurityOpenAPI:
                     "dwmcode": 1,         # 1:일단위
                     "date": " ",          # 처음 조회시는 space
                     "idx": 0,            # 사용안함(space 하나)
-                    "cnt": 200             # 조회 개수 (1년은 약 245일)
+                    "cnt": 245      # 조회 개수 (1년은 약 245일)
                 }
             }
 
             all_data = []
-            for _ in range(2):
+            total_years = 1
+            for _ in range(total_years):
                 time.sleep(1)
                 # POST 요청 전송
                 response = requests.post(
@@ -195,24 +265,13 @@ class LSSecurityOpenAPI:
                                 'close': item['close'],
                                 'volume': item['volume'],
                                 'value': item['value'],
-                                'change_rate': item['changerate'],
+                                'diff': item['diff'],
                                 'diff_volume': item['diff_vol'],
                                 'market_cap': item['marketcap'],
                                 'foreign_investor_volume': item['fpvolume'],
                                 'institution_volume': item['covolume'],
                                 'individual_volume': item['ppvolume'],
-                                'sign': item['sign'],
-                                'change': item['change'],
-                                'diff': item['diff'],
-                                'o_sign': item['o_sign'],
-                                'o_change': item['o_change'],
-                                'o_diff': item['o_diff'],
-                                'h_sign': item['h_sign'],
-                                'h_change': item['h_change'],
-                                'h_diff': item['h_diff'],
-                                'l_sign': item['l_sign'],
-                                'l_change': item['l_change'],
-                                'l_diff': item['l_diff']
+                                'sign': item['sign']
                             }
                             all_data.append(price_data)
                     # 마지막 데이터의 날짜를 다음 요청의 기준일자로 설정
@@ -243,13 +302,20 @@ db = StockDB()
 ls_security_openapi = LSSecurityOpenAPI()
 screener = StockScreener()
 
-cnt = 0
-kospi_symbols = screener.get_n_kospi200_symbol_list(5)
-for (symbol, _, _) in kospi_symbols:
+kospi_symbols = screener.get_n_kospi200_symbol_list(2)
+for (symbol, _) in kospi_symbols:
+    print(symbol)
+    price_data = ls_security_openapi.get_today_stock_data(symbol)
+    print(price_data)
+'''
+for (symbol, _) in kospi_symbols:
+    print(symbol)
     price_data = ls_security_openapi.get_historical_stock_data(symbol)
-    db.store_stock_data(price_data)
-    cnt += 1
-    if cnt > 2:
-        break
-    print(f"처리된 종목 수: {cnt}")
+    print(price_data)
+    #db.store_stock_data(price_data)
+for (symbol, _) in kospi_symbols:
+    data = db.get_stock_data(symbol, '20241101', '20241118')
+    for item in data:
+        print(item)
+'''
 db.close()

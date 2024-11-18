@@ -25,14 +25,14 @@ class StockScreener:
 
     def get_kospi200_symbol_list(self) -> List[Tuple[str, str]]:
         """KOSPI200 종목 코드 읽어오기"""
-        file_path = 'kospi200.csv'
+        file_path = 'screener/kospi200.csv'
         df = pd.read_csv(file_path)
         df['종목코드'] = df['종목코드'].astype(str).str.zfill(6) # + '.KS'
         return df[['종목코드', '종목명']].values.tolist() 
 
     def get_kosdaq150_symbol_list(self) -> List[Tuple[str, str]]:
         """KOSDAQ150 종목 코드 읽어오기"""
-        file_path = 'kosdaq150.csv'
+        file_path = 'screener/kosdaq150.csv'
         df = pd.read_csv(file_path)
         df['종목코드'] = df['종목코드'].astype(str).str.zfill(6) # + '.KQ'
         return df[['종목코드', '종목명']].values.tolist() 
@@ -47,7 +47,7 @@ class StockScreener:
 
     def get_earning_surp_symbol_list(self) -> List[Tuple[str, str]]:
         """어닝서프라이즈 종목 읽어오기"""
-        file_path = "earning_surp.csv"
+        file_path = "screener/earning_surp.csv"
         return pd.read_csv(file_path).values.tolist()
 
     ####################################################################################

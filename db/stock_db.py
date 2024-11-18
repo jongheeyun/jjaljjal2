@@ -88,6 +88,19 @@ class StockDB:
         ]
         self.cursor.executemany(insert_query, values)
         self.conn.commit()
+    
+    def get_stock_data(self, symbol: str, start_date: str, end_date: str): 
+        """주식 가격 데이터 조회
+        Args:
+            symbol (str): 종목코드 (예: '005930')
+            start_date (str): 시작일 (YYYYMMDD)
+            end_date (str): 종료일 (YYYYMMDD)
+        Returns:
+            List[Tuple[str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float, float]]: 
+        """
+        query = "SELECT * FROM stock_price WHERE symbol=? AND date BETWEEN ? AND ?"
+        self.cursor.execute(query, (symbol, start_date, end_date))
+        return self.cursor.fetchall()
 
     def close(self):
         """데이터베이스 연결 종료"""
