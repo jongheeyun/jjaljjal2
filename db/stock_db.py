@@ -28,22 +28,21 @@ class StockDB:
         self.cursor.execute("""
         CREATE TABLE IF NOT EXISTS stock_price (
             symbol TEXT,                      -- 종목코드
+            name TEXT,                       -- 종목이름
             date DATE,                        -- 날짜
+            close REAL,                       -- 종가
             open REAL,                        -- 시가
             high REAL,                        -- 고가
             low REAL,                         -- 저가
-            close REAL,                       -- 종가
             volume BIGINT,                    -- 거래량
-            value BIGINT,                     -- 거래대금
-            change_rate REAL,                 -- 등락률
             diff_volume REAL,                 -- 거래량 전일비
+            value BIGINT,                     -- 거래대금
+            diff REAL,                        -- 등락률
             market_cap BIGINT,                -- 시가총액
             foreign_investor_volume BIGINT,    -- 외국인 순매수
             institution_volume BIGINT,         -- 기관 순매수
             individual_volume BIGINT,          -- 개인 순매수
             sign INTEGER,                      -- 전일대비구분
-            change REAL,                       -- 전일대비
-            diff REAL,                        -- 등락폭
             PRIMARY KEY (symbol, date)
         )
         """)
@@ -51,22 +50,24 @@ class StockDB:
         self.cursor.execute("CREATE INDEX IF NOT EXISTS idx_stock_price_date ON stock_price(date)")
         self.conn.commit()
 
-    def store_stock_data(self, result: dict):
+    def store_stock_data(self, data: dict):
         """주식 가격 데이터 저장"""
-        symbol = result['symbol']
-        data_list = result['data']
+        symbol = data['symbol']
+        name = data['name']
+        data_list = data['data']
         # 데이터 삽입을 위한 SQL 쿼리
         insert_query = """
         INSERT OR REPLACE INTO stock_price (
-            symbol, date, open, high, low, close, volume, value,
-            change_rate, diff_volume, market_cap, foreign_investor_volume,
-            institution_volume, individual_volume, sign, change, diff
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            symbol, name, date, open, high, low, close, volume, value,
+            diff_volume, market_cap, foreign_investor_volume,
+            institution_volume, individual_volume, sign, diff
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) 
         """
         # 데이터 변환 및 삽입
         values = [
             (
                 symbol,
+                name,
                 item['date'],
                 item['open'],
                 item['high'],
@@ -74,14 +75,12 @@ class StockDB:
                 item['close'],
                 item['volume'],
                 item['value'],
-                item['change_rate'],
                 item['diff_volume'],
                 item['market_cap'],
                 item['foreign_investor_volume'],
                 item['institution_volume'],
                 item['individual_volume'],
                 item['sign'],
-                item['change'],
                 item['diff']
             )
             for item in data_list
@@ -96,7 +95,7 @@ class StockDB:
             start_date (str): 시작일 (YYYYMMDD)
             end_date (str): 종료일 (YYYYMMDD)
         Returns:
-            List[Tuple[str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float, float]]: 
+            List[Tuple[str, str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float]]: 
         """
         query = "SELECT * FROM stock_price WHERE symbol=? AND date BETWEEN ? AND ?"
         self.cursor.execute(query, (symbol, start_date, end_date))
