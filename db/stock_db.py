@@ -27,7 +27,7 @@ class StockDB:
 
         self.cursor.execute("""
         CREATE TABLE IF NOT EXISTS stock_price (
-            symbol TEXT,                      -- 종목코드
+            ticker TEXT,                      -- 종목코드
             name TEXT,                       -- 종목이름
             date DATE,                        -- 날짜
             close REAL,                       -- 종가
@@ -43,7 +43,7 @@ class StockDB:
             institution_volume BIGINT,         -- 기관 순매수
             individual_volume BIGINT,          -- 개인 순매수
             sign INTEGER,                      -- 전일대비구분
-            PRIMARY KEY (symbol, date)
+            PRIMARY KEY (ticker, date)
         )
         """)
         # 인덱스 생성
@@ -52,13 +52,13 @@ class StockDB:
 
     def store_stock_data(self, data: dict):
         """주식 가격 데이터 저장"""
-        symbol = data['symbol']
+        ticker = data['ticker']
         name = data['name']
         data_list = data['data']
         # 데이터 삽입을 위한 SQL 쿼리
         insert_query = """
         INSERT OR REPLACE INTO stock_price (
-            symbol, name, date, open, high, low, close, volume, value,
+            ticker, name, date, open, high, low, close, volume, value,
             diff_volume, market_cap, foreign_investor_volume,
             institution_volume, individual_volume, sign, diff
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) 
@@ -66,7 +66,7 @@ class StockDB:
         # 데이터 변환 및 삽입
         values = [
             (
-                symbol,
+                ticker,
                 name,
                 item['date'],
                 item['open'],
@@ -88,17 +88,18 @@ class StockDB:
         self.cursor.executemany(insert_query, values)
         self.conn.commit()
     
-    def get_stock_data(self, symbol: str, start_date: str, end_date: str): 
+    def get_stock_data(self, tickers: List[str], start_date: str, end_date: str):
         """주식 가격 데이터 조회
         Args:
-            symbol (str): 종목코드 (예: '005930')
+            tickers (List[str]): 종목코드 리스트 (예: ['005930', '000660'])
             start_date (str): 시작일 (YYYYMMDD)
             end_date (str): 종료일 (YYYYMMDD)
         Returns:
             List[Tuple[str, str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float]]: 
+            예: [('005930', '삼성전자', '20241118', 50500, 50500, 50500, 50500, 1000, 100000000, 0.0, 1000000000000, 0, 0, 0, 0, 0.0)]
         """
-        query = "SELECT * FROM stock_price WHERE symbol=? AND date BETWEEN ? AND ?"
-        self.cursor.execute(query, (symbol, start_date, end_date))
+        query = "SELECT * FROM stock_price WHERE ticker IN ({}) AND date BETWEEN ? AND ?".format(', '.join(['?'] * len(tickers)))
+        self.cursor.execute(query, tuple(tickers) + (start_date, end_date))
         return self.cursor.fetchall()
 
     def close(self):

@@ -41,19 +41,19 @@ class LSSecurityOpenAPI:
     # PUBLIC METHODS
     ##########################################################
 
-    def get_today_stock_data(self, symbol: str) -> dict[str, (str, float)]:
+    def get_current_stock_data(self, symbol: str) -> dict[str, (str, float)]:
         """
-        오늘 주가 데이터 조회
+        Current stock price data
         Args:
             symbol (str): 종목 코드 (예: '005930' for 삼성전자)
         Request Body
             ELEMENT           TYPE         LENGTH   DESCRIPTION
             t1102InBlock	  Object        -
-            - shcode	      String	    6       종목코드
+            - shcode	      String	    6       Symbol
         Response Body
             ELEMENT          TYPE    LENGTH  DESCRIPTION
             t1102OutBlock    Object           -       아래 ELEMENT를 포함한 객체
-            - shcode         String   6       종목코드
+            - shcode         String   6       Symbol
         Response Header
             ELEMENT         TYPE    LENGTH  DESCRIPTION
             content-type    String  100     "application/json; charset=utf-8"
@@ -104,15 +104,15 @@ class LSSecurityOpenAPI:
                 data = response.json()
                 if 't1102OutBlock' in data:
                     price_data = {
-                        'price': data['t1102OutBlock']['price'],
                         'open': data['t1102OutBlock']['open'],
                         'high': data['t1102OutBlock']['high'],
                         'low': data['t1102OutBlock']['low'],
+                        'price': data['t1102OutBlock']['price'],
+                        'volume': data['t1102OutBlock']['volume'],
+                        'value': data['t1102OutBlock']['value'],
+                        'diff': data['t1102OutBlock']['diff'],
                         'sign': data['t1102OutBlock']['sign'],
                         'change': data['t1102OutBlock']['change'],
-                        'diff': data['t1102OutBlock']['diff'],
-                        'volume': data['t1102OutBlock']['volume'],
-                        'value': data['t1102OutBlock']['value']
                     }
                     return price_data
             self.logger.error("오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
@@ -122,7 +122,7 @@ class LSSecurityOpenAPI:
             raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
 
 
-    def get_historical_stock_data(self, symbol: str, name: str) -> dict[str, (str, float)]:
+    def get_historical_stock_data(self, ticker: str, name: str) -> dict[str, (str, float)]:
         """
         지난 5년 동안의 주가 데이터를 DB에 저장하는 메서드
         Args:
@@ -191,7 +191,7 @@ class LSSecurityOpenAPI:
             # 요청 바디 설정
             request_body = {
                 "t1305InBlock": {
-                    "shcode": symbol,     # 종목코드
+                    "shcode": ticker,     # 종목코드
                     "dwmcode": 1,         # 1:일단위
                     "date": " ",          # 처음 조회시는 space
                     "idx": 0,            # 사용안함(space 하나)
@@ -237,7 +237,7 @@ class LSSecurityOpenAPI:
                     request_body["t1305InBlock"]["date"] = next_date
             # 전체 수집된 데이터를 결과 딕셔너리에 저장
             result = {
-                'symbol': symbol,
+                'ticker': ticker,
                 'name': name,
                 'data': all_data
             }
@@ -247,11 +247,11 @@ class LSSecurityOpenAPI:
                 df = pd.DataFrame(result['data'])
                 # 저장할 디렉토리 생성
                 output_dir = 'data'
-                filename = f"stock_{result['symbol']}_{result['name']}.csv"
+                filename = f"stock_{result['ticker']}_{result['name']}.csv"
                 filepath = os.path.join(output_dir, filename)
                 # CSV 파일로 저장
                 df.to_csv(filepath, index=False, encoding='utf-8-sig')
-            _save_to_csv(result)
+
             return result
         except Exception as e:
             self.logger.error("주가 데이터 조회 중 오류 발생: %s", str(e))
@@ -312,14 +312,19 @@ class LSSecurityOpenAPI:
 ####################################################################################
 # MAIN
 ####################################################################################
-db = StockDB()
-ls_security_openapi = LSSecurityOpenAPI()
-screener = StockScreener()
+    def create_stock_database(self):
+        db = StockDB()
+        ls_security_openapi = LSSecurityOpenAPI()
+        screener = StockScreener()
 
-#kospi_symbols = screener.get_n_kospi200_symbol_list(2)
-kospi_symbols = screener.get_kospi200_symbol_list()
-for (symbol, name) in kospi_symbols:
-    print(f"{symbol} - {name}")
-    price_data = ls_security_openapi.get_historical_stock_data(symbol, name)
-    db.store_stock_data(price_data)
-db.close()
+        kospi_tickers = screener.get_kospi200_tickers()
+        kosdaq_tickers = screener.get_kosdaq150_tickers()
+        all_tickers = kospi_tickers + kosdaq_tickers
+        for (ticker, name) in all_tickers:
+            print(f"{ticker} - {name}")
+            price_data = ls_security_openapi.get_historical_stock_data(ticker, name)
+            db.store_stock_data(price_data)
+        db.close()
+
+ls_security_openapi = LSSecurityOpenAPI()
+ls_security_openapi.create_stock_database()

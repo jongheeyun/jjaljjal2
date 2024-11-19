@@ -18,7 +18,7 @@ import time
 import requests_cache
 
 from macro import Macro
-from quant.quant import Quant
+from quant.quant_strategy import Quant
 
 # nest_asyncio 적용
 nest_asyncio.apply()
