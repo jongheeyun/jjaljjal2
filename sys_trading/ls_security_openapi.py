@@ -41,6 +41,104 @@ class LSSecurityOpenAPI:
     # PUBLIC METHODS
     ##########################################################
 
+    def get_stock_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, cts_ordno: str) -> dict:
+        """
+        주식체결/미체결 주문상태 조회
+        Args:
+            ticker (str): 종목코드
+            chegb (str): 체결구분 "0":전체 "1":체결 "2":미체결
+            medosu (str): 매매구분 "0":전체 "1":매도 "2":매수
+            sortgb (str): 정렬순서 "1":주문번호 역순 "2":주문번호 순
+            cts_ordno (str): 연속조회시 OutBlock의 동일필드 입력 주문번호
+
+        Request Header
+            Element        type   Required Length Description
+            content-type   String Y        100    "application/json; charset=utf-8" 컨텐츠타입
+            authorization  String Y        1000   Access Token을 설정하기 위한 Request Heaeder Parameter 접근토큰
+            tr_cd          String Y        10     "t0425" 거래 CD
+            tr_cont        String Y        1      "Y":연속○ "N":연속× 연속 거래 여부
+            tr_cont_key    String Y        18     연속일 경우 그전에 내려온 연속키 값 올림
+            mac_address    String Y        12     MAC 주소 법인인 경우 필수 세팅
+        Request Body
+            Element        type   Required Length Description
+            t0425InBlock   t0425InBlock Object    아래 속성을 포함하는 t0425InBlock 객체
+            -expcode       String Y        12     종목번호
+            -chegb         String Y        1      "0":전체 "1":체결 "2":미체결 체결구분
+            -medosu        String Y        1      "0":전체 "1":매도 "2":매수 매매구분
+            -sortgb        String Y        1      "1":주문번호 역순 "2":주문번호 순 정렬순서
+            -cts_ordno     String Y        10     연속조회시 OutBlock의 동일필드 입력 주문번호 
+        Response Header
+            Element type Required Length Description
+            content-type String Y 100 "application/json; charset=utf-8"
+            tr_cd String Y 10 "t0425" 거래 CD
+            tr_cont String Y 1 "Y":연속○ "N":연속× 연속 거래 여부
+            tr_cont_key String Y 18 연속일 경우 그전에 내려온 연속키 값 올림
+        Response Body
+            Element type Required Length Description
+            t0425OutBlock t0425OutBlock Object Y 아래 속성을 포함하는 t0425OutBlock 객체
+            -tqty Number Y 18 총주문수량
+            -tcheqty Number Y 18 총체결수량
+            -tordrem Number Y 18 총미체결수량
+            -cmss Number Y 18 추정수수료
+            -tamt Number Y 18 총주문금액
+            -tmdamt Number Y 18 총매도체결금액
+            -tmsamt Number Y 18 총매수체결금액
+            -cts_ordno String Y 10 주문번호
+            t0425OutBlock1 t0425OutBlock1 Object Array Y 아래 속성을 포함하는 t0425OutBlock1 객체
+            -ordno Number Y 10 주문번호
+            -expcode String Y 12 종목번호
+            -medosu String Y 10 구분
+            -qty Number Y 9 주문수량
+            -price Number Y 9 주문가격
+            -cheqty Number Y 9 체결수량
+            -cheprice Number Y 9 체결가격
+            -ordrem Number Y 9 미체결잔량
+            -cfmqty Number Y 9 확인수량
+            -status String Y 10 상태
+            -ordgb String Y 20 유형
+            -ordtime String Y 8 주문시간
+            -price1 Number Y 8 현재가
+            -orggb String Y 2 주문구분
+        """
+        try:
+            # API 엔드포인트 설정
+            path = "/stock/order"
+            url = f"{self.config['base_url']}/{path}"
+            # 요청 헤더 설정
+            headers = {
+                "content-type": "application/json; charset=utf-8",
+                "authorization": f"Bearer {self.token_info['access_token']}",
+                "tr_cd": "t0425",
+                "tr_cont": "N",
+                "tr_cont_key": ""
+            }
+            # 요청 바디 설정
+            request_body = {
+                "t0425InBlock": {
+                    "expcode": ticker,
+                    "chegb": chegb,
+                    "medosu": medosu,
+                    "sortgb": sortgb,
+                    "cts_ordno": cts_ordno
+                }
+            }
+            # POST 요청 전송
+            response = requests.post(
+                url=url,
+                headers=headers,
+                json=request_body,
+                timeout=10
+            )
+            # 응답 처리
+            if response.status_code == 200:
+                order_status = response.json()
+                print(order_status)
+                return order_status
+        except Exception as e:
+            self.logger.error("주식체결/미체결 주문상태 조회 중 오류 발생: %s", str(e))
+            raise ValueError("주식체결/미체결 주문상태 조회에 실패했습니다.") from e
+
+
     def check_order_status(self, ord_no: str) -> dict:
         """
         현물계좌 주문체결내역 조회
@@ -607,7 +705,12 @@ class LSSecurityOpenAPI:
             db.store_stock_data(price_data)
         db.close()
 
+
+ticker = "005930"
 ls_security_openapi = LSSecurityOpenAPI()
 #ls_security_openapi.create_stock_database()
 #ls_security_openapi.get_account_balance()
-ls_security_openapi.order_stock("005930", 100, 56000, "2", "00")
+order_result = ls_security_openapi.order_stock(ticker, 100, 56000, "2", "00")
+print(order_result)
+order_status = ls_security_openapi.get_stock_order_status(ticker, "0", "0", "1", order_result['OrdNo'])
+print(order_status)
