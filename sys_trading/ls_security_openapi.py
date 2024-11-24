@@ -410,7 +410,8 @@ class LSSecurityOpenAPI:
                     "available_withdrawal": data['CSPAQ12200OutBlock2']['MnyoutAbleAmt'],
                     "total_investment": data['CSPAQ12200OutBlock2']['InvstOrgAmt'],
                     "total_profit_loss": data['CSPAQ12200OutBlock2']['InvstPlAmt'],
-                    "available_margin": data['CSPAQ12200OutBlock2']['Dps']
+                    "available_margin": data['CSPAQ12200OutBlock2']['Dps'],
+                    "invest_profit_rate": data['CSPAQ12200OutBlock2']['PnlRat']
                 }
                 return account_balance
             else:
@@ -501,12 +502,13 @@ class LSSecurityOpenAPI:
             raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
 
 
-    def get_historical_stock_data(self, ticker: str, name: str) -> dict[str, (str, float)]:
+    def get_historical_stock_data(self, ticker: str, name: str, cnt: int) -> dict[str, (str, float)]:
         """
         지난 5년 동안의 주가 데이터를 DB에 저장하는 메서드
         Args:
-            symbol (str): 종목 코드 (예: '005930' for 삼성전자)
+            ticker (str): 종목 코드 (예: '005930' for 삼성전자)
             name (str): 종목 이름
+            cnt (int): 조회 개수 (1년은 약 245일)
         Raises:
             ValueError: API 호출 실패 시 발생
             
@@ -574,7 +576,7 @@ class LSSecurityOpenAPI:
                     "dwmcode": 1,         # 1:일단위
                     "date": " ",          # 처음 조회시는 space
                     "idx": 0,            # 사용안함(space 하나)
-                    "cnt": 245      # 조회 개수 (1년은 약 245일)
+                    "cnt": cnt      # 조회 개수 (1년은 약 245일)
                 }
             }
 
@@ -688,10 +690,12 @@ class LSSecurityOpenAPI:
             self.logger.error("토큰 발급 중 오류 발생: %s", str(e))
             raise ValueError("토큰 발급에 실패했습니다.") from e
 
+
+
 ####################################################################################
 # MAIN
 ####################################################################################
-    def create_stock_database(self):
+    def create_stock_database(self, cnt: int):
         db = StockDB()
         ls_security_openapi = LSSecurityOpenAPI()
         screener = StockScreener()
@@ -701,16 +705,17 @@ class LSSecurityOpenAPI:
         all_tickers = kospi_tickers + kosdaq_tickers
         for (ticker, name) in all_tickers:
             print(f"{ticker} - {name}")
-            price_data = ls_security_openapi.get_historical_stock_data(ticker, name)
+            price_data = ls_security_openapi.get_historical_stock_data(ticker, name, cnt)
             db.store_stock_data(price_data)
         db.close()
 
-
-ticker = "005930"
 ls_security_openapi = LSSecurityOpenAPI()
+"""
+ticker = "005930"
 #ls_security_openapi.create_stock_database()
 #ls_security_openapi.get_account_balance()
 order_result = ls_security_openapi.order_stock(ticker, 100, 56000, "2", "00")
 print(order_result)
 order_status = ls_security_openapi.get_stock_order_status(ticker, "0", "0", "1", order_result['OrdNo'])
 print(order_status)
+"""

@@ -1,131 +1,100 @@
-from matplotlib import pyplot as plt
-import matplotlib.font_manager as fm
-import pandas as pd
-import yfinance as yf
-from datetime import datetime, timedelta
-from typing import List, Tuple
-
-# from telegram.ext import ApplicationBuilder, ContextTypes
-from telegram import Bot
-import nest_asyncio
 import asyncio
-from collections import Counter
-from db.stock_db import StockInfoDB
+import sys_trading.ls_security_openapi as ls_api
+from db.stock_db import StockDB
 from screener.stock_screener import StockScreener
-
-# from stock_updown_ratio import StockUpDownRatio
-import time
-import requests_cache
-
-from macro import Macro
-from quant.quant_strategy import Quant
-
-# nest_asyncio 적용
-nest_asyncio.apply()
-
-# 텔레그램 봇 설정
-BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
-CHAT_ID = "67612254"
+from quant.market_trend import MarketTrend
+from telegram import Bot
 
 
-async def check_kospi200():
-    '''
-    stock_db = StockInfoDB()
-    all_stocks = stock_db.fetch_stock_info_all()
-    '''
-    bot = Bot(token=BOT_TOKEN)
-    kospi200_tickers = StockScreener.kospi200()
-    stock_data = await fetch_stock_data_from_yf(kospi200_tickers, "2021-01-01")
-    kospi_data = await fetch_kospi_index("2021-01-01")
+class JjalJjalE:
+    T_BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
+    T_CHAT_ID = "67612254"
 
-    daily_bullish_stocks = []
-    weekly_bullish_stocks = []
-    over_60ma_stocks = []
-    quant_strategy1_stocks = []
-    num_of_stocks = 0
+    def __init__(self):
+        self.db = StockDB()
+        self.ls_openapi = ls_api.LSSecurityOpenAPI()
+        self.screener = StockScreener()
+        self.t_bot = Bot(token=self.T_BOT_TOKEN)
+        self.kospi_tickers = self.screener.get_kospi200_tickers()
+        self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
+        self.all_tickers = self.kospi_tickers + self.kosdaq_tickers
 
-    for ticker, name, daily_data in stock_data:
-        if daily_data.empty:
-            continue
+    ######################################################
+    # Public Methods
+    ######################################################
 
-        num_of_stocks += 1
-        print(f"{num_of_stocks} {ticker} {name}")
+    def update_recent_stock_data(self, recent_days: int=1):
+        """
+        최근 주가 데이터를 DB에 저장하는 메서드
+        Args:
+            recent_days (int): 최근 몇 일간의 데이터를 조회할지 결정하는 인자
+        """
+        for (ticker, name) in self.all_tickers:
+            print(f"{ticker} - {name}")
+            price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
+            self.db.store_stock_data(price_data)
+        self.db.close()
+        print("최근 주식 정보가 업데이트되었습니다.")
 
-        quant= Quant(daily_data, kospi_data)
+    def display_account_info(self):
+        """
+        계좌 정보를 출력하는 함수
+        """
+        account_info = self.ls_openapi.get_account_balance()
+        print("\n\033[94m[계좌 정보]\033[0m")
+        print(f"◼︎ 계좌번호: {account_info['account_number']}")
+        print(f"◼︎ 예수금: {account_info['available_margin']:,.0f}원")
+        print(f"◼︎ 현금주문가능금액: {account_info['available_cash']:,.0f}원")
+        print(f"◼︎ 출금가능금액: {account_info['available_withdrawal']:,.0f}원")
+        print(f"◼︎ 잔고평가금액: {account_info['total_investment']:,.0f}원")
+        print(f"◼︎ 투자원금: {account_info['total_investment']:,.0f}원")
+        print(f"◼︎ 투자손익금액: {account_info['total_profit_loss']:,.0f}원")
+        print(f"◼︎ 투자손익율: {float(account_info['invest_profit_rate']):.1f}%")
 
-        # 일봉 정배열 종목 수집
-        if quant.is_daily_bullish():
-            daily_bullish_stocks.append((ticker, name, get_naver_finance_url(ticker)))
-        # 주봉 정배열 종목 수집
-        if quant.is_weekly_bullish():
-            weekly_bullish_stocks.append((ticker, name, get_naver_finance_url(ticker)))
-        # 60주선 돌파 종목 수집
-        if quant.is_today_close_over_60ma():
-            over_60ma_stocks.append((ticker, name, get_naver_finance_url(ticker)))
+
+    async def check_market_trend(self):
+        # 시장 추세를 확인하는 함수
+        ticker_list = []
+        for (ticker, _) in self.all_tickers:
+            ticker_list.append(ticker)
+        market_trend = MarketTrend()
+        await self._send_telegram_image(market_trend.stock_up_down_count(ticker_list))
+        await self._send_telegram_image(market_trend.vix_index())
+        print("시장 추세가 확인되었습니다.\n")
+
+    ######################################################
+    # Private Methods
+    ######################################################
+
+    async def _send_telegram_message(self, message: str):
+        await self.t_bot.send_message(chat_id=self.T_CHAT_ID, text=message)
+
+    async def _send_telegram_image(self, image_path: str):
+        await self.t_bot.send_photo(chat_id=self.T_CHAT_ID, photo=open(image_path, 'rb'))
+
     
-    # 선정된 종목을 텔레그램으로 전송
-    await send_message(bot, "🔥 일봉 이평선 정배열", daily_bullish_stocks)
-    await send_message(bot, "📈 주봉 이평선 정배열", weekly_bullish_stocks)
-    await send_message(bot, "📈 60MA 돌파", over_60ma_stocks)
-    await send_image(bot, Macro().get_vix_index())
-
-
-async def fetch_stock_data_from_yf(tickers, start_date: str) -> List[Tuple[str, str, pd.DataFrame]]:
-    today = datetime.now().date()
-    end_date = today + timedelta(days=1)
-    
-    stock_data = []
-    for ticker, name in tickers:
-        data = yf.download(ticker, start=start_date, end=end_date.strftime("%Y-%m-%d"))
-        stock_data.append((ticker, name, data))
-        await asyncio.sleep(0.1)  # 요청 사이에 짧은 지연 추가
-    return stock_data
-
-
-async def fetch_kospi_index(start_date: str) -> pd.DataFrame:
-    """KOSPI 지수 데이터를 가져오는 함수
-    Returns:
-        pd.DataFrame: KOSPI 지수 데이터 (시가, 고가, 저가, 종가, 거래량 포함)
-    """
-    today = datetime.now().date()
-    end_date = today + timedelta(days=1)
-    
-    try:
-        kospi_data = yf.download(
-            "^KS11",  # KOSPI 지수의 Yahoo Finance 티커
-            start=start_date,
-            end=end_date.strftime("%Y-%m-%d")
-        )
-        await asyncio.sleep(0.1)  # API 요청 제한 고려
-        return kospi_data
-    except Exception as e:
-        print(f"KOSPI 지수 데이터 다운로드 중 오류 발생: {e}")
-        return pd.DataFrame()
-
-
-def get_naver_finance_url(ticker) -> str:
-    naver_finance_url = "https://finance.naver.com/item/main.naver?code="
-    return f"{naver_finance_url}{ticker[0:6]}"
-
-
-async def send_image(bot, image_path):
-    if (image_path):
-        await bot.send_photo(chat_id=CHAT_ID, photo=open(image_path, "rb"))
-
-
-async def send_message(bot, title, stocks):
-    if (stocks):
-        message = f"{title}\n\n"
-        for _, name, url in stocks:
-            message = message + f"{name}: {url}\n"
-        await bot.send_message(chat_id=CHAT_ID, text=message)
-
-
-async def main():
-    await check_kospi200()
-    return
-
+async def main_menu():
+    jje = JjalJjalE()
+    while True:
+        print("\n주식 매매 프로그램")
+        print("1. 계좌 정보")
+        print("2. 오늘자 주식정보 업데이트")
+        print("3. 시장 추세 확인")
+        print("99. 종료")
+        
+        choice = input("원하는 메뉴의 숫자를 입력하세요: ")
+        
+        if choice == '1':
+            jje.display_account_info()
+        elif choice == '2':
+            jje.update_recent_stock_data()
+        elif choice == '3':
+            await jje.check_market_trend()
+        elif choice == '99':
+            print("프로그램을 종료합니다.")
+            break
+        else:
+            print("잘못된 입력입니다. 다시 시도하세요.")
 
 if __name__ == "__main__":
-    loop = asyncio.get_event_loop()
-    loop.run_until_complete(main())
+    asyncio.run(main_menu())
