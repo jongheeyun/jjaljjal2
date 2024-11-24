@@ -4,6 +4,7 @@ from db.stock_db import StockDB
 from screener.stock_screener import StockScreener
 from quant.market_trend import MarketTrend
 from telegram import Bot
+import json
 
 
 class JjalJjalE:
@@ -53,12 +54,21 @@ class JjalJjalE:
 
 
     async def check_market_trend(self):
-        # 시장 추세를 확인하는 함수
-        ticker_list = []
-        for (ticker, _) in self.all_tickers:
-            ticker_list.append(ticker)
         market_trend = MarketTrend()
-        await self._send_telegram_image(market_trend.stock_up_down_count(ticker_list))
+
+        daily_bullish_stocks = market_trend.find_daily_bullish_alignment(self.all_tickers)
+        daily_bullish_stocks = [f"{name} {url}" for _, name, url in daily_bullish_stocks]
+        if daily_bullish_stocks:
+            daily_bullish_stocks = "[일봉 정배열 종목]\n\n" + "\n".join(daily_bullish_stocks)
+            await self._send_telegram_message(daily_bullish_stocks)
+
+        weekly_bullish_stocks = market_trend.find_weekly_bullish_alignment(self.all_tickers)
+        weekly_bullish_stocks = [f"{name} {url}" for _, name, url in weekly_bullish_stocks]
+        if weekly_bullish_stocks:
+            weekly_bullish_stocks = "[주봉 정배열 종목]\n\n" + "\n".join(weekly_bullish_stocks)
+            await self._send_telegram_message(weekly_bullish_stocks)
+
+        await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
         await self._send_telegram_image(market_trend.vix_index())
         print("시장 추세가 확인되었습니다.\n")
 
