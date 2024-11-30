@@ -70,7 +70,7 @@ class QuantBacktesting:
         # Adjust start_date to be 10 weeks before the original start_date
         adjusted_start_date = (datetime.strptime(self.start_date, "%Y%m%d") - timedelta(weeks=10)).strftime("%Y%m%d")
         test_stock_data = db.get_stock_data(test_stock_tickers, adjusted_start_date, self.end_date)
-        test_stock_df = self._convert_db_data_to_df(test_stock_data)
+        test_stock_df = db.convert_db_data_to_df(test_stock_data)
 
         dates = test_stock_df.index.unique()
         for i in range(1, len(dates)):
@@ -146,19 +146,6 @@ class QuantBacktesting:
         plt.xticks(rotation=45)
         plt.tight_layout()
         plt.savefig("daily_account_profit.png")
-
-    def _convert_db_data_to_df(self, db_data):
-        ''' Convert DB data to DataFrame '''
-        df = pd.DataFrame(db_data, columns=[
-            'ticker', 'name', 'date', 'close', 'open', 'high', 'low', 
-            'volume', 'value', 'diff_volume', 'market_cap', 
-            'foreign_investor_volume', 'institution_volume', 
-            'individual_volume', 'sign', 'diff'
-        ])
-        # Convert date format from YYYYMMDD to datetime
-        df['date'] = pd.to_datetime(df['date'], format='%Y%m%d')
-        df.set_index('date', inplace=True)
-        return df
 
 
 backtesting = QuantBacktesting(start_date="20240102", end_date="20241120")

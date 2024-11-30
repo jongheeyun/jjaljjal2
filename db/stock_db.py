@@ -105,3 +105,23 @@ class StockDB:
     def close(self):
         """데이터베이스 연결 종료"""
         self.conn.close()
+
+
+    def convert_db_data_to_df(self, db_data) -> pd.DataFrame:
+        ''' 
+        Convert DB data to DataFrame
+        Args:
+            db_data (List[Tuple[str, str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float]]): DB data
+        Returns:
+            pd.DataFrame: DataFrame
+        '''
+        df = pd.DataFrame(db_data, columns=[
+            'ticker', 'name', 'date', 'close', 'open', 'high', 'low', 
+            'volume', 'value', 'diff_volume', 'market_cap', 
+            'foreign_investor_volume', 'institution_volume', 
+            'individual_volume', 'sign', 'diff'
+        ])
+        # Convert date format from YYYYMMDD to datetime
+        df['date'] = pd.to_datetime(df['date'], format='%Y%m%d')
+        df.set_index('date', inplace=True)
+        return df

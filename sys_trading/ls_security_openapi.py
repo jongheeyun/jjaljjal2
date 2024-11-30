@@ -41,6 +41,12 @@ class LSSecurityOpenAPI:
     # PUBLIC METHODS
     ##########################################################
 
+    def get_holding_stocks(self) -> dict:
+        """
+        현물계좌 보유종목 조회
+        """
+        return {}
+
     def get_stock_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, cts_ordno: str) -> dict:
         """
         주식체결/미체결 주문상태 조회
@@ -495,8 +501,12 @@ class LSSecurityOpenAPI:
                         'change': data['t1102OutBlock']['change'],
                     }
                     return price_data
-            self.logger.error("오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
-            raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
+                else:
+                    self.logger.error("응답 데이터에 't1102OutBlock'이 없습니다: %s", data)
+                    raise ValueError("주가 데이터 형식이 올바르지 않습니다.")
+            else:
+                self.logger.error("API 응답 오류: %s - %s", response.status_code, response.text)
+                raise ValueError(f"API 응답 오류: {response.status_code}")
         except Exception as e:
             self.logger.error("오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
             raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
