@@ -57,9 +57,9 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(50)
+        kospi200_tickers = screener.get_n_kospi200_tickers(20)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
-        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(20)
+        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(50)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kospi200_tickers + kosdaq150_tickers
 
@@ -133,6 +133,10 @@ class QuantBacktesting:
 
     def _plot_daily_profits(self, daily_profits: List[Tuple[datetime, float]]):
         ''' Function to plot daily account profit as a graph '''
+        if not daily_profits:
+            self.logger.warning("No profit data to plot")
+            return
+        
         dates, profits = zip(*daily_profits)  # Separate dates and profits
         fig, ax1 = plt.subplots(figsize=(20, 6))
 
@@ -146,7 +150,3 @@ class QuantBacktesting:
         plt.xticks(rotation=45)
         plt.tight_layout()
         plt.savefig("daily_account_profit.png")
-
-
-backtesting = QuantBacktesting(start_date="20240102", end_date="20241120")
-backtesting.run()

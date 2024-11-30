@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from time import sleep
 from quant.quant_strategy import QuantStrategy
 import pandas as pd
+from quant.quant_backtesting import QuantBacktesting
 
 class JjalJjalE:
     T_BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
@@ -101,9 +102,9 @@ class JjalJjalE:
             # 현재 시간이 3시 10분 이후이면 종료
             if datetime.now().hour == 15 and datetime.now().minute >= 10:
                 break
-            # 현재 시간이 9시 10분 이전이면 1분 대기
+            # 현재 시간이 9시 1분 이전이면 1분 대기
             current_time = datetime.now()
-            if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 10):
+            if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
                 sleep(60)
                 continue
 
@@ -188,6 +189,11 @@ class JjalJjalE:
             break
         print(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
 
+    def execute_backtesting(self, start_date: str, end_date: str):
+        backtesting = QuantBacktesting(start_date, end_date)
+        backtesting.run()
+
+
     ######################################################
     # Private Methods
     ######################################################
@@ -207,6 +213,7 @@ async def main_menu():
         print("2. 오늘자 주식정보 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
+        print("5. 백테스트 실행")
         print("99. 종료")
         
         choice = input("원하는 메뉴의 숫자를 입력하세요: ")
@@ -218,6 +225,14 @@ async def main_menu():
             await jje.check_market_trend()
         elif choice == '4':
             jje.execute_strategy1()
+        elif choice == '5':
+            default_start = "20240101"
+            default_end = datetime.now().strftime("%Y%m%d")
+            start_input = input(f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: ").strip()
+            start_date = start_input if start_input else default_start
+            end_input = input(f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: ").strip()
+            end_date = end_input if end_input else default_end
+            jje.execute_backtesting(start_date, end_date)
         elif choice == '99':
             print("프로그램을 종료합니다.")
             break
