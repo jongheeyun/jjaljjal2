@@ -10,6 +10,7 @@ import requests
 import pandas as pd
 from db.stock_db import StockDB
 from screener.stock_screener import StockScreener
+from datetime import datetime
 
 class LSSecurityOpenAPI:
     """LS증권 OpenAPI(REST API) 클래스"""
@@ -36,18 +37,224 @@ class LSSecurityOpenAPI:
         # 접근 토큰 발급
         self._issue_access_token()
 
-
     ##########################################################
     # PUBLIC METHODS
     ##########################################################
 
+    def order_stock(self, ticker: str, price: int, quantity: int, bns_tp_code: str, ordprc_ptn_code: str) -> dict:
+        """
+        현물주문
+        Method	POST
+        Domain: https://openapi.ls-sec.co.kr:8080
+        URL: /stock/order
+        Format: JSON
+        Content-Type: application/json; charset=UTF-8
+        Description: 주문과 관련된 서비스를 확인할 수 있습니다.
+        TR코드: CSPAT00601
+
+        Args:
+            ticker (str): 종목코드
+            price (int): 주문가
+            quantity (int): 주문수량
+            bns_tp_code (str): 매매구분 "1":매도, "2":매수
+            ordprc_ptn_code (str): 호가유형코드 "00":지정가, "03":시장가
+
+        Request Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	"application/json; charset=utf-8"
+            authorization	접근토큰	String	Y	1000	Access Token을 설정하기 위한 Request Heaeder Parameter
+            tr_cd	거래 CD	String	Y	10	"CSPAT00601"
+            tr_cont	연속 거래 여부	String	Y	1	"N" Y:연속○ N:연속×
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+        Request Body
+            Element	한글명	type	Required	Length	Description
+            CSPAT00601InBlock1	CSPAT00601InBlock1	Object	Y	-	
+            -IsuNo	종목번호	String	Y	12	주식/ETF : 종목코드 or A+종목코드(모의투자는 A+종목코드)
+            -OrdQty	주문수량	Number	Y	16	
+            -OrdPrc	주문가	Number	Y	13.2	
+            -BnsTpCode	매매구분	String	Y	1	1:매도, 2:매수
+            -OrdprcPtnCode	호가유형코드	String	Y	2	00@지정가 03@시장가
+            -MgntrnCode	신용거래코드	String	Y	3	000:보통
+            -LoanDt	대출일	String	Y	8	
+            -OrdCndiTpCode	주문조건구분	String	Y	1	0:없음,1:IOC,2:FOK
+        Response Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	LS증권 제공 API를 호출하기 위한 Request Body 데이터 포맷으로 "application/json; charset=utf-8 설정"
+            tr_cd	거래 CD	String	Y	10	LS증권 거래코드
+            tr_cont	연속 거래 여부	String	Y	1	연속거래 여부 Y:연속○ N:연속×
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+        Response Body
+            Element	한글명	type	Required	Length	Description
+            CSPAT00601OutBlock1	CSPAT00601OutBlock1	Object	Y	아래 속성을 포함하는 CSPAT00601OutBlock1 객체
+            -AcntNo	계좌번호	String	Y	20	
+            -InptPwd	입력비밀번호	String	Y	8	
+            -IsuNo	종목번호	String	Y	12	
+            -OrdQty	주문수량	Number	Y	16	
+            -OrdPrc	주문가	Number	Y	13.2	
+            -BnsTpCode	매매구분	String	Y	1	
+            -OrdprcPtnCode	호가유형코드	String	Y	2	
+            CSPAT00601OutBlock2	CSPAT00601OutBlock2	Object	Y	아래 속성을 포함하는 CSPAT00601OutBlock2 객체
+            -OrdNo	주문번호	Number	Y	10	
+            -OrdTime	주문시각	String	Y	9	
+            -OrdMktCode	주문시장코드	String	Y	2	
+            -OrdPtnCode	주문유형코드	String	Y	2	
+            -OrdAmt	주문금액	Number	Y	16	
+            -MnyOrdAmt	현금주문금액	Number	Y	16	
+            -AcntNm	계좌명	String	Y	40	
+            -IsuNm	종목명	String	Y	40	
+
+        """
+        try:
+            url = f"{self.config['base_url']}/stock/order"
+            headers = {
+                "content-type": "application/json; charset=utf-8",
+                "authorization": f"Bearer {self.token_info['access_token']}",
+                "tr_cd": "CSPAT00601"
+            }
+            request_body = {
+                "CSPAT00601InBlock": {
+                    "expcode": ticker,
+                    "OrdQty": quantity,
+                    "price": price,
+                    "BnsTpCode": bns_tp_code,
+                    "OrdprcPtnCode": ordprc_ptn_code,
+                    "MgntrnCode": "000",
+                    "LoanDt": "",
+                    "OrdCndiTpCode": "0"
+                }
+            }
+            response = requests.post(
+                url=url,
+                headers=headers,
+                json=request_body,
+                timeout=10
+            )
+            # 응답 처리
+            if response.status_code == 200:
+                order_response = response.json()
+                return {
+                    "ord_no": order_response["CSPAT00601OutBlock2"]["OrdNo"],
+                    "ord_price": order_response["CSPAT00601OutBlock1"]["OrdPrc"],
+                    "ord_qty": order_response["CSPAT00601OutBlock1"]["OrdQty"]
+                }
+        except Exception as e:
+            self.logger.error("현물주문 중 오류 발생: %s", str(e))
+            raise ValueError("현물주문에 실패했습니다.") from e
+
     def get_holding_stocks(self) -> dict:
         """
         현물계좌 보유종목 조회
+        Method	POST
+            Domain: https://openapi.ls-sec.co.kr:8080
+            URL: /stock/accno
+            Format: JSON
+            Content-Type: application/json; charset=UTF-8
+            Description: 현물계좌 보유종목 조회
+            TR코드: t0424
+        Request Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	"application/json; charset=utf-8"
+            authorization	접근토큰	String	Y	1000	Access Token을 설정하기 위한 Request Heaeder Parameter
+            tr_cd	거래 CD	String	Y	10	"t0424"
+            tr_cont	연속 거래 여부	String	Y	1	"N"
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+            mac_address	MAC 주소	String	Y	12	법인인 경우 필수 세팅
+        Request Body
+            Element	한글명	type	Required	Length	Description
+            t0424InBlock	t0424InBlock	Object	Y	-	
+            -prcgb	단가구분	String	Y	1	
+            -chegb	체결구분	String	Y	1	
+            -dangb	단일가구분	String	Y	1	
+            -charge	제비용포함여부	String	Y	1	
+            -cts_expcode	CTS_종목번호	String	Y	22	연속조회시 OutBlock의 동일필드 입력
+        Response Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	"application/json; charset=utf-8"
+            tr_cd	거래 CD	String	Y	10	"t0424"
+            tr_cont	연속 거래 여부	String	Y	1	"N"
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+        Response Body
+            Element	        한글명	type	Required	Length	Description
+            t0424OutBlock	t0424OutBlock	Object	Y	-	
+            -mamt	        매입금액	Number	Y	18	
+            -cts_expcode	CTS_종목번호	String	Y	22	
+            -tappamt	    평가금액	Number	Y	18	
+            -tdtsunik	    평가손익	Number	Y	18	
+            t0424OutBlock1	t0424OutBlock1	Object Array	Y	-	
+            -expcode	    종목번호	String	Y	12	
+            -jangb	        잔고구분	String	Y	10	
+            -janqty	        잔고수량	Number	Y	18	
+            -mdposqt	    매도가능수량	Number	Y	18	
+            -pamt	        평균단가	Number	Y	18	
+            -hname	        종목명	String	Y	20	
+            -marketgb	    시장구분	String	Y	1	
+            -jonggb	        종목구분	String	Y	1	
+            -price	        현재가	Number	Y	8	
+            -appamt	        평가금액	Number	Y	18	
+            -dtsunik	    평가손익	Number	Y	18	
+            -sunikrt	    수익율	Number	Y	10.2	
+        Returns:
+            holdings (dict): 보유 종목 목록
+            holdings[ticker] = {
+                'ticker': holding["expcode"],
+                'name': holding["hname"],
+                'marketgb': holding["marketgb"],
+                'price': holding["pamt"],
+                'quantity': holding["janqty"],
+                'profit_rate': holding["sunikrt"]
+            }
         """
-        return {}
+        try:
+            # API 엔드포인트 설정
+            path = "/stock/accno"
+            url = f"{self.config['base_url']}/{path}"
+            # 요청 헤더 설정
+            headers = {
+                "content-type": "application/json; charset=utf-8",
+                "authorization": f"Bearer {self.token_info['access_token']}",
+                "tr_cd": "t0424",
+                "tr_cont": "N",
+                "tr_cont_key": "",
+                "mac_address": ""
+            }
+            # 요청 바디 설정
+            request_body = {
+                "t0424InBlock": {
+                    "prcgb": "",
+                    "chegb": "",
+                    "dangb": "",
+                    "charge": "",
+                    "cts_expcode": ""
+                }
+            }
+            # POST 요청 전송
+            response = requests.post(
+                url=url,
+                headers=headers,
+                json=request_body,
+                timeout=10
+            )
+            # 응답 처리
+            if response.status_code == 200:
+                response = response.json()
+                # t0424OutBlock1는 Object Array 타입으로 종목의 정보가 담겨 있다.
+                holdings = {}
+                for holding in response["t0424OutBlock1"]:
+                    ticker = holding["expcode"]
+                    holdings[ticker] = {
+                        'ticker': holding["expcode"],
+                        'name': holding["hname"],
+                        'marketgb': holding["marketgb"],
+                        'price': holding["pamt"],
+                        'quantity': holding["janqty"],
+                        'profit_rate': holding["sunikrt"]
+                    }
+                return holdings
+        except Exception as e:
+            self.logger.error("현물계좌 보유종목 조회 중 오류 발생: %s", str(e))
+            raise ValueError("현물계좌 보유종목 조회에 실패했습니다.") from e
 
-    def get_stock_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, cts_ordno: str) -> dict:
+    def check_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, cts_ordno: str) -> dict:
         """
         주식체결/미체결 주문상태 조회
         Args:
@@ -56,6 +263,13 @@ class LSSecurityOpenAPI:
             medosu (str): 매매구분 "0":전체 "1":매도 "2":매수
             sortgb (str): 정렬순서 "1":주문번호 역순 "2":주문번호 순
             cts_ordno (str): 연속조회시 OutBlock의 동일필드 입력 주문번호
+        Returns:
+            dict: 주문 상태
+            -qty (int): 주문수량
+            -price (int): 주문가격
+            -cheqty (int): 체결수량
+            -cheprice (int): 체결가격
+            -ordrem (int): 미체결잔량
 
         Request Header
             Element        type   Required Length Description
@@ -137,205 +351,18 @@ class LSSecurityOpenAPI:
             )
             # 응답 처리
             if response.status_code == 200:
-                order_status = response.json()
-                print(order_status)
+                response = response.json()
+                order_status = {
+                    'qty': response["t0425OutBlock"]["qty"],
+                    'price': response["t0425OutBlock"]["price"],
+                    'cheqty': response["t0425OutBlock"]["cheqty"],
+                    'cheprice': response["t0425OutBlock"]["cheprice"],
+                    'ordrem': response["t0425OutBlock"]["ordrem"]
+                }
                 return order_status
         except Exception as e:
             self.logger.error("주식체결/미체결 주문상태 조회 중 오류 발생: %s", str(e))
             raise ValueError("주식체결/미체결 주문상태 조회에 실패했습니다.") from e
-
-
-    def check_order_status(self, ord_no: str) -> dict:
-        """
-        현물계좌 주문체결내역 조회
-
-        Method: POST
-        Domain: https://openapi.ls-sec.co.kr:8080
-        URL: /stock/accno
-        Format: JSON
-        Content-Type: application/json; charset=UTF-8
-        Description: 주문과 관련된 서비스를 확인할 수 있습니다.
-        TR코드: CSPAQ13700
-
-        Request Header
-            Element             type Required Length Description
-            content-type     String     Y         100 "application/json; charset=utf-8"
-            authorization     String     Y         1000 Access Token을 설정하기 위한 Request Heaeder Parameter
-            tr_cd             String     Y         10 "CSPAQ13700"
-            tr_cont             String     Y         1 연속거래 여부 Y:연속, N:연속아님
-            tr_cont_key         String     Y         18 연속일 경우 그전에 내려온 연속키 값 올림
-        Request Body
-            Element             설명            type Required Length Description
-            CSPAQ13700InBlock1 아래 속성을 포함하는 CSPAQ13700InBlock1 객체
-            -OrdMktCode         주문시장코드      String    Y        2        "00": 전체, "10": 코스피, "20": 코스닥
-            -BnsTpCode         매매구분         String    Y       1         "0": 전체, "1": 매도, "2": 매수
-            -IsuNo             종목번호      String    Y      12         "A" + 종목코드
-            -ExecYn             체결여부      String    Y       1         "0": 전체, "1": 체결, "3": 미체결
-            -OrdDt             주문일           String    Y      8
-            -SrtOrdNo2         시작주문번호2   Number Y       10      역순구분이 순 : 000000000, 역순구분이 역순 : 999999999
-            -BkseqTpCode     역순구분      String    Y       1         "0": 역순, "1": 정순
-            -OrdPtnCode         주문유형코드      String Y        2         "00": 전체, "98": 매도전체, "99": 매수전체
-        Response Header
-            Element             type Required Length Description
-            content-type     String     Y         100 "application/json; charset=utf-8"
-            tr_cd             String     Y         10 "CSPAQ13700"
-            tr_cont             String     Y         1 연속거래 여부 Y:연속, N:연속아님
-            tr_cont_key         String     Y         18 연속일 경우 그전에 내려온 연속키 값 올림
-        Response Body
-            Element             설명        type Required Length Description
-            CSPAQ13700OutBlock1 아래 속성을 포함하는 CSPAQ13700OutBlock1 객체
-            -RecCnt 레코드갯수 Number Y 5 
-            -AcntNo 계좌번호 String Y 20 
-            -InptPwd 입력비밀번호 String Y 8 
-            -OrdMktCode 주문시장코드 String Y 2 
-            -BnsTpCode 매매구분 String Y 1 
-            -IsuNo 종목번호 String Y 12 
-            -ExecYn 체결여부 String Y 1 
-            -OrdDt 주문일 String Y 8 
-            -SrtOrdNo2 시작주문번호2 Number Y 10 
-            -BkseqTpCode 역순구분 String Y 1 
-            -OrdPtnCode 주문유형코드 String Y 2 
-            CSPAQ13700OutBlock2 아래 속성을 포함하는 CSPAQ13700OutBlock2 객체
-            -RecCnt            레코드갯수  Number  Y 5 
-            -SellExecAmt    매도체결금액 Number Y 16 
-            -BuyExecAmt        매수체결금액 Number Y 16
-            -SellExecQty       매도체결수량 Number Y 16 
-            -BuyExecQty        매수체결수량 Number Y 16 
-            -SellOrdQty        매도주문수량 Number Y 16 
-            -BuyOrdQty         매수주문수량 Number Y 16 
-            CSPAQ13700OutBlock3 아래 속성을 포함하는 CSPAQ13700OutBlock3 객체
-            -OrdDt             주문일 String Y 8 
-            -OrdMktCode        주문시장코드 String Y 2 
-            -OrdNo             주문번호 Number Y 10 
-            -OrgOrdNo          원주문번호 Number Y 10 
-            -IsuNo             종목번호 String Y 12 
-            -IsuNm 종목명 String Y 40 
-            -BnsTpCode 매매구분 String Y 1 
-            -BnsTpNm 매매구분 String Y 10 
-            -OrdPtnNm 주문유형명 String Y 40 
-            -OrdTrxPtnCode 주문처리유형코드 Number Y 9 
-            -MrcQty 정정취소수량 Number Y 16 
-            -MrcAbleQty 정정취소가능수량 Number Y 16 
-            -OrdQty 주문수량 Number Y 16 
-            -OrdPrc 주문가격 Number Y 15.2 
-            -ExecQty 체결수량 Number Y 16 
-            -ExecPrc 체결가 Number Y 15.2 
-            -ExecTrxTime 체결처리시각 String Y 9 
-            -LastExecTime 최종체결시각 String Y 9 
-            -OrdCndiTpCode 주문조건구분 String Y 1 
-            -AllExecQty 전체체결수량 Number Y 16 
-            -OrdTime 주문시각 String Y 9 
-            -OdrrId 주문자ID String Y 16 
-        """
-
-
-    def order_stock(self, ticker: str, ord_qty: int, ord_price: int, buy_or_sell: str, ord_price_ptn: str) -> dict:
-        """
-        현물주문
-
-        Args:
-            ticker (str): 종목코드
-            ord_qty (int): 주문수량
-            ord_price (int): 주문가
-            buy_or_sell (str): "1" :매도, "2":매수
-            ord_price_ptn (str): "00":지정가, "03":시장가
-        Returns:
-            order_response: 주문 결과
-
-        Method: POST
-        Domain: https://openapi.ls-sec.co.kr:8080
-        URL: /stock/order
-        Format: JSON
-        Content-Type: application/json; charset=UTF-8
-        Description: 주문과 관련된 서비스를 확인할 수 있습니다.
-        TR코드: CSPAT00601
-        초당 전송 건수: 10
-        Request Header
-            Element             type     Required Length Description
-            content-type     String     Y         100 "application/json; charset=utf-8"
-            authorization     String     Y         1000 Access Token을 설정하기 위한 Request Heaeder Parameter
-            tr_cd             String     Y         10 "CSPAT00601"
-            tr_cont             String     Y         1 연속거래 여부 Y:연속, N:연속아님
-            tr_cont_key         String     Y         18 연속일 경우 그전에 내려온 연속키 값 올림
-            mac_address         String     Y         12 법인인 경우 필수 세팅
-        Request Body
-            Element type Required Length Description
-            CSPAT00601InBlock1 CSPAT00601InBlock1 Object Y 아래 속성을 포함하는 CSPAT00601InBlock1 객체
-            -IsuNo String Y 12 주식/ETF : 종목코드 or A+종목코드(모의투자는 A+종목코드)
-            -OrdQty Number Y 16 주문수량
-            -OrdPrc Number Y 13.2 주문가
-            -BnsTpCode String Y 1 1:매도, 2:매수
-            -OrdprcPtnCode String Y 2 00@지정가, 03@시장가
-            -OrdCndiTpCode String Y 1 0:없음,1:IOC,2:FOK
-        Response Header
-            Element type Required Length Description
-            content-type String Y 100 "application/json; charset=utf-8 설정"
-            tr_cd String Y 10 LS증권 거래코드
-            tr_cont String Y 1 연속거래 여부 Y:연속○ N:연속×
-            tr_cont_key String Y 18 연속일 경우 그전에 내려온 연속키 값 올림
-        Response Body
-            Element type Required Length Description
-            CSPAT00601OutBlock1 CSPAT00601OutBlock1 Object Y 아래 속성을 포함하는 CSPAT00601OutBlock1 객체
-            -RecCnt Number Y 5 레코드갯수
-            -AcntNo String Y 20  계좌번호
-            -IsuNo String Y 12  종목번호
-            -OrdQty Number Y 16  주문수량
-            -OrdPrc Number Y 13.2  주문가
-            -BnsTpCode String Y 1  매매구분
-            CSPAT00601OutBlock2 CSPAT00601OutBlock2 Object Y 아래 속성을 포함하는 CSPAT00601OutBlock2 객체
-            -OrdNo Number Y 10  주문번호
-            -OrdTime String Y 9  주문시각
-            -OrdMktCode String Y 2  주문시장코드
-            -OrdPtnCode String Y 2  주문유형코드
-            -OrdAmt Number Y 16  주문금액
-            -RsvOrdNo Number Y 10  예약주문번호
-            -SpotOrdQty Number Y 16  실물주문수량
-            -MnyOrdAmt Number Y 16  현금주문금액
-            -AcntNm String Y 40  계좌명
-            -IsuNm String Y 40  종목명
-        """
-        try:
-            # API 엔드포인트 설정
-            path = "/stock/order"
-            url = f"{self.config['base_url']}/{path}"
-            # 요청 헤더 설정
-            headers = {
-                "content-type": "application/json; charset=utf-8",
-                "authorization": f"Bearer {self.token_info['access_token']}",
-                "tr_cd": "CSPAT00601",
-                "tr_cont": "N",
-                "tr_cont_key": ""
-            }
-            # 요청 바디 설정
-            request_body = {
-                "CSPAT00601InBlock1": {
-                    "IsuNo": "A".join(ticker), # 모의투자는 A+종목코드
-                    "OrdQty": ord_qty, # 주문수량
-                    "OrdPrc": ord_price, # 주문가
-                    "BnsTpCode": buy_or_sell, # "1":매도, "2":매수
-                    "OrdprcPtnCode": ord_price_ptn, # "00":지정가, "03":시장가
-                    "OrdCndiTpCode": "0" # "0":없음, "1":IOC, "2":FOK
-                }
-            }
-            # POST 요청 전송
-            response = requests.post(
-                url=url,
-                headers=headers,
-                json=request_body,
-                timeout=10
-            )
-            # 응답 처리
-            if response.status_code == 200:
-                order_response = response.json()
-                print(order_response)
-                return order_response
-            else:
-                self.logger.error("현물주문 중 오류 발생: %s", response.text)
-                raise ValueError("현물주문에 실패했습니다.") from e
-        except Exception as e:
-            self.logger.error("현물주문 중 오류 발생: %s", str(e))
-            raise ValueError("현물주문에 실패했습니다.") from e
-
 
     def get_account_balance(self):
         """
@@ -510,7 +537,6 @@ class LSSecurityOpenAPI:
         except Exception as e:
             self.logger.error("오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
             raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
-
 
     def get_historical_stock_data(self, ticker: str, name: str, cnt: int) -> dict[str, (str, float)]:
         """

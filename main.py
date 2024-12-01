@@ -10,12 +10,21 @@ from time import sleep
 from quant.quant_strategy import QuantStrategy
 import pandas as pd
 from quant.quant_backtesting import QuantBacktesting
+import logging
 
 class JjalJjalE:
     T_BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
     T_CHAT_ID = "67612254"
 
     def __init__(self):
+        logging.basicConfig(
+            filename=f'jjaljjal_{datetime.now().strftime("%Y%m%d")}.log',
+            level=logging.DEBUG,
+            format='%(asctime)s - %(levelname)s - %(message)s',
+            datefmt='%Y-%m-%d %H:%M:%S'
+        )
+        self.logger = logging.getLogger(__name__)
+
         self.db = StockDB()
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
         self.screener = StockScreener()
@@ -23,6 +32,7 @@ class JjalJjalE:
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.all_tickers = self.kospi_tickers + self.kosdaq_tickers
+        self.amount_per_stock = 1_000_000
 
     ######################################################
     # Public Methods
@@ -79,10 +89,11 @@ class JjalJjalE:
         print("시장 추세가 확인되었습니다.\n")
 
     def execute_strategy1(self):
-        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
-        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(20)
+        kospi_tickers = self.screener.get_n_kospi200_tickers(100)
+        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(50)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
+        self.logger.info(f"전략1 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
         
         end_date = datetime.now().strftime("%Y%m%d")
         start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=500)).strftime("%Y%m%d")
@@ -91,23 +102,25 @@ class JjalJjalE:
         stock_df = db.convert_db_data_to_df(stock_data)
         db.close()
 
-        stock_cnt = 0
-        ls_openapi = ls_api.LSSecurityOpenAPI()
-
         daily_total_profit = 0.0
-        holdings = ls_openapi.get_holding_stocks() # TODO: 보유 종목 목록 조회
+        ls_openapi = ls_api.LSSecurityOpenAPI()
+        holdings = ls_openapi.get_holding_stocks()
+        self.logger.info(f"전략1 보유 종목 목록: {holdings}")
         MAX_NUM_BUY_STOCKS = 10 # 최대 매수 종목 수
 
         while True:
             # 현재 시간이 3시 10분 이후이면 종료
             if datetime.now().hour == 15 and datetime.now().minute >= 10:
+                self.logger.info(f"전략1 종료: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
                 break
             # 현재 시간이 9시 1분 이전이면 1분 대기
             current_time = datetime.now()
             if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
+                self.logger.info(f"전략1 대기: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
                 sleep(60)
                 continue
 
+            stock_cnt = 0
             for ticker, name in all_tickers_and_names:
                 sleep(1)
                 stock_cnt += 1
@@ -116,78 +129,26 @@ class JjalJjalE:
                 if len(ticker_daily_data) < 60:
                     continue
                 # 지금의 주가 정보를 구하고, ticker_daily_data에 추가
-                curr_data = ls_openapi.get_current_stock_data(ticker)
-                # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
-                '''
-                    curr_data = {
-                        'open': data['t1102OutBlock']['open'],
-                        'high': data['t1102OutBlock']['high'],
-                        'low': data['t1102OutBlock']['low'],
-                        'price': data['t1102OutBlock']['price'],
-                        'volume': data['t1102OutBlock']['volume'],
-                        'value': data['t1102OutBlock']['value'],
-                        'diff': data['t1102OutBlock']['diff'],
-                        'sign': data['t1102OutBlock']['sign'],
-                        'change': data['t1102OutBlock']['change'],
-                    }
-                    ticker_daily_data = pd.DataFrame(db_data, columns=[
-                        'ticker', 'name', 'date', 'close', 'open', 'high', 'low', 
-                        'volume', 'value', 'diff_volume', 'market_cap', 
-                        'foreign_investor_volume', 'institution_volume', 
-                        'individual_volume', 'sign', 'diff'
-                    ])
-                '''
-                curr_data['ticker'] = ticker
-                curr_data['name'] = name
-                curr_data['date'] = datetime.now().strftime("%Y%m%d")
-                curr_data['close'] = curr_data['price']
-                del curr_data['price']
-                curr_data['diff_volume'] = 0
-                curr_data['market_cap'] = 0
-                curr_data['foreign_investor_volume'] = 0
-                curr_data['institution_volume'] = 0
-                curr_data['individual_volume'] = 0
-                curr_data['sign'] = '0'
-                curr_data['diff'] = 0
-                del curr_data['change']
+                ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data, ls_openapi)
 
-                new_row = pd.DataFrame([curr_data])
-                ticker_daily_data = pd.concat([ticker_daily_data, new_row], ignore_index=True)
-                
-                curr_price = curr_data['close']
+                curr_price = ticker_daily_data.iloc[-1]['close']
                 prev_data = ticker_daily_data.iloc[-2]
+                self.logger.info(f"전략1 {ticker} {name} curr: {curr_price} prev: {prev_data}")
 
-                print(f"전략1 실행: {ticker} {name}")
-                quant = QuantStrategy(ticker, ticker_daily_data)
-                strategy1_signal = quant.strategy1()
+                strategy1_signal = QuantStrategy(ticker, ticker_daily_data).strategy1()
+                self.logger.info(f"전략1 {ticker} {name} signal: {strategy1_signal}")
                 
                 if ticker in holdings:
-                    buy_price = holdings[ticker]['buy_price']
+                    buy_price = holdings[ticker]['price']
                     prev_close = prev_data['close']
-                    
-                    sell_signal = False
-                    if curr_price <= buy_price * 0.98:  # 2% stop-loss
-                        curr_price = buy_price * 0.98  # it must be sold at 2% below the buy price
-                        sell_signal = True
-                    elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
-                        curr_price = prev_close * 0.97
-                        sell_signal = True
-                    elif strategy1_signal == "SELL":
-                        sell_signal = True
-                    if sell_signal:
-                        profit = (curr_price - buy_price) / buy_price * 100
-                        daily_total_profit += profit
-                        del holdings[ticker]
-                        print(f"\033[94m[SELL]\033[0m {ticker} Price: {curr_price:.0f} Profit: {profit:.1f}% Holdings: {len(holdings)}")
+                    self.logger.info(f"전략1 {ticker} {name} buy_price: {buy_price} prev_close: {prev_close}")
+                    if strategy1_signal == "SELL" or self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close):
+                        self._execute_sell(ticker, holdings, ls_openapi)
                 else:
                     if strategy1_signal == "BUY" and len(holdings) < MAX_NUM_BUY_STOCKS:
-                        holdings[ticker] = {
-                            'buy_price': curr_price,
-                            'buy_date': datetime.now().strftime("%Y%m%d")
-                        }
-                        print(f"\033[91m[BUY]\033[0m {ticker} Price: {curr_price:.0f} Holdings: {len(holdings)}")
+                        self._execute_buy(ticker, name, curr_price, holdings, ls_openapi)
             break
-        print(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
+        self.logger.info(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
 
     def execute_backtesting(self, start_date: str, end_date: str):
         backtesting = QuantBacktesting(start_date, end_date)
@@ -204,7 +165,127 @@ class JjalJjalE:
     async def _send_telegram_image(self, image_path: str):
         await self.t_bot.send_photo(chat_id=self.T_CHAT_ID, photo=open(image_path, 'rb'))
 
-    
+    def _execute_sell(self, ticker, holdings, ls_openapi):
+        """
+        매도 로직을 처리하는 메서드
+        Args:
+            ticker (str): 주식 티커
+            holdings (dict): 보유 주식 정보
+            ls_openapi: API 인스턴스
+        """
+        sell_result = ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
+        self.logger.info(f"전략1 {ticker} 매도 sell_result: {sell_result}")
+        
+        # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에 추가
+        while True:
+            sleep(1)
+            sell_order_status = ls_openapi.check_order_status(ticker, chegb="2", medosu="1", sortgb="1", cts_ordno=sell_result['ord_no'])
+            self.logger.info(f"전략1 {ticker} 매도 check sell order status: {sell_order_status}")
+            sleep(1)
+            if sell_order_status['ordrem'] == 0:
+                break
+
+        profit = (sell_order_status['cheprice'] - holdings[ticker]['price']) / holdings[ticker]['price'] * 100
+        daily_total_profit += profit
+        del holdings[ticker]
+        print(f"\033[94m[SELL]\033[0m {ticker} Price: {sell_order_status['cheprice']:.0f} Profit: {profit:.1f}% Holdings: {len(holdings)}")
+        self.logger.info(f"전략1 {ticker} 매도 cheprice: {sell_order_status['cheprice']:.0f} profit: {profit:.1f}%")
+
+    def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
+        """
+        매도 신호를 체크하는 메서드
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            buy_price (float): 매입가
+            prev_close (float): 이전 종가
+        Returns:
+            bool: 매도 신호 여부
+        """
+        sell_signal = False
+        if curr_price <= buy_price * 0.98:  # 2% stop-loss
+            curr_price = buy_price * 0.98  # it must be sold at 2% below the buy price
+            sell_signal = True
+            self.logger.info(f"전략1 {ticker} {name} 2% stop-loss sell_signal: True")
+        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
+            curr_price = prev_close * 0.97
+            sell_signal = True
+            self.logger.info(f"전략1 {ticker} {name} 3% drop sell_signal: True")
+        return sell_signal
+
+    def _execute_buy(self, ticker: str, name: str, curr_price: float, holdings: dict, ls_openapi: ls_api.LSSecurityOpenAPI):
+        """
+        매수 로직을 처리하는 메서드
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            holdings (dict): 보유 주식 정보
+            ls_openapi: API 인스턴스
+        """
+        # ls_openapi로 매수 체결을 요청
+        price = curr_price
+        quantity = self.amount_per_stock / price
+        buy_result = ls_openapi.order_stock(ticker, price, quantity, "2", "03")
+        self.logger.info(f"전략1 {ticker} {name} BUY buy_result: {buy_result}")
+        
+        # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
+        while True:
+            sleep(1)
+            buy_order_status = ls_openapi.check_order_status(ticker, chegb="2", medosu="2", sortgb="1", cts_ordno=buy_result['ord_no'])
+            self.logger.info(f"전략1 {ticker} {name} BUY check buy order status: {buy_order_status}")
+            sleep(1)
+            if buy_order_status['ordrem'] == 0:
+                break
+
+        account_holdings = ls_openapi.get_holding_stocks()
+        holdings[ticker] = {
+            'price': account_holdings[ticker]['price'],
+            'quantity': account_holdings[ticker]['quantity']
+        }
+        # Print buy information
+        buy_price = holdings[ticker]['price']
+        buy_quantity = holdings[ticker]['quantity']
+        holdings_count = len(holdings)
+        print(f"\033[91m[BUY]\033[0m {ticker} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
+        self.logger.info(f"전략1 {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count} BUY")
+        
+    def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame, ls_openapi: ls_api.LSSecurityOpenAPI):
+        """
+        현재 주가 정보를 구하고 ticker_daily_data에 추가하는 메서드
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            ticker_daily_data (DataFrame): 기존의 주식 데이터
+            ls_openapi: API 인스턴스
+        Returns:
+            DataFrame: 업데이트된 ticker_daily_data
+        """
+        # 현재의 주가 정보를 구함
+        curr_data = ls_openapi.get_current_stock_data(ticker)
+        self.logger.info(f"전략1 {ticker} {name} {curr_data}")
+        
+        # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
+        curr_data['ticker'] = ticker
+        curr_data['name'] = name
+        curr_data['date'] = datetime.now().strftime("%Y%m%d")
+        curr_data['close'] = curr_data['price']
+        del curr_data['price']
+        curr_data['diff_volume'] = 0
+        curr_data['market_cap'] = 0
+        curr_data['foreign_investor_volume'] = 0
+        curr_data['institution_volume'] = 0
+        curr_data['individual_volume'] = 0
+        curr_data['sign'] = '0'
+        curr_data['diff'] = 0
+        del curr_data['change']
+
+        new_row = pd.DataFrame([curr_data])
+        ticker_daily_data = pd.concat([ticker_daily_data, new_row], ignore_index=True)
+        
+        return ticker_daily_data  # 업데이트된 ticker_daily_data 반환
+
 async def main_menu():
     jje = JjalJjalE()
     while True:

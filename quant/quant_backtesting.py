@@ -57,14 +57,13 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(20)
+        kospi200_tickers = screener.get_n_kospi200_tickers(100)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
         kosdaq150_tickers = screener.get_n_kosdaq150_tickers(50)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kospi200_tickers + kosdaq150_tickers
-
-        # Test
-        #test_stock_tickers = ["028300"]
+        # kospi200 종목 수와 kosdaq150 종목 수 출력
+        print(f"[종목 후보 수] kospi: {len(kospi200_tickers)}, kosdaq: {len(kosdaq150_tickers)}")
 
         db = StockDB()
         # Adjust start_date to be 10 weeks before the original start_date
