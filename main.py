@@ -76,6 +76,8 @@ class JjalJjalE:
         if daily_bullish_stocks:
             daily_bullish_stocks = "[일봉 정배열 종목]\n\n" + "\n".join(daily_bullish_stocks)
             await self._send_telegram_message(daily_bullish_stocks)
+        else:
+            await self._send_telegram_message("일봉 정배열 종목이 없습니다.")
 
         print("주봉 정배열 종목 조회")
         weekly_bullish_stocks = market_trend.find_weekly_bullish_alignment(self.all_tickers)
@@ -83,6 +85,8 @@ class JjalJjalE:
         if weekly_bullish_stocks:
             weekly_bullish_stocks = "[주봉 정배열 종목]\n\n" + "\n".join(weekly_bullish_stocks)
             await self._send_telegram_message(weekly_bullish_stocks)
+        else:
+            await self._send_telegram_message("주봉 정배열 종목이 없습니다.")
 
         await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
         await self._send_telegram_image(market_trend.vix_index())

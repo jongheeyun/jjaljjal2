@@ -1,0 +1,12 @@
+.venv
+.DS_Store
+db/__pycache__
+db/stock.db
+db/*.pyc
+screener/__pycache__
+screener/*.pyc
+data/*
+quant/__pycache__
+quant/*.pyc
+sys_trading/__pycache__
+sys_trading/*.pyc
