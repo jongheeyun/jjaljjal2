@@ -301,7 +301,7 @@ async def main_menu():
         if choice == '1':
             jje.display_account_info()
         elif choice == '2':
-            jje.update_recent_stock_data(recent_days=5)
+            jje.update_recent_stock_data(recent_days=10)
         elif choice == '3':
             await jje.check_market_trend()
         elif choice == '4':
