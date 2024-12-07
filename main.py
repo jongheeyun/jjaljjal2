@@ -301,7 +301,10 @@ async def main_menu():
         if choice == '1':
             jje.display_account_info()
         elif choice == '2':
-            jje.update_recent_stock_data(recent_days=10)
+            # 기본값은 1일치 데이터를 업데이트
+            days = input("업데이트할 일수를 입력하세요 (기본값: 1): ")
+            days = int(days) if days else 1
+            jje.update_recent_stock_data(days)
         elif choice == '3':
             await jje.check_market_trend()
         elif choice == '4':
