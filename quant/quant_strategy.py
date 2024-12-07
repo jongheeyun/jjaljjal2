@@ -1,0 +1,493 @@
+'''
+퀀트투자 전략을 구현하는 파일
+'''
+
+import pandas as pd
+import numpy as np
+import talib as ta
+import logging
+
+
+class QuantStrategy:
+    def __init__(self, ticker: str, daily_data: pd.DataFrame):
+        self.ticker = ticker
+        self.daily_data = daily_data.copy()
+        self.weekly_data = self._create_weekly_data()
+        logging.basicConfig(
+            filename='quant_strategy.log',
+            level=logging.DEBUG,
+            format='%(asctime)s - %(levelname)s - %(message)s',
+            datefmt='%Y-%m-%d %H:%M:%S'
+        )
+        self.logger = logging.getLogger(__name__)
+    ##########################################################
+    # public methods
+    ##########################################################
+
+    def strategy1(self) -> str:
+        '''
+        전략1을 적용하는 함수
+        Buy condition:
+            - Stochastic slow 매수 신호
+            - MACD Oscillator 상승 추세
+            - 종가가 60일 이동평균선 보다 위에 있고
+            - 종가가 5일 이동평균선 보다 위에 있음
+            - 종가가 주봉 5주 이동평균선 보다 위에 있음
+        Sell condition:
+            - 종가가 5일 이동평균선 아래에 있음
+            - 3일 연속 종가가 하락
+        Returns:
+            str: "BUY" or "SELL"
+        '''
+        #print(f"\n[ST1] ticker: {self.ticker} {self.daily_data.index[-1]}")
+
+        # Stocastic slow 매수 신호 확인
+        stoch_slow = self._cal_stochastic_slow(P=15, K=5, D=3)
+        stoch_buy_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "BUY").any()
+        stoch_sell_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "SELL").any()
+        stoch_trend = stoch_buy_signal and not stoch_sell_signal
+
+        # MACD Osillilator 상승 추세 확인
+        macd_osc = self._cal_macd_oscillator(10, 20, 9)
+        macd_osc_values = np.round(macd_osc.iloc[-3:].values, 1)
+        macd_osc_trend = all(macd_osc_values[i] > macd_osc_values[i-1] for i in range(1, len(macd_osc_values)))
+        
+        price_above_d_60ma = self._is_last_close_above_daily_60ma()
+        price_above_d_5ma = self._is_last_close_above_daily_5ma()
+        price_above_w_5ma = self._is_last_close_above_weekly_5ma()
+
+        # Ignore conditions
+        #stoch_trend = True
+        #price_above_w_5ma = True
+
+        def is_3days_continuous_drop():
+            """3일 연속 종가가 하락했는지 확인하는 함수"""
+            prices = self.daily_data['close'].iloc[-3:]
+            return all(prices.iloc[i] < prices.iloc[i - 1] for i in range(1, len(prices)))
+
+        signal = None
+        if (stoch_trend and 
+            macd_osc_trend and 
+            price_above_d_60ma and 
+            price_above_d_5ma and 
+            price_above_w_5ma):
+            signal = "BUY"
+        elif not price_above_d_5ma:
+            signal = "SELL"
+        elif is_3days_continuous_drop():
+            signal = "SELL"
+
+        # 디버깅 출력 추가
+        def strategy1_condition():
+            conditions = [
+                f"Stoch: {stoch_trend}",
+                f"MacdOsc: {macd_osc_trend}",
+                f"d_60ma: {price_above_d_60ma}",
+                f"d_5ma: {price_above_d_5ma}",
+                f"w_5ma: {price_above_w_5ma}",
+            ]
+            print("전략1: " + " | ".join(conditions))
+            self.logger.info(f"전략1 {self.ticker} 전략1: " + " | ".join(conditions))
+
+        def strategy1_debug_info():
+            print(f"\n[ST1] ticker: {self.ticker} {self.daily_data.index[-1]}")
+            self.logger.info(f"전략1 {self.ticker} {self.daily_data.index[-1]}")
+            strategy1_condition()
+            print(f"Last close price: {self.daily_data['close'].iloc[-1]}")
+            self.logger.info(f"전략1 {self.ticker} Last close price: {self.daily_data['close'].iloc[-1]}")
+            print(f"5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            self.logger.info(f"전략1 {self.ticker} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            print(f"60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
+            self.logger.info(f"전략1 {self.ticker} 60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
+            print(f"W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            self.logger.info(f"전략1 {self.ticker} W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            print(f"MACD OSC values: {macd_osc_values[0:].round(1)}")
+            self.logger.info(f"전략1 {self.ticker} MACD OSC values: {macd_osc_values[0:].round(1)}")
+            print(f"Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
+            self.logger.info(f"전략1 {self.ticker} Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
+            print(f"Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
+            self.logger.info(f"전략1 {self.ticker} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
+            print(f"Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
+            self.logger.info(f"전략1 {self.ticker} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
+        if signal == "BUY":
+            strategy1_debug_info()
+
+        return signal
+
+
+    def is_daily_bullish(self) -> bool:
+        '''
+        일봉 이동평균선 정배열 체크
+        Returns:
+            bool: 최근 days 동안 일봉 5일 이동평균선이 정배열인 경우 True
+        '''
+        return self._is_daily_bullish_alignment()
+
+
+    def is_weekly_bullish(self) -> bool:
+        '''
+        주봉 이평선 정배열 체크
+        Returns:
+            bool: 최근 weeks주 동안 주봉 이동평균선이 정배열인 경우 True
+        '''
+        return self._is_weekly_bullish_alignment()
+
+
+    def is_today_close_over_60ma(self) -> bool:
+        '''
+        오늘 종가가 주봉 60일 이동평균선 보다 상승했는지 체크
+        Returns:
+            bool: 오늘 종가가 주봉 60일 이동평균선보다 높고, 지난 주 종가가 주봉 60일 이동평균선보다 낮으면 True
+        '''
+        return self._is_today_close_over_60ma()   
+
+    ##########################################################
+    # internal methods
+    ##########################################################
+
+    def _check_kospi_above_5ma(self) -> bool:
+        """
+        KOSPI 지수의 오늘 값이 5일 이동평균선보다 위에 있는지 확인하는 함수
+        Returns:
+            bool: KOSPI 지수가 5일 이동평균선보다 높으면 True, 아니면 False
+        """
+        close = self.kospi_data["close"].iloc[-1]  # 오늘 KOSPI 종가
+        daily_5ma = self.kospi_data["close"].rolling(window=5).mean().iloc[-1]  # KOSPI 5일 이동평균
+        return close > daily_5ma
+    
+
+    def _cal_stochastic_slow(self, P, K, D) -> pd.DataFrame:
+        """
+        ta-lib를 사용하여 스토캐스틱 슬로우 지표를 계산하는 함수
+        Args:
+            P: Fast %K 계산을 위한 기간 (fastk_period)
+            K: Slow %K 계산을 위한 이동평균 기간 (slowk_period)
+            D: Slow %D 계산을 위한 이동평균 기간 (slowd_period)
+        Returns:
+            Stoch_K, Stoch_D, Stoch_Signal, Stoch_Status 컬럼이 추가된 DataFrame
+        """
+        # ta-lib으로 Stochastic Slow 계산
+        self.daily_data["Stoch_K"], self.daily_data["Stoch_D"] = ta.STOCH(
+            high=self.daily_data["high"],
+            low=self.daily_data["low"],
+            close=self.daily_data["close"],
+            fastk_period=P,
+            slowk_period=K,
+            slowk_matype=0,  # SMA
+            slowd_period=D,
+            slowd_matype=0   # SMA
+        )
+
+        # 매수/매도 신호 생성
+        self.daily_data["Stoch_Signal"] = None
+        for i in range(1, len(self.daily_data)):
+            if (self.daily_data["Stoch_K"].iloc[i-1] < self.daily_data["Stoch_D"].iloc[i-1]) and \
+               (self.daily_data["Stoch_K"].iloc[i] > self.daily_data["Stoch_D"].iloc[i]):
+                self.daily_data.loc[self.daily_data.index[i], "Stoch_Signal"] = "BUY"
+            elif (self.daily_data["Stoch_K"].iloc[i-1] > self.daily_data["Stoch_D"].iloc[i-1]) and \
+                 (self.daily_data["Stoch_K"].iloc[i] < self.daily_data["Stoch_D"].iloc[i]):
+                self.daily_data.loc[self.daily_data.index[i], "Stoch_Signal"] = "SELL"
+
+        # 과매수/과매도 구간 체크
+        self.daily_data["Stoch_Status"] = "NEUTRAL"
+        self.daily_data.loc[self.daily_data["Stoch_K"] >= 80, "Stoch_Status"] = "OVERBOUGHT"
+        self.daily_data.loc[self.daily_data["Stoch_K"] <= 20, "Stoch_Status"] = "OVERSOLD"
+        
+        return self.daily_data
+
+
+    def _cal_macd_oscillator(self, short_span = 10, long_span = 20, signal_span = 9) -> pd.Series:
+        """
+        ta-lib을 사용하여 MACD 오실레이터를 계산하는 함수
+        - MACD Line = short_span일 EMA - long_span일 EMA
+        - Signal Line = MACD Line의 signal_span일 EMA
+        - MACD Oscillator = MACD Line - Signal Line
+        
+        Returns:
+            pd.Series: MACD Oscillator (히스토그램) 값
+        """
+        # ta-lib으로 MACD, Signal, Histogram 계산
+        macd, signal, hist = ta.MACD(
+            self.daily_data['close'],
+            fastperiod=short_span,
+            slowperiod=long_span, 
+            signalperiod=signal_span
+        )
+        
+        # hist가 MACD Oscillator (히스토그램)
+        return hist
+
+    
+    def _is_daily_bullish_alignment(self, days=3) -> bool:
+        '''
+        일봉 이동평균선 정배열 체크
+        Returns:
+            bool: 정배열이면 True, 아니면 False
+        '''
+        # 일봉 이동평균선 계산
+        self.daily_data["d_5_ma"] = self.daily_data["close"].rolling(window=5).mean()
+        self.daily_data["d_10_ma"] = self.daily_data["close"].rolling(window=10).mean()
+        self.daily_data["d_20_ma"] = self.daily_data["close"].rolling(window=20).mean()
+        self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
+
+        # 최근 3일간의 데이터를 확인
+        recent_data = self.daily_data.dropna().iloc[-days:]
+
+        # 데이터가 days 이상 있는지 확인
+        if len(recent_data) < days:
+            return False
+
+        def is_bullish_alignment(row):
+            return (
+                row["close"]
+                > row["d_5_ma"]
+                > row["d_10_ma"]
+                > row["d_20_ma"]
+                > row["d_60_ma"]
+            )
+
+        # 지난 3일과 오늘이 모두 정배열인지 확인
+        return all(is_bullish_alignment(recent_data.iloc[i]) for i in range(0, days))
+
+    
+    def _is_weekly_bullish_alignment(self, weeks=3) -> bool:
+        '''
+        주봉 이평선 정배열 체크
+        Args:
+            weeks (int): 확인할 최근 주의 수
+        Returns:
+            bool: 최근 weeks주 동안 이평선이 정배열인 경우 True
+        '''
+        # 필요한 모든 컬럼이 있는지 확인
+        required_columns = ["close", "w_5_ma", "w_10_ma", "w_20_ma", "w_60_ma"]
+        if not all(col in self.weekly_data.columns for col in required_columns):
+            return False
+        
+        # 최근 weeks주 동안의 데이터를 확인
+        recent_data = self.weekly_data.dropna(subset=required_columns).iloc[-weeks:]
+        
+        # 충분한 데이터가 없으면 False 반환
+        if len(recent_data) < weeks:
+            return False
+
+        def is_bullish_alignment(row):
+            # 숫자형 데이터인지 확인하고 비교
+            try:
+                return (float(row["w_60_ma"]) < float(row["w_20_ma"]) < 
+                       float(row["w_10_ma"]) < float(row["w_5_ma"]) < 
+                       float(row["close"]))
+            except (ValueError, TypeError):
+                return False
+
+        # 모든 주에 대해 정배열 확인
+        return all(is_bullish_alignment(recent_data.iloc[i]) for i in range(len(recent_data)))
+
+
+    def _is_last_close_above_weekly_60ma(self) -> bool:
+        '''
+        마지막날 종가가 60주 이동평균선 보다 상승했는지 체크
+        Returns:
+            bool: 오늘 종가가 60주 이동평균선보다 높은면 True
+        '''
+        last_week = self.weekly_data.iloc[-1]
+        return last_week["close"] > last_week["w_60_ma"]
+
+
+    def _is_last_close_below_daily_5ma(self) -> bool:
+        """
+        마지막날 종가가 5일 이동평균선보다 아래에 있는지 확인하는 함수
+        Returns:
+            bool: 종가가 5일 이동평균선보다 2% 낮으면 True, 아니면 False
+        """
+        close_last_day = self.daily_data["close"].iloc[-1]
+        daily_5ma = self.daily_data["close"].rolling(window=5).mean().iloc[-1]  # 5일 이동평균
+        return close_last_day < daily_5ma * 0.98  # 2% 더 낮은지 확인
+
+
+    def _is_last_close_above_daily_5ma(self) -> bool:
+        """
+        마지막날 종가가 5일 이동평균선보다 위에 있는지 확인하는 함수
+        Returns:
+            bool: 종가가 5일 이동평균선보다 높으면 True, 아니면 False
+        """
+        close_last_day = self.daily_data["close"].iloc[-1]
+        daily_5ma = self.daily_data["close"].rolling(window=5).mean().iloc[-1]  # 5일 이동평균
+        return close_last_day > daily_5ma
+    
+
+    def _is_last_close_above_daily_60ma(self) -> bool:
+        '''
+        마지막날 종가가 60일 이동평균선 보다 상승했는지 체크
+        Returns:
+            bool: 종가가 60일 이동평균선보다 높으면 True
+        '''
+        close_last_day = self.daily_data["close"].iloc[-1]  # 종가
+        daily_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-1]  # 60일 이동평균
+        return close_last_day > daily_60ma
+
+    def _is_last_close_above_weekly_5ma(self) -> bool:
+        """
+        마지막날 종가가 5주 이동평균선보다 위에 있는지 확인하는 함수
+        Returns:
+            bool: 종가가 5주 이동평균선보다 높으면 True, 아니면 False
+        """
+        close_last_day = self.weekly_data["close"].iloc[-1]  # 마지막 주 종가
+        weekly_5ma = self.weekly_data["close"].rolling(window=5).mean().iloc[-1]  # 5주 이동평균
+        return close_last_day > weekly_5ma
+
+    
+    def _create_weekly_data(self) -> pd.DataFrame:
+        ''' 
+        일봉 데이터를 주봉 데이터로 변환하는 함수
+        Returns:
+            weekly_data: 주봉 데이터
+        '''
+        # 인덱스를 datetime으로 변환
+        if not pd.api.types.is_datetime64_any_dtype(self.daily_data.index):
+            self.daily_data.index = pd.to_datetime(self.daily_data.index, errors='coerce')
+        
+        # 결측치가 있는 경우 제거
+        self.daily_data.dropna(subset=['open', 'high', 'low', 'close', 'volume'], inplace=True)
+        
+        # 주별 데이터 생성
+        weekly_data = self.daily_data.resample("W").agg({
+            "open": "first", 
+            "high": "max", 
+            "low": "min", 
+            "close": "last", 
+            "volume": "sum"
+        })
+        
+        # 이동평균선 계산
+        weekly_data["w_5_ma"] = weekly_data["close"].rolling(window=5).mean()
+        weekly_data["w_10_ma"] = weekly_data["close"].rolling(window=10).mean()
+        weekly_data["w_20_ma"] = weekly_data["close"].rolling(window=20).mean()
+        weekly_data["w_60_ma"] = weekly_data["close"].rolling(window=60).mean()
+        
+        return weekly_data
+
+    def _is_today_close_over_60ma(self) -> bool:
+        '''
+        오늘 종가가 60일 이동평균선 보다 상승했는지 체크
+        Returns:
+            bool: 종가가 60일 이동평균선보다 높으면 True
+        '''
+        return self.daily_data["close"].iloc[-1] > self.daily_data["close"].rolling(window=60).mean().iloc[-1]
+
+
+def test_is_last_close_above_daily_5ma():
+    # 테스트용 날짜 인덱스 생성
+    dates = pd.date_range(end='2024-01-05', periods=5, freq='D')
+    
+    # 테스트 케이스 1: 종가가 5일 이동평균선보다 높은 경우
+    data1 = pd.DataFrame({
+        'close': [10000, 10200, 9800, 10300, 11000]  # 마지막 종가 110, 5일 평균 102.6
+    }, index=dates)
+    
+    # 테스트 케이스 2: 종가가 5일 이동평균선보다 낮은 경우 
+    data2 = pd.DataFrame({
+        'close': [10000, 10200, 9800, 10300, 9500]  # 마지막 종가 95, 5일 평균 99.6
+    }, index=dates)
+    
+    # 테스트 케이스 3: 종가가 5일 이동평균선과 같은 경우
+    data3 = pd.DataFrame({
+        'close': [10000, 10000, 10000, 10000, 10000]  # 마지막 종가 100, 5일 평균 100
+    }, index=dates)
+    
+    # 각 케이스 테스트
+    for i, data in enumerate([data1, data2, data3], 1):
+        strategy = QuantStrategy('TEST', data)
+        result = strategy._is_last_close_above_daily_5ma()
+        last_close = data['close'].iloc[-1]
+        ma5 = data['close'].rolling(window=5).mean().iloc[-1]
+        print(f'테스트 케이스 {i}:')
+        print(f'  종가: {last_close:.1f}')
+        print(f'  5일 이동평균: {ma5:.1f}')
+        print(f'  함수 결과: {result}')
+        print(f'  예상 결과: {last_close > ma5}')
+        print()
+
+def test_create_weekly_data():
+    """주봉 데이터 생성 테스트 함수"""
+    # 테스트용 일봉 데이터 생성 (2주치 데이터)
+    dates = pd.date_range(start='2024-01-01', end='2024-01-14', freq='D')
+    daily_data = pd.DataFrame({
+        'open': [10000, 10200, 9800, 10300, 10500, 10100, 10400, 10700, 10600, 10800, 10500, 10300, 10200, 10400],
+        'high': [10500, 10400, 10000, 10500, 10700, 10300, 10600, 10900, 10800, 11000, 10700, 10500, 10400, 10600],
+        'low':  [9800, 10000, 9600, 10100, 10300, 9900, 10200, 10500, 10400, 10600, 10300, 10100, 10000, 10200],
+        'close': [10200, 9800, 9900, 10500, 10100, 10400, 10600, 10800, 10700, 10500, 10300, 10200, 10400, 10500],
+        'volume': [10000, 12000, 8000, 15000, 13000, 9000, 11000, 14000, 16000, 12000, 10000, 9000, 11000, 13000]
+    }, index=dates)
+
+    # QuantStrategy 인스턴스 생성
+    strategy = QuantStrategy('TEST', daily_data)
+    weekly_data = strategy.weekly_data
+
+    # 테스트 결과 출력
+    print("=== 주봉 데이터 생성 테스트 ===")
+    
+    # 1. 주봉 데이터 기본 검증
+    print("\n1. 주봉 데이터 기본 검증:")
+    print(f"주봉 데이터 행 수: {len(weekly_data)} (예상: 2주)")
+    print(f"주봉 데이터 컬럼: {weekly_data.columns.tolist()}")
+    
+    # 2. 첫 번째 주의 OHLC 검증
+    first_week = weekly_data.iloc[0]
+    first_week_daily = daily_data['2024-01-01':'2024-01-07']
+    print("\n2. 첫 번째 주 OHLC 검증:")
+    print(f"시가(예상: {first_week_daily['open'].iloc[0]}, 실제: {first_week['open']})")
+    print(f"고가(예상: {first_week_daily['high'].max()}, 실제: {first_week['high']})")
+    print(f"저가(예상: {first_week_daily['low'].min()}, 실제: {first_week['low']})")
+    print(f"종가(예상: {first_week_daily['close'].iloc[-1]}, 실제: {first_week['close']})")
+    print(f"거래량(예상: {first_week_daily['volume'].sum()}, 실제: {first_week['volume']})")
+
+    # 3. 이동평균선 검증
+    print("\n3. 이동평균선 존재 여부 검증:")
+    ma_columns = ['w_5_ma', 'w_10_ma', 'w_20_ma', 'w_60_ma']
+    for col in ma_columns:
+        print(f"{col} 존재: {col in weekly_data.columns}")
+
+    # 4. 데이터 타입 검증
+    print("\n4. 데이터 타입 검증:")
+    print(weekly_data.dtypes)
+
+    # 5. 주봉 기간 검증
+    print("\n5. 주봉 기간 검증:")
+    print(f"시작일: {weekly_data.index[0]}")
+    print(f"종료일: {weekly_data.index[-1]}")
+
+    return weekly_data
+
+def test_cal_stochastic_slow():
+    """스토캐스틱 슬로우 계산 테스트 함수"""
+    # 테스트용 일봉 데이터 생성
+    dates = pd.date_range(start='2024-01-01', end='2024-01-20', freq='D')
+    daily_data = pd.DataFrame({
+        'open': [10900, 10900, 10100, 10300, 10500, 10400, 10600, 10700, 10800, 10700, 10600, 10500, 10400, 10300, 10200, 10100, 10000, 9900, 9800, 9700],
+        'high': [10200, 10900, 10200, 10400, 10600, 10500, 10700, 10800, 10900, 10800, 10700, 10600, 10500, 10400, 10300, 10200, 10100, 10000, 9900, 9800],
+        'low':  [9900, 20090, 10000, 10100, 10300, 10200, 10400, 10500, 10600, 10500, 10400, 10300, 10200, 10100, 10000, 9900, 9800, 9700, 9600, 9500],
+        'close': [10100, 13200, 10100, 10300, 10500, 10400, 10600, 10700, 10800, 10700, 10600, 10500, 10400, 10300, 10200, 10100, 10000, 9900, 9800, 9700],
+        'volume': [18000, 14000, 8000, 15000, 13000, 9000, 11000, 14000, 16000, 12000, 10000, 9000, 11000, 13000, 14000, 15000, 16000, 17000, 18000, 19000]
+    }, index=dates)
+
+    strategy = QuantStrategy('TEST', daily_data)
+    stoch_slow = strategy._cal_stochastic_slow(P=7, K=5, D=3)
+
+    # daily_data로 slow 계산.  strategy._cal_stochastic_slow()을 사용하지 않고 테스트 함수에서 직접 계산하고 비교
+    # stochastic_slow 계산 공식
+    # Stoch_K = ((close - low.rolling(window=P).min()) / (high.rolling(window=P).max() - low.rolling(window=P).min())) * 100
+    # Stoch_D = Stoch_K.rolling(window=D).mean()
+    # Stoch_Signal = Stoch_D.rolling(window=S).mean()
+    daily_data["Stoch_K"] = ((daily_data["close"] - daily_data["low"].rolling(window=7).min()) / (daily_data["high"].rolling(window=7).max() - daily_data["low"].rolling(window=7).min())) * 100
+    daily_data["Stoch_D"] = daily_data["Stoch_K"].rolling(window=5).mean()
+    daily_data["Stoch_Signal"] = daily_data["Stoch_D"].rolling(window=3).mean() 
+
+    # 결과 출력
+    print("=== 스토캐스틱 슬로우 계산 결과 ===")
+    print("strategy._cal_stochastic_slow():")
+    print(stoch_slow[['Stoch_K', 'Stoch_D', 'Stoch_Signal']].tail(12))
+    print("daily_data 직접 계산:")
+    print(daily_data[['Stoch_K', 'Stoch_D', 'Stoch_Signal']].tail(12))
+
+# 테스트 실행
+#test_cal_stochastic_slow()
