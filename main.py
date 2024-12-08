@@ -184,7 +184,10 @@ class JjalJjalE:
             ticker (str): 주식 티커
             holdings (dict): 보유 주식 정보
             ls_openapi: API 인스턴스
+        Returns:
+            float: 수익률
         """
+
         sell_result = ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
         self.logger.info(f"전략1 {ticker} 매도 sell_result: {sell_result}")
         
@@ -196,11 +199,14 @@ class JjalJjalE:
             sleep(1)
             if sell_order_status['ordrem'] == 0:
                 break
-
         del holdings[ticker]
-        profit = (sell_order_status['cheprice'] - holdings[ticker]['price']) / holdings[ticker]['price'] * 100
-        print(f"\033[94m[SELL]\033[0m {ticker} Price: {sell_order_status['cheprice']:.0f} Profit: {profit:.1f}% Holdings: {len(holdings)}")
-        self.logger.info(f"전략1 {ticker} 매도 cheprice: {sell_order_status['cheprice']:.0f} profit: {profit:.1f}%")
+
+        cheprice = sell_order_status['cheprice']
+        buy_price = holdings[ticker]['price']
+        profit = (cheprice - buy_price) / buy_price * 100
+        name = holdings[ticker]['name']
+        print(f"\033[94m[SELL]\033[0m {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info(f"전략1 SELL {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
         return profit
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
