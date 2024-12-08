@@ -92,7 +92,7 @@ class JjalJjalE:
         await self._send_telegram_image(market_trend.vix_index())
         print("시장 추세가 확인되었습니다.\n")
 
-    def execute_strategy1(self):
+    async def execute_strategy1(self):
         kospi_tickers = self.screener.get_n_kospi200_tickers(100)
         kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(50)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
@@ -147,12 +147,20 @@ class JjalJjalE:
                     prev_close = prev_data['close']
                     self.logger.info(f"전략1 {ticker} {name} buy_price: {buy_price} prev_close: {prev_close}")
                     if strategy1_signal == "SELL" or self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close):
-                        self._execute_sell(ticker, holdings, ls_openapi)
+                        profit = self._execute_sell(ticker, holdings, ls_openapi)
+                        daily_total_profit += profit
+                        self.logger.info(f"전략1 SELL {name} {profit:.1f}%")
+                        await self._send_telegram_message(f"전략1 SELL {name} {profit:.1f}%")
                 else:
                     if strategy1_signal == "BUY" and len(holdings) < MAX_NUM_BUY_STOCKS:
                         self._execute_buy(ticker, name, curr_price, holdings, ls_openapi)
+                        buy_price = holdings[ticker]['price']
+                        buy_quantity = holdings[ticker]['quantity']
+                        self.logger.info(f"전략1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
+                        await self._send_telegram_message(f"전략1 BUY {name} {buy_price:.0f} {buy_quantity}")
             break
         self.logger.info(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
+        await self._send_telegram_message(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
 
     def execute_backtesting(self, start_date: str, end_date: str):
         backtesting = QuantBacktesting(start_date, end_date)
@@ -169,7 +177,7 @@ class JjalJjalE:
     async def _send_telegram_image(self, image_path: str):
         await self.t_bot.send_photo(chat_id=self.T_CHAT_ID, photo=open(image_path, 'rb'))
 
-    def _execute_sell(self, ticker, holdings, ls_openapi):
+    def _execute_sell(self, ticker, holdings, ls_openapi) -> float:
         """
         매도 로직을 처리하는 메서드
         Args:
@@ -189,11 +197,11 @@ class JjalJjalE:
             if sell_order_status['ordrem'] == 0:
                 break
 
-        profit = (sell_order_status['cheprice'] - holdings[ticker]['price']) / holdings[ticker]['price'] * 100
-        daily_total_profit += profit
         del holdings[ticker]
+        profit = (sell_order_status['cheprice'] - holdings[ticker]['price']) / holdings[ticker]['price'] * 100
         print(f"\033[94m[SELL]\033[0m {ticker} Price: {sell_order_status['cheprice']:.0f} Profit: {profit:.1f}% Holdings: {len(holdings)}")
         self.logger.info(f"전략1 {ticker} 매도 cheprice: {sell_order_status['cheprice']:.0f} profit: {profit:.1f}%")
+        return profit
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
         """
@@ -245,6 +253,7 @@ class JjalJjalE:
 
         account_holdings = ls_openapi.get_holding_stocks()
         holdings[ticker] = {
+            'name': name,
             'price': account_holdings[ticker]['price'],
             'quantity': account_holdings[ticker]['quantity']
         }
@@ -253,7 +262,7 @@ class JjalJjalE:
         buy_quantity = holdings[ticker]['quantity']
         holdings_count = len(holdings)
         print(f"\033[91m[BUY]\033[0m {ticker} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
-        self.logger.info(f"전략1 {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count} BUY")
+        self.logger.info(f"전략1 BUY {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
         
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame, ls_openapi: ls_api.LSSecurityOpenAPI):
         """
@@ -312,7 +321,7 @@ async def main_menu():
         elif choice == '3':
             await jje.check_market_trend()
         elif choice == '4':
-            jje.execute_strategy1()
+            await jje.execute_strategy1()
         elif choice == '5':
             default_start = "20240101"
             default_end = datetime.now().strftime("%Y%m%d")
