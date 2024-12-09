@@ -32,7 +32,7 @@ class QuantStrategy:
             - MACD Oscillator 상승 추세
             - 종가가 60일 이동평균선 보다 위에 있고
             - 종가가 5일 이동평균선 보다 위에 있음
-            - 종가가 주봉 5주 이동평균선 보다 위에 있음
+            - 종가가 주봉 5주 이동평균선 보다 ���에 있음
         Sell condition:
             - 종가가 5일 이동평균선 아래에 있음
             - 3일 연속 종가가 하락
@@ -139,11 +139,31 @@ class QuantStrategy:
         Returns:
             bool: 오늘 종가가 주봉 60일 이동평균선보다 높고, 지난 주 종가가 주봉 60일 이동평균선보다 낮으면 True
         '''
-        return self._is_today_close_over_60ma()   
+        return self._is_today_close_over_60ma()
 
+    def strategy2_over_daily_200ma(self) -> bool:
+        '''
+        전략2: 오늘 종가가 200일 이동평균선 보다 상승했는지 체크하고,
+        200일 이동평균선이 10일간 평평한지 확인
+        Returns:
+            bool: 조건을 만족하면 True
+        '''
+        # 200일 이동평균선 계산
+        ma200 = self.daily_data["close"].rolling(window=200).mean()
+        
+        # 최근 10일간의 200일 이동평균선 기울기가 0.5% 이내인 경우를 평평하다고 판단
+        recent_ma200 = ma200.iloc[-10:]
+        ma200_slope = abs((recent_ma200.iloc[-1] - recent_ma200.iloc[0]) / recent_ma200.iloc[0])
+        is_flat = ma200_slope <= 0.005
+        
+        if (is_flat and self.daily_data["close"].iloc[-1] > ma200.iloc[-1]):
+            return True
+        return False
+    
     ##########################################################
     # internal methods
     ##########################################################
+
 
     def _check_kospi_above_5ma(self) -> bool:
         """

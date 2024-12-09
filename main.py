@@ -113,14 +113,14 @@ class JjalJjalE:
         MAX_NUM_BUY_STOCKS = 10 # 최대 매수 종목 수
 
         while True:
+            current_time = datetime.now()
             # 현재 시간이 3시 10분 이후이면 종료
-            if datetime.now().hour == 15 and datetime.now().minute >= 10:
-                self.logger.info(f"전략1 종료: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+            if current_time.hour >= 16 or (current_time.hour == 15 and current_time.minute >= 10):
+                self.logger.info(f"전략1 종료: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 break
             # 현재 시간이 9시 1분 이전이면 1분 대기
-            current_time = datetime.now()
             if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
-                self.logger.info(f"전략1 대기: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+                self.logger.info(f"전략1 대기: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 sleep(60)
                 continue
 
