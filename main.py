@@ -177,7 +177,7 @@ class JjalJjalE:
     async def _send_telegram_image(self, image_path: str):
         await self.t_bot.send_photo(chat_id=self.T_CHAT_ID, photo=open(image_path, 'rb'))
 
-    def _execute_sell(self, ticker, holdings, ls_openapi) -> float:
+    def _execute_sell(self, ticker: str, holdings: dict, ls_openapi: ls_api.LSSecurityOpenAPI) -> float:
         """
         매도 로직을 처리하는 메서드
         Args:
@@ -199,12 +199,12 @@ class JjalJjalE:
             sleep(1)
             if sell_order_status['ordrem'] == 0:
                 break
-        del holdings[ticker]
 
         cheprice = sell_order_status['cheprice']
         buy_price = holdings[ticker]['price']
         profit = (cheprice - buy_price) / buy_price * 100
         name = holdings[ticker]['name']
+        del holdings[ticker]
         print(f"\033[94m[SELL]\033[0m {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
         self.logger.info(f"전략1 SELL {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
         return profit

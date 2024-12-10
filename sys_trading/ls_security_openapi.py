@@ -111,9 +111,10 @@ class LSSecurityOpenAPI:
                 "authorization": f"Bearer {self.token_info['access_token']}",
                 "tr_cd": "CSPAT00601"
             }
+            expcode = f"A{ticker}" # 모의투자 종목코드는 A+종목코드로 요청
             request_body = {
                 "CSPAT00601InBlock": {
-                    "expcode": ticker,
+                    "expcode": expcode,
                     "OrdQty": quantity,
                     "price": price,
                     "BnsTpCode": bns_tp_code,
