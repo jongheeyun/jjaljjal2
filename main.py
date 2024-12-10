@@ -93,8 +93,8 @@ class JjalJjalE:
         print("시장 추세가 확인되었습니다.\n")
 
     async def execute_strategy1(self):
-        kospi_tickers = self.screener.get_n_kospi200_tickers(100)
-        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(50)
+        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
+        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(30)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
         self.logger.info(f"전략1 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
