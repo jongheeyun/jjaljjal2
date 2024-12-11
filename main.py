@@ -158,7 +158,7 @@ class JjalJjalE:
                         buy_quantity = holdings[ticker]['quantity']
                         self.logger.info(f"전략1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         await self._send_telegram_message(f"전략1 BUY {name} {buy_price:.0f} {buy_quantity}")
-            break
+
         self.logger.info(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
         await self._send_telegram_message(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
 
