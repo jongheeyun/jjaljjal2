@@ -10,20 +10,16 @@ from time import sleep
 from quant.quant_strategy import QuantStrategy
 import pandas as pd
 from quant.quant_backtesting import QuantBacktesting
-import logging
+import logging_config
+
+logging_config.setup_logging('jjaljjal.log')
 
 class JjalJjalE:
     T_BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
     T_CHAT_ID = "67612254"
 
     def __init__(self):
-        logging.basicConfig(
-            filename=f'jjaljjal_{datetime.now().strftime("%Y%m%d")}.log',
-            level=logging.DEBUG,
-            format='%(asctime)s - %(levelname)s - %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
-        )
-        self.logger = logging.getLogger(__name__)
+        self.logger = logging_config.get_logger("jjaljjal2")
 
         self.db = StockDB()
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
@@ -97,7 +93,7 @@ class JjalJjalE:
         kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(30)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
-        self.logger.info(f"전략1 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
+        self.logger.info(f"전략1 시작! 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
         
         end_date = datetime.now().strftime("%Y%m%d")
         start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=500)).strftime("%Y%m%d")
@@ -283,7 +279,7 @@ class JjalJjalE:
         """
         # 현재의 주가 정보를 구함
         curr_data = ls_openapi.get_current_stock_data(ticker)
-        self.logger.info(f"전략1 {ticker} {name} {curr_data}")
+        self.logger.info(f"현재 주가 정보 {ticker} {name} {curr_data}")
         
         # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
         curr_data['ticker'] = ticker
@@ -343,4 +339,5 @@ async def main_menu():
             print("잘못된 입력입니다. 다시 시도하세요.")
 
 if __name__ == "__main__":
+    logging_config.setup_logging('jjaljjal.log')
     asyncio.run(main_menu())

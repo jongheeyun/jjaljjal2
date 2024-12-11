@@ -11,6 +11,7 @@ import pandas as pd
 from db.stock_db import StockDB
 from screener.stock_screener import StockScreener
 from datetime import datetime
+import logging_config
 
 class LSSecurityOpenAPI:
     """LS증권 OpenAPI(REST API) 클래스"""
@@ -19,8 +20,7 @@ class LSSecurityOpenAPI:
         초기화 메서드
         """
         # 로깅 설정
-        logging.basicConfig(level=logging.INFO)
-        self.logger = logging.getLogger(__name__)
+        self.logger = logging_config.get_logger("jjaljjal2")
         # API 기본 설정
         self.config = {
             "base_url": "https://openapi.ls-sec.co.kr:8080",
@@ -260,7 +260,7 @@ class LSSecurityOpenAPI:
         주식체결/미체결 주문상태 조회
         Args:
             ticker (str): 종목코드
-            chegb (str): 체결구분 "0":전체 "1":체결 "2":미체결
+            chegb (str): 체결구분 "0":전�� "1":체결 "2":미체결
             medosu (str): 매매구분 "0":전체 "1":매도 "2":매수
             sortgb (str): 정렬순서 "1":주문번호 역순 "2":주문번호 순
             cts_ordno (str): 연속조회시 OutBlock의 동일필드 입력 주문번호
@@ -407,7 +407,7 @@ class LSSecurityOpenAPI:
             -BalEvalAmt     Number    Y     16     잔고평가금액
             -PnlRat         Number    Y     18.6    손익율
             -InvstOrgAmt    Number    Y     20     투자원금
-            -InvstPlAmt     Number    Y     16     투자손익금액
+            -InvstPlAmt     Number    Y     16     투자손익���액
             -Dps         Number    Y     16     예수금
         """
         try:
@@ -486,7 +486,7 @@ class LSSecurityOpenAPI:
             - change         Number   8       전일대비
             - diff           Number   6.2     등락율
             - volume         Number   12      누적거래량
-            - value          Number   12      누적거래대금
+            - value          Number   12      누적���래대금
         """
         try:
             # API 엔드포인트 설정

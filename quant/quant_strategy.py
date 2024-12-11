@@ -5,7 +5,7 @@
 import pandas as pd
 import numpy as np
 import talib as ta
-import logging
+import logging_config
 
 
 class QuantStrategy:
@@ -13,13 +13,8 @@ class QuantStrategy:
         self.ticker = ticker
         self.daily_data = daily_data.copy()
         self.weekly_data = self._create_weekly_data()
-        logging.basicConfig(
-            filename='quant_strategy.log',
-            level=logging.DEBUG,
-            format='%(asctime)s - %(levelname)s - %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
-        )
-        self.logger = logging.getLogger(__name__)
+        self.logger = logging_config.get_logger("jjaljjal2")
+
     ##########################################################
     # public methods
     ##########################################################

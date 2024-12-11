@@ -10,6 +10,7 @@ from io import StringIO
 import logging
 from db.stock_db import StockDB
 import numpy as np
+import logging_config
 
 class QuantBacktesting:
     def __init__(self, start_date: str, end_date: str):
@@ -19,7 +20,7 @@ class QuantBacktesting:
             start_date (str): Backtesting start date (YYYYMMDD)
             end_date (str): Backtesting end date (YYYYMMDD)
         '''
-        self.logger = logging.getLogger(__name__)
+        self.logger = logging_config.get_logger("jjaljjal2")
         self.MAX_NUM_BUY_STOCKS = 10 # Maximum number of stocks to invest in
         self.start_date = start_date
         self.end_date = end_date
