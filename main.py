@@ -93,6 +93,7 @@ class JjalJjalE:
         kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(30)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
+        print(f"전략1 시작! 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
         self.logger.info(f"전략1 시작! 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
         
         end_date = datetime.now().strftime("%Y%m%d")
@@ -105,6 +106,7 @@ class JjalJjalE:
         daily_total_profit = 0.0
         ls_openapi = ls_api.LSSecurityOpenAPI()
         holdings = ls_openapi.get_holding_stocks()
+        print(f"전략1 보유 종목 목록: {holdings}")
         self.logger.info(f"전략1 보유 종목 목록: {holdings}")
         MAX_NUM_BUY_STOCKS = 10 # 최대 매수 종목 수
 
@@ -112,10 +114,12 @@ class JjalJjalE:
             current_time = datetime.now()
             # 현재 시간이 3시 10분 이후이면 종료
             if current_time.hour >= 16 or (current_time.hour == 15 and current_time.minute >= 10):
+                print(f"전략1 장 마감: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 self.logger.info(f"전략1 장 마감: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 break
             # 현재 시간이 9시 1분 이전이면 1분 대기
             if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
+                print(f"전략1 장 시작 전: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 self.logger.info(f"전략1 장 시작 전: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 sleep(60)
                 continue
