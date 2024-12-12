@@ -93,8 +93,8 @@ class JjalJjalE:
         kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(30)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
-        print(f"전략1 시작! 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
-        self.logger.info(f"전략1 시작! 종목 목록: {all_tickers} 갯수: {len(all_tickers)}")
+        print(f"ST1 Start! Candidates Tickers: {all_tickers} Count: {len(all_tickers)}")
+        self.logger.info(f"ST1 Start! Candidates Tickers: {all_tickers} Count: {len(all_tickers)}")
         
         end_date = datetime.now().strftime("%Y%m%d")
         start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=500)).strftime("%Y%m%d")
@@ -106,21 +106,21 @@ class JjalJjalE:
         daily_total_profit = 0.0
         ls_openapi = ls_api.LSSecurityOpenAPI()
         holdings = ls_openapi.get_holding_stocks()
-        print(f"전략1 보유 종목 목록: {holdings}")
-        self.logger.info(f"전략1 보유 종목 목록: {holdings}")
+        print(f"ST1 Holding List: {holdings}")
+        self.logger.info(f"ST1 Holding List: {holdings}")
         MAX_NUM_BUY_STOCKS = 10 # 최대 매수 종목 수
 
         while True:
             current_time = datetime.now()
             # 현재 시간이 3시 10분 이후이면 종료
             if current_time.hour >= 16 or (current_time.hour == 15 and current_time.minute >= 10):
-                print(f"전략1 장 마감: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                self.logger.info(f"전략1 장 마감: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                print(f"ST1 Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                self.logger.info(f"ST1 Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 break
             # 현재 시간이 9시 1분 이전이면 1분 대기
             if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
-                print(f"전략1 장 시작 전: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                self.logger.info(f"전략1 장 시작 전: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                print(f"ST1 Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                self.logger.info(f"ST1 Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 sleep(60)
                 continue
 
@@ -137,30 +137,32 @@ class JjalJjalE:
 
                 curr_price = ticker_daily_data.iloc[-1]['close']
                 prev_data = ticker_daily_data.iloc[-2]
-                self.logger.info(f"전략1 {ticker} {name} curr: {curr_price} prev: {prev_data}")
+                self.logger.info(f"ST1 {ticker} {name} curr: {curr_price} prev: {prev_data}")
 
                 strategy1_signal = QuantStrategy(ticker, ticker_daily_data).strategy1()
-                self.logger.info(f"전략1 {ticker} {name} signal: {strategy1_signal}")
+                self.logger.info(f"ST1 {ticker} {name} signal: {strategy1_signal}")
                 
                 if ticker in holdings:
                     buy_price = holdings[ticker]['price']
                     prev_close = prev_data['close']
-                    self.logger.info(f"전략1 {ticker} {name} buy_price: {buy_price} prev_close: {prev_close}")
-                    if strategy1_signal == "SELL" or self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close):
+                    self.logger.info(f"ST1 {ticker} {name} buy_price: {buy_price} prev_close: {prev_close}")
+                    sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
+                    if strategy1_signal == "SELL" or sell_signal:
                         profit = self._execute_sell(ticker, holdings, ls_openapi)
                         daily_total_profit += profit
-                        self.logger.info(f"전략1 SELL {name} {profit:.1f}%")
-                        await self._send_telegram_message(f"전략1 SELL {name} {profit:.1f}%")
+                        self.logger.info(f"ST1 SELL {name} {profit:.1f}%")
+                        await self._send_telegram_message(f"ST1 SELL {name} {profit:.1f}%")
                 else:
-                    if strategy1_signal == "BUY" and len(holdings) < MAX_NUM_BUY_STOCKS:
+                    if strategy1_signal == "BUY" and len(holdings) < MAX_NUM_BUY_STOCKS and ticker not in holdings:
                         self._execute_buy(ticker, name, curr_price, holdings, ls_openapi)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
-                        self.logger.info(f"전략1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
-                        await self._send_telegram_message(f"전략1 BUY {name} {buy_price:.0f} {buy_quantity}")
+                        self.logger.info(f"ST1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
+                        await self._send_telegram_message(f"ST1 BUY {name} {buy_price:.0f} {buy_quantity}")
 
-        self.logger.info(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
-        await self._send_telegram_message(f"전략1 오늘 수익률: {daily_total_profit:.1f}%")
+        self.logger.info(f"ST1 Today Profit: {daily_total_profit:.1f}%")
+        await self._send_telegram_message(f"ST1 Today Profit: {daily_total_profit:.1f}%")
+        self.display_account_info()
 
     def execute_backtesting(self, start_date: str, end_date: str):
         backtesting = QuantBacktesting(start_date, end_date)
@@ -189,13 +191,13 @@ class JjalJjalE:
         """
 
         sell_result = ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
-        self.logger.info(f"전략1 {ticker} 매도 sell_result: {sell_result}")
+        self.logger.info(f"ST1 {ticker} 매도 sell_result: {sell_result}")
         
         # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
             sleep(1)
             sell_order_status = ls_openapi.check_order_status(ticker, chegb="2", medosu="1", sortgb="1", cts_ordno=sell_result['ord_no'])
-            self.logger.info(f"전략1 {ticker} 매도 check sell order status: {sell_order_status}")
+            self.logger.info(f"ST1 {ticker} 매도 check sell order status: {sell_order_status}")
             sleep(1)
             if sell_order_status['ordrem'] == 0:
                 break
@@ -206,7 +208,7 @@ class JjalJjalE:
         name = holdings[ticker]['name']
         del holdings[ticker]
         print(f"\033[94m[SELL]\033[0m {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
-        self.logger.info(f"전략1 SELL {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info(f"ST1 SELL {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
         return profit
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
@@ -225,11 +227,11 @@ class JjalJjalE:
         if curr_price <= buy_price * 0.98:  # 2% stop-loss
             curr_price = buy_price * 0.98  # it must be sold at 2% below the buy price
             sell_signal = True
-            self.logger.info(f"전략1 {ticker} {name} 2% stop-loss sell_signal: True")
+            self.logger.info(f"ST1 {ticker} {name} 2% stop-loss sell_signal: True")
         elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
             curr_price = prev_close * 0.97
             sell_signal = True
-            self.logger.info(f"전략1 {ticker} {name} 3% drop sell_signal: True")
+            self.logger.info(f"ST1 {ticker} {name} 3% drop sell_signal: True")
         return sell_signal
 
     def _execute_buy(self, ticker: str, name: str, curr_price: float, holdings: dict, ls_openapi: ls_api.LSSecurityOpenAPI):
