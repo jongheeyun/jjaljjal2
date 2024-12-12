@@ -5,7 +5,8 @@ def setup_logging(log_filename='application.log'):
         filename=log_filename,
         level=logging.DEBUG,
         format='%(asctime)s - %(levelname)s - %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
+        datefmt='%Y-%m-%d %H:%M:%S',
+        encoding='utf-8'
     ) 
 
 def get_logger(name):
