@@ -15,8 +15,6 @@ import inspect
 from colorama import Fore, Style
 from colorama import init as colorama_init
 
-logging_config.setup_logging('jjaljjal.log')
-
 class JjalJjalE:
     T_BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
     T_CHAT_ID = "67612254"
