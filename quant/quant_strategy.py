@@ -109,7 +109,8 @@ class QuantStrategy:
             print(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
             self.logger.info(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}\n")
         if signal == "BUY" or signal == "SELL":
-            strategy1_debug_info()
+            #strategy1_debug_info()
+            pass
 
         return signal
 

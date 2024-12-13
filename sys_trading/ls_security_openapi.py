@@ -14,6 +14,7 @@ from datetime import datetime
 import logging_config
 import inspect
 
+
 class LSSecurityOpenAPI:
     """LS증권 OpenAPI(REST API) 클래스"""
     def __init__(self):
@@ -42,7 +43,7 @@ class LSSecurityOpenAPI:
     # PUBLIC METHODS
     ##########################################################
 
-    def order_stock(self, ticker: str, price: int, quantity: int, bns_tp_code: str, ordprc_ptn_code: str) -> dict:
+    def order_stock(self, ticker: str, price: int, quantity: int, bns_tp_code: str, ordprc_ptn_code: str, paper_trading: bool = False) -> dict:
         """
         현물주문
         Method	POST
@@ -80,7 +81,7 @@ class LSSecurityOpenAPI:
             -OrdCndiTpCode	주문조건구분	String	Y	1	0:없음,1:IOC,2:FOK
         Response Header
             Element	한글명	type	Required	Length	Description
-            content-type	컨텐츠타입	String	Y	100	LS증권 제공 API를 호출하기 위한 Request Body 데이터 포맷으로 "application/json; charset=utf-8 설정"
+            content-type	컨텐츠타입	String	Y	100	"application/json; charset=utf-8 설정"
             tr_cd	거래 CD	String	Y	10	LS증권 거래코드
             tr_cont	연속 거래 여부	String	Y	1	연속거래 여부 Y:연속○ N:연속×
             tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
@@ -106,19 +107,24 @@ class LSSecurityOpenAPI:
 
         """
         func_name = inspect.currentframe().f_code.co_name
+        isu_no = ticker
+        if paper_trading:
+            isu_no = f"A{ticker}" # 모의투자 종목코드는 A+종목코드로 요청
+
         try:
             url = f"{self.config['base_url']}/stock/order"
             headers = {
                 "content-type": "application/json; charset=utf-8",
                 "authorization": f"Bearer {self.token_info['access_token']}",
-                "tr_cd": "CSPAT00601"
+                "tr_cd": "CSPAT00601",
+                "tr_cont": "N",
+                "tr_cont_key": ""
             }
-            expcode = f"A{ticker}" # 모의투자 종목코드는 A+종목코드로 요청
             request_body = {
-                "CSPAT00601InBlock": {
-                    "expcode": expcode,
+                "CSPAT00601InBlock1": {
+                    "IsuNo": isu_no,
                     "OrdQty": quantity,
-                    "price": price,
+                    "OrdPrc": price,
                     "BnsTpCode": bns_tp_code,
                     "OrdprcPtnCode": ordprc_ptn_code,
                     "MgntrnCode": "000",
@@ -135,14 +141,24 @@ class LSSecurityOpenAPI:
             # 응답 처리
             if response.status_code == 200:
                 order_response = response.json()
-                return {
-                    "ord_no": order_response["CSPAT00601OutBlock2"]["OrdNo"],
-                    "ord_price": order_response["CSPAT00601OutBlock1"]["OrdPrc"],
-                    "ord_qty": order_response["CSPAT00601OutBlock1"]["OrdQty"]
-                }
+                if "CSPAT00601OutBlock1" in order_response:
+                    return {
+                        "isu_no": order_response["CSPAT00601OutBlock1"]["IsuNo"],
+                        "ord_price": order_response["CSPAT00601OutBlock1"]["OrdPrc"],
+                        "ord_qty": order_response["CSPAT00601OutBlock1"]["OrdQty"]
+                    }
+                else:
+                    print(f"{func_name} ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
+                    self.logger.error(f"{func_name} {ticker} status code: {response.status_code} reason: {response.reason}")
+                    return {}
+            else:
+                print(f"{func_name} ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
+                self.logger.error(f"{func_name} {ticker} status code: {response.status_code} reason: {response.reason}")
+                return {}
         except Exception as e:
             self.logger.error(f"{func_name} 현물주문 중 오류 발생: %s", str(e))
             raise ValueError(f"{func_name} 현물주문에 실패했습니다.") from e
+        return {}
 
     def get_holding_stocks(self) -> dict:
         """
@@ -254,6 +270,10 @@ class LSSecurityOpenAPI:
                         'profit_rate': holding["sunikrt"]
                     }
                 return holdings
+            else:
+                print(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
+                self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
+                raise ValueError(f"{func_name} 현물계좌 보유종목 조회에 실패했습니다.")
         except Exception as e:
             self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", str(e))
             raise ValueError(f"{func_name} 현물계좌 보유종목 조회에 실패했습니다.") from e
@@ -263,7 +283,7 @@ class LSSecurityOpenAPI:
         주식체결/미체결 주문상태 조회
         Args:
             ticker (str): 종목코드
-            chegb (str): 체결구분 "0":전�� "1":체결 "2":미체결
+            chegb (str): 체결구분 "0":전체 "1":체결 "2":미체결
             medosu (str): 매매구분 "0":전체 "1":매도 "2":매수
             sortgb (str): 정렬순서 "1":주문번호 역순 "2":주문번호 순
             cts_ordno (str): 연속조회시 OutBlock의 동일필드 입력 주문번호
@@ -303,7 +323,6 @@ class LSSecurityOpenAPI:
             -tqty Number Y 18 총주문수량
             -tcheqty Number Y 18 총체결수량
             -tordrem Number Y 18 총미체결수량
-            -cmss Number Y 18 추정수수료
             -tamt Number Y 18 총주문금액
             -tmdamt Number Y 18 총매도체결금액
             -tmsamt Number Y 18 총매수체결금액
@@ -327,7 +346,7 @@ class LSSecurityOpenAPI:
         func_name = inspect.currentframe().f_code.co_name
         try:
             # API 엔드포인트 설정
-            path = "/stock/order"
+            path = "/stock/accno"
             url = f"{self.config['base_url']}/{path}"
             # 요청 헤더 설정
             headers = {
@@ -335,7 +354,8 @@ class LSSecurityOpenAPI:
                 "authorization": f"Bearer {self.token_info['access_token']}",
                 "tr_cd": "t0425",
                 "tr_cont": "N",
-                "tr_cont_key": ""
+                "tr_cont_key": "",
+                "mac_address": ""
             }
             # 요청 바디 설정
             request_body = {
@@ -344,7 +364,7 @@ class LSSecurityOpenAPI:
                     "chegb": chegb,
                     "medosu": medosu,
                     "sortgb": sortgb,
-                    "cts_ordno": cts_ordno
+                    "cts_ordno": ""
                 }
             }
             # POST 요청 전송
@@ -357,16 +377,24 @@ class LSSecurityOpenAPI:
             # 응답 처리
             if response.status_code == 200:
                 response = response.json()
-                order_status = {
-                    'qty': response["t0425OutBlock"]["qty"],
-                    'price': response["t0425OutBlock"]["price"],
-                    'cheqty': response["t0425OutBlock"]["cheqty"],
-                    'cheprice': response["t0425OutBlock"]["cheprice"],
-                    'ordrem': response["t0425OutBlock"]["ordrem"]
-                }
-                return order_status
+                if "t0425OutBlock" in response and response["t0425OutBlock"]:
+                    order_status = {
+                        'tqty': response["t0425OutBlock"]["tqty"],
+                        'tcheqty': response["t0425OutBlock"]["tcheqty"],
+                        'tordrem': response["t0425OutBlock"]["tordrem"]
+                    }
+                    return order_status
+                else:
+                    print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
+                    self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
+                    raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.")
+            else:
+                print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
+                self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
+                raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.")
         except Exception as e:
-            self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생: %s", str(e))
+            print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", str(e))
+            self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", str(e))
             raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.") from e
 
     def get_account_balance(self):
@@ -411,7 +439,7 @@ class LSSecurityOpenAPI:
             -BalEvalAmt     Number    Y     16     잔고평가금액
             -PnlRat         Number    Y     18.6    손익율
             -InvstOrgAmt    Number    Y     20     투자원금
-            -InvstPlAmt     Number    Y     16     투자손익���액
+            -InvstPlAmt     Number    Y     16     투자손익액
             -Dps         Number    Y     16     예수금
         """
         try:
@@ -445,11 +473,12 @@ class LSSecurityOpenAPI:
                 data = response.json()
                 account_balance = {
                     "account_number": data['CSPAQ12200OutBlock1']['AcntNo'],
-                    "available_cash": data['CSPAQ12200OutBlock2']['MnyOrdAbleAmt'],
-                    "available_withdrawal": data['CSPAQ12200OutBlock2']['MnyoutAbleAmt'],
-                    "total_investment": data['CSPAQ12200OutBlock2']['InvstOrgAmt'],
-                    "total_profit_loss": data['CSPAQ12200OutBlock2']['InvstPlAmt'],
-                    "available_margin": data['CSPAQ12200OutBlock2']['Dps'],
+                    "ord_able_amount": data['CSPAQ12200OutBlock2']['MnyOrdAbleAmt'],
+                    "out_able_amount": data['CSPAQ12200OutBlock2']['MnyoutAbleAmt'],
+                    "org_invest_amount": data['CSPAQ12200OutBlock2']['InvstOrgAmt'],
+                    "invest_profit_amount": data['CSPAQ12200OutBlock2']['InvstPlAmt'],
+                    "bal_eval_amount": data['CSPAQ12200OutBlock2']['BalEvalAmt'],
+                    "d2_dsp_amount": data['CSPAQ12200OutBlock2']['D2Dps'],
                     "invest_profit_rate": data['CSPAQ12200OutBlock2']['PnlRat']
                 }
                 return account_balance
@@ -536,11 +565,11 @@ class LSSecurityOpenAPI:
                     }
                     return price_data
                 else:
-                    self.logger.error(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: %s", data)
-                    raise ValueError(f"{func_name} 주가 데이터 형식이 올바르지 않습니다.")
+                    print(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: %s", response.text)
+                    self.logger.error(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: %s", response.text)
             else:
+                print(f"{func_name} ERROR API 응답 오류: %s - %s", response.status_code, response.text)
                 self.logger.error(f"{func_name} API 응답 오류: %s - %s", response.status_code, response.text)
-                raise ValueError(f"{func_name} API 응답 오류: {response.status_code}")
         except Exception as e:
             self.logger.error(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
             raise ValueError(f"{func_name} 오늘 주가 데이터 조회에 실패했습니다.") from e
@@ -614,6 +643,14 @@ class LSSecurityOpenAPI:
                 "tr_cont_key": ""  # 연속 거래 키
             }
             # 요청 바디 설정
+            if cnt == 0:
+                # 기존 db/stock.db 삭제하고 새로 생성
+                total_years = 3
+                cnt = 245
+                if os.path.exists('db/stock.db'):
+                    os.remove('db/stock.db')
+            else:
+                total_years = 1
             request_body = {
                 "t1305InBlock": {
                     "shcode": ticker,     # 종목코드
@@ -625,7 +662,6 @@ class LSSecurityOpenAPI:
             }
 
             all_data = []
-            total_years = 5
             for _ in range(total_years):
                 time.sleep(1)
                 # POST 요청 전송

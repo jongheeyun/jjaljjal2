@@ -58,9 +58,9 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(100)
+        kospi200_tickers = screener.get_n_kospi200_tickers(50)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
-        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(50)
+        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(30)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kospi200_tickers + kosdaq150_tickers
         # kospi200 종목 수와 kosdaq150 종목 수 출력
@@ -116,7 +116,7 @@ class QuantBacktesting:
                             del holdings[ticker]
                             print(f"\033[94m[SELL]\033[0m {ticker} Price: {curr_price:.0f} Profit: {profit:.1f}% Holdings: {len(holdings)}")
                     else:
-                        if strategy1_signal == "BUY" and len(holdings) < self.MAX_NUM_BUY_STOCKS:
+                        if strategy1_signal == "BUY" and len(holdings) < self.MAX_NUM_BUY_STOCKS and ticker not in holdings:
                             holdings[ticker] = {
                                 'buy_price': curr_price,
                                 'buy_date': date
@@ -125,6 +125,7 @@ class QuantBacktesting:
                 except KeyError:
                     self.logger.error(f"KeyError: {ticker} not found in data")
                     continue
+            print(f"daily_total_profit: {daily_total_profit:.1f}%\n")
             daily_profits.append((date, daily_total_profit))
 
         self._plot_daily_profits(daily_profits)
