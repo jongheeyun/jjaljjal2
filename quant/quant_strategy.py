@@ -108,7 +108,7 @@ class QuantStrategy:
             self.logger.info(f"{func_name} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
             print(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
             self.logger.info(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
-        if signal == "BUY":
+        if signal == "BUY" or signal == "SELL":
             strategy1_debug_info()
 
         return signal
