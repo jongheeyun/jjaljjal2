@@ -12,6 +12,7 @@ from db.stock_db import StockDB
 from screener.stock_screener import StockScreener
 from datetime import datetime
 import logging_config
+import inspect
 
 class LSSecurityOpenAPI:
     """LS증권 OpenAPI(REST API) 클래스"""
@@ -104,6 +105,7 @@ class LSSecurityOpenAPI:
             -IsuNm	종목명	String	Y	40	
 
         """
+        func_name = inspect.currentframe().f_code.co_name
         try:
             url = f"{self.config['base_url']}/stock/order"
             headers = {
@@ -139,8 +141,8 @@ class LSSecurityOpenAPI:
                     "ord_qty": order_response["CSPAT00601OutBlock1"]["OrdQty"]
                 }
         except Exception as e:
-            self.logger.error("현물주문 중 오류 발생: %s", str(e))
-            raise ValueError("현물주문에 실패했습니다.") from e
+            self.logger.error(f"{func_name} 현물주문 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 현물주문에 실패했습니다.") from e
 
     def get_holding_stocks(self) -> dict:
         """
@@ -205,6 +207,7 @@ class LSSecurityOpenAPI:
                 'profit_rate': holding["sunikrt"]
             }
         """
+        func_name = inspect.currentframe().f_code.co_name
         try:
             # API 엔드포인트 설정
             path = "/stock/accno"
@@ -252,8 +255,8 @@ class LSSecurityOpenAPI:
                     }
                 return holdings
         except Exception as e:
-            self.logger.error("현물계좌 보유종목 조회 중 오류 발생: %s", str(e))
-            raise ValueError("현물계좌 보유종목 조회에 실패했습니다.") from e
+            self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 현물계좌 보유종목 조회에 실패했습니다.") from e
 
     def check_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, cts_ordno: str) -> dict:
         """
@@ -321,6 +324,7 @@ class LSSecurityOpenAPI:
             -price1 Number Y 8 현재가
             -orggb String Y 2 주문구분
         """
+        func_name = inspect.currentframe().f_code.co_name
         try:
             # API 엔드포인트 설정
             path = "/stock/order"
@@ -362,8 +366,8 @@ class LSSecurityOpenAPI:
                 }
                 return order_status
         except Exception as e:
-            self.logger.error("주식체결/미체결 주문상태 조회 중 오류 발생: %s", str(e))
-            raise ValueError("주식체결/미체결 주문상태 조회에 실패했습니다.") from e
+            self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.") from e
 
     def get_account_balance(self):
         """
@@ -411,6 +415,7 @@ class LSSecurityOpenAPI:
             -Dps         Number    Y     16     예수금
         """
         try:
+            func_name = inspect.currentframe().f_code.co_name
             # API 엔드포인트 설정
             path = "/stock/accno"
             url = f"{self.config['base_url']}/{path}"
@@ -449,11 +454,11 @@ class LSSecurityOpenAPI:
                 }
                 return account_balance
             else:
-                self.logger.error("현물계좌 예수금 및 주문가능 금액 조회 중 오류 발생: %s", response.text)
-                raise ValueError("현물계좌 예수금 및 주문가능 금액 조회에 실패했습니다.")
+                self.logger.error(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회 중 오류 발생: %s", response.text)
+                raise ValueError(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회에 실패했습니다.")
         except Exception as e:
-            self.logger.error("현물계좌 예수금 및 주문가능 금액 조회 중 오류 발생: %s", str(e))
-            raise ValueError("현물계좌 예수금 및 주문가능 금액 조회에 실패했습니다.") from e
+            self.logger.error(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회에 실패했습니다.") from e
 
     def get_current_stock_data(self, symbol: str) -> dict[str, (str, float)]:
         """
@@ -489,6 +494,7 @@ class LSSecurityOpenAPI:
             - value          Number   12      누적���래대금
         """
         try:
+            func_name = inspect.currentframe().f_code.co_name
             # API 엔드포인트 설정
             path = "/stock/market-data"
             url = f"{self.config['base_url']}/{path}"
@@ -530,14 +536,14 @@ class LSSecurityOpenAPI:
                     }
                     return price_data
                 else:
-                    self.logger.error("응답 데이터에 't1102OutBlock'이 없습니다: %s", data)
-                    raise ValueError("주가 데이터 형식이 올바르지 않습니다.")
+                    self.logger.error(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: %s", data)
+                    raise ValueError(f"{func_name} 주가 데이터 형식이 올바르지 않습니다.")
             else:
-                self.logger.error("API 응답 오류: %s - %s", response.status_code, response.text)
-                raise ValueError(f"API 응답 오류: {response.status_code}")
+                self.logger.error(f"{func_name} API 응답 오류: %s - %s", response.status_code, response.text)
+                raise ValueError(f"{func_name} API 응답 오류: {response.status_code}")
         except Exception as e:
-            self.logger.error("오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
-            raise ValueError("오늘 주가 데이터 조회에 실패했습니다.") from e
+            self.logger.error(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 오늘 주가 데이터 조회에 실패했습니다.") from e
 
     def get_historical_stock_data(self, ticker: str, name: str, cnt: int) -> dict[str, (str, float)]:
         """
@@ -594,6 +600,7 @@ class LSSecurityOpenAPI:
             - ppvolume       Number   12   개인순매수량 (단위:주)
             - marketcap      Number   12   시가총액(단위:백만)
         """
+        func_name = inspect.currentframe().f_code.co_name
         try:
             # API 엔드포인트 설정
             path = "/stock/market-data"
@@ -672,8 +679,8 @@ class LSSecurityOpenAPI:
 
             return result
         except Exception as e:
-            self.logger.error("주가 데이터 조회 중 오류 발생: %s", str(e))
-            raise ValueError("주가 데이터 조회에 실패했습니다.") from e
+            self.logger.error(f"{func_name} 주가 데이터 조회 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 주가 데이터 조회에 실패했습니다.") from e
 
     ##########################################################
     # PRIVATE METHODS
@@ -683,6 +690,7 @@ class LSSecurityOpenAPI:
         """
         접근 토큰을 발급받는 메서드
         """
+        func_name = inspect.currentframe().f_code.co_name
         try:
             # OAuth 토큰 발급 엔드포인트
             path = "oauth2/token"
@@ -719,13 +727,13 @@ class LSSecurityOpenAPI:
                 self.token_info['scope'] = data["scope"]
                 self.token_info['token_type'] = data["token_type"]
                 print_data(response.json())
-                self.logger.info("토큰이 성공적으로 발급되었습니다.")
+                self.logger.info(f"{func_name} 토큰이 성공적으로 발급되었습니다.")
                 return self.token_info['access_token']
-            self.logger.error("토큰 발급 실패: %s - %s", response.status_code, response.text)
-            raise ValueError("토큰 발급에 실패했습니다.")
+            self.logger.error(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
+            raise ValueError(f"{func_name} 토큰 발급에 실패했습니다.")
         except Exception as e:
-            self.logger.error("토큰 발급 중 오류 발생: %s", str(e))
-            raise ValueError("토큰 발급에 실패했습니다.") from e
+            self.logger.error(f"{func_name} 토큰 발급 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 토큰 발급에 실패했습니다.") from e
 
 
 

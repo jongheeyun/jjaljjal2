@@ -6,6 +6,7 @@ import pandas as pd
 import numpy as np
 import talib as ta
 import logging_config
+import inspect
 
 
 class QuantStrategy:
@@ -74,6 +75,7 @@ class QuantStrategy:
 
         # 디버깅 출력 추가
         def strategy1_condition():
+            func_name = inspect.currentframe().f_code.co_name
             conditions = [
                 f"Stoch: {stoch_trend}",
                 f"MacdOsc: {macd_osc_trend}",
@@ -81,29 +83,30 @@ class QuantStrategy:
                 f"d_5ma: {price_above_d_5ma}",
                 f"w_5ma: {price_above_w_5ma}",
             ]
-            print("전략1: " + " | ".join(conditions))
-            self.logger.info(f"전략1 {self.ticker} 전략1: " + " | ".join(conditions))
+            print(f"{func_name} " + " | ".join(conditions))
+            self.logger.info(f"{func_name} " + " | ".join(conditions))
 
         def strategy1_debug_info():
-            print(f"\n[ST1] ticker: {self.ticker} {self.daily_data.index[-1]}")
-            self.logger.info(f"전략1 {self.ticker} {self.daily_data.index[-1]}")
+            func_name = inspect.currentframe().f_code.co_name
+            print(f"\n{func_name} ticker: {self.ticker} {self.daily_data.index[-1]}")
+            self.logger.info(f"{func_name} {self.ticker} {self.daily_data.index[-1]}")
             strategy1_condition()
-            print(f"Last close price: {self.daily_data['close'].iloc[-1]}")
-            self.logger.info(f"전략1 {self.ticker} Last close price: {self.daily_data['close'].iloc[-1]}")
-            print(f"5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
-            self.logger.info(f"전략1 {self.ticker} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
-            print(f"60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
-            self.logger.info(f"전략1 {self.ticker} 60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
-            print(f"W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
-            self.logger.info(f"전략1 {self.ticker} W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
-            print(f"MACD OSC values: {macd_osc_values[0:].round(1)}")
-            self.logger.info(f"전략1 {self.ticker} MACD OSC values: {macd_osc_values[0:].round(1)}")
-            print(f"Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
-            self.logger.info(f"전략1 {self.ticker} Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
-            print(f"Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
-            self.logger.info(f"전략1 {self.ticker} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
-            print(f"Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
-            self.logger.info(f"전략1 {self.ticker} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
+            print(f"{func_name} Last close price: {self.daily_data['close'].iloc[-1]}")
+            self.logger.info(f"{func_name} Last close price: {self.daily_data['close'].iloc[-1]}")
+            print(f"{func_name} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            self.logger.info(f"{func_name} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            print(f"{func_name} 60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
+            self.logger.info(f"{func_name} 60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
+            print(f"{func_name} W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            self.logger.info(f"{func_name} W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
+            print(f"{func_name} MACD OSC values: {macd_osc_values[0:].round(1)}")
+            self.logger.info(f"{func_name} MACD OSC values: {macd_osc_values[0:].round(1)}")
+            print(f"{func_name} Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
+            self.logger.info(f"{func_name} Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
+            print(f"{func_name} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
+            self.logger.info(f"{func_name} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
+            print(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
+            self.logger.info(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
         if signal == "BUY":
             strategy1_debug_info()
 

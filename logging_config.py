@@ -4,7 +4,7 @@ def setup_logging(log_filename='application.log'):
     logging.basicConfig(
         filename=log_filename,
         level=logging.DEBUG,
-        format='%(asctime)s - %(levelname)s - %(message)s',
+        format='%(asctime)s - %(message)s',
         datefmt='%Y-%m-%d %H:%M:%S',
         encoding='utf-8'
     ) 
