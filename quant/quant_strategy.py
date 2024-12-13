@@ -88,8 +88,8 @@ class QuantStrategy:
 
         def strategy1_debug_info():
             func_name = inspect.currentframe().f_code.co_name
-            print(f"\n{func_name} BUY SIGNAL {self.ticker} {self.name}")
-            self.logger.info(f"{func_name} BUY SIGNAL {self.ticker} {self.name}")
+            print(f"\n{func_name} Conditions {self.ticker} {self.name}")
+            self.logger.info(f"{func_name} Conditions {self.ticker} {self.name}")
             strategy1_condition()
             print(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
             self.logger.info(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
@@ -106,7 +106,7 @@ class QuantStrategy:
             print(f"{func_name} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
             self.logger.info(f"{func_name} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
             print(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
-            self.logger.info(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
+            self.logger.info(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}\n")
         if signal == "BUY" or signal == "SELL":
             strategy1_debug_info()
 
