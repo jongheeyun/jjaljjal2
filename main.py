@@ -351,5 +351,6 @@ async def main_menu():
             print("잘못된 입력입니다. 다시 시도하세요.")
 
 if __name__ == "__main__":
-    logging_config.setup_logging('jjaljjal.log')
+    log_name = "jjaljjal.log" + datetime.now().strftime("%Y%m%d%H%M%S")
+    logging_config.setup_logging(log_name)
     asyncio.run(main_menu())
