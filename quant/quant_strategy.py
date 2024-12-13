@@ -10,8 +10,9 @@ import inspect
 
 
 class QuantStrategy:
-    def __init__(self, ticker: str, daily_data: pd.DataFrame):
+    def __init__(self, ticker: str, name: str, daily_data: pd.DataFrame):
         self.ticker = ticker
+        self.name = name
         self.daily_data = daily_data.copy()
         self.weekly_data = self._create_weekly_data()
         self.logger = logging_config.get_logger("jjaljjal2")
@@ -88,11 +89,11 @@ class QuantStrategy:
 
         def strategy1_debug_info():
             func_name = inspect.currentframe().f_code.co_name
-            print(f"\n{func_name} ticker: {self.ticker} {self.daily_data.index[-1]}")
-            self.logger.info(f"{func_name} {self.ticker} {self.daily_data.index[-1]}")
+            print(f"\n{func_name} BUY SIGNAL {self.ticker} {self.name} {self.daily_data.index[-1]}")
+            self.logger.info(f"{func_name} BUY SIGNAL {self.ticker} {self.name} {self.daily_data.index[-1]}")
             strategy1_condition()
-            print(f"{func_name} Last close price: {self.daily_data['close'].iloc[-1]}")
-            self.logger.info(f"{func_name} Last close price: {self.daily_data['close'].iloc[-1]}")
+            print(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
+            self.logger.info(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
             print(f"{func_name} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
             self.logger.info(f"{func_name} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
             print(f"{func_name} 60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")

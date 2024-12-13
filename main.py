@@ -12,6 +12,8 @@ import pandas as pd
 from quant.quant_backtesting import QuantBacktesting
 import logging_config
 import inspect
+from colorama import Fore, Style
+from colorama import init as colorama_init
 
 logging_config.setup_logging('jjaljjal.log')
 
@@ -20,8 +22,8 @@ class JjalJjalE:
     T_CHAT_ID = "67612254"
 
     def __init__(self):
+        colorama_init()
         self.logger = logging_config.get_logger("jjaljjal2")
-
         self.db = StockDB()
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
         self.screener = StockScreener()
@@ -142,7 +144,7 @@ class JjalJjalE:
                 print(f"{func_name} {ticker} {name} today price: {curr_price} yesterday close: {prev_data['close']}")
                 self.logger.info(f"{func_name} {ticker} {name} today price: {curr_price} yesterday close: {prev_data['close']}")
 
-                strategy1_signal = QuantStrategy(ticker, ticker_daily_data).strategy1()
+                strategy1_signal = QuantStrategy(ticker, name, ticker_daily_data).strategy1()
                 print(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 self.logger.info(f"{func_name} {ticker} {name} signal: {strategy1_signal}")
                 
@@ -154,7 +156,7 @@ class JjalJjalE:
                     if strategy1_signal == "SELL" or sell_signal:
                         profit = self._execute_sell(ticker, holdings, ls_openapi)
                         daily_total_profit += profit
-                        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} {profit:.1f}%")
+                        print(f"{func_name} {Fore.BLUE}SELL{Style.RESET_ALL} {ticker} {name} {profit:.1f}%")
                         self.logger.info(f"{func_name} SELL {ticker} {name} {profit:.1f}%")
                         await self._send_telegram_message(f"{func_name} SELL {ticker} {name} {profit:.1f}%")
                 else:
@@ -162,7 +164,7 @@ class JjalJjalE:
                         self._execute_buy(ticker, name, curr_price, holdings, ls_openapi)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
-                        print(f"{func_name} \033[91m[BUY]\033[0m {ticker} {name} {buy_price:.0f} {buy_quantity}")
+                        print(f"{func_name} {Fore.RED}BUY{Style.RESET_ALL} {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         self.logger.info(f"{func_name} BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         await self._send_telegram_message(f"{func_name} BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
 
@@ -214,7 +216,7 @@ class JjalJjalE:
         name = holdings[ticker]['name']
         del holdings[ticker]
         print(f"\033[94m[SELL]\033[0m {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
-        self.logger.info(f"ST1 SELL {ticker} {name} 매���가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info(f"ST1 SELL {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
         return profit
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
