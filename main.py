@@ -137,28 +137,32 @@ class JjalJjalE:
 
                 curr_price = ticker_daily_data.iloc[-1]['close']
                 prev_data = ticker_daily_data.iloc[-2]
-                self.logger.info(f"ST1 {ticker} {name} curr: {curr_price} prev: {prev_data}")
+                print(f"ST1 {ticker} {name} today price: {curr_price} yesterday close: {prev_data['close']}")
+                self.logger.info(f"ST1 {ticker} {name} today price: {curr_price} yesterday close: {prev_data['close']}")
 
                 strategy1_signal = QuantStrategy(ticker, ticker_daily_data).strategy1()
+                print(f"ST1 {ticker} {name} strategy1 signal: {strategy1_signal}")
                 self.logger.info(f"ST1 {ticker} {name} signal: {strategy1_signal}")
                 
                 if ticker in holdings:
                     buy_price = holdings[ticker]['price']
                     prev_close = prev_data['close']
-                    self.logger.info(f"ST1 {ticker} {name} buy_price: {buy_price} prev_close: {prev_close}")
+                    self.logger.info(f"ST1 {ticker} {name} Check sell signal buy price: {buy_price} yesterday close: {prev_close}")
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
                         profit = self._execute_sell(ticker, holdings, ls_openapi)
                         daily_total_profit += profit
-                        self.logger.info(f"ST1 SELL {name} {profit:.1f}%")
-                        await self._send_telegram_message(f"ST1 SELL {name} {profit:.1f}%")
+                        print(f"ST1 SELL {ticker} {name} {profit:.1f}%")
+                        self.logger.info(f"ST1 SELL {ticker} {name} {profit:.1f}%")
+                        await self._send_telegram_message(f"ST1 SELL {ticker} {name} {profit:.1f}%")
                 else:
                     if strategy1_signal == "BUY" and len(holdings) < MAX_NUM_BUY_STOCKS and ticker not in holdings:
                         self._execute_buy(ticker, name, curr_price, holdings, ls_openapi)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
+                        print(f"ST1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         self.logger.info(f"ST1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
-                        await self._send_telegram_message(f"ST1 BUY {name} {buy_price:.0f} {buy_quantity}")
+                        await self._send_telegram_message(f"ST1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
 
         self.logger.info(f"ST1 Today Profit: {daily_total_profit:.1f}%")
         await self._send_telegram_message(f"ST1 Today Profit: {daily_total_profit:.1f}%")
@@ -285,7 +289,7 @@ class JjalJjalE:
         """
         # 현재의 주가 정보를 구함
         curr_data = ls_openapi.get_current_stock_data(ticker)
-        self.logger.info(f"현재 주가 정보 {ticker} {name} {curr_data}")
+        self.logger.info(f"ST1 {ticker} {name} update current stock data: {curr_data}")
         
         # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
         curr_data['ticker'] = ticker
