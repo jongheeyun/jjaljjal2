@@ -53,7 +53,8 @@ class QuantStrategy:
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
 
         # Ignore conditions
-        #stoch_trend = True
+        stoch_trend = True
+        macd_osc_trend = True
         #price_above_w_5ma = True
 
         def is_3days_continuous_drop():
