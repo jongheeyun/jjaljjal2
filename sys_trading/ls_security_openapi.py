@@ -644,11 +644,8 @@ class LSSecurityOpenAPI:
             }
             # 요청 바디 설정
             if cnt == 0:
-                # 기존 db/stock.db 삭제하고 새로 생성
                 total_years = 3
                 cnt = 245
-                if os.path.exists('db/stock.db'):
-                    os.remove('db/stock.db')
             else:
                 total_years = 1
             request_body = {
