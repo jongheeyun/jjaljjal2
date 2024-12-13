@@ -152,7 +152,7 @@ class JjalJjalE:
                     if strategy1_signal == "SELL" or sell_signal:
                         profit = self._execute_sell(ticker, holdings, ls_openapi)
                         daily_total_profit += profit
-                        print(f"ST1 SELL {ticker} {name} {profit:.1f}%")
+                        print(f"ST1 \033[94m[SELL]\033[0m {ticker} {name} {profit:.1f}%")
                         self.logger.info(f"ST1 SELL {ticker} {name} {profit:.1f}%")
                         await self._send_telegram_message(f"ST1 SELL {ticker} {name} {profit:.1f}%")
                 else:
@@ -160,7 +160,7 @@ class JjalJjalE:
                         self._execute_buy(ticker, name, curr_price, holdings, ls_openapi)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
-                        print(f"ST1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
+                        print(f"ST1 \033[91m[BUY]\033[0m {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         self.logger.info(f"ST1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         await self._send_telegram_message(f"ST1 BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
 
@@ -252,13 +252,13 @@ class JjalJjalE:
         price = curr_price
         quantity = self.amount_per_stock / price
         buy_result = ls_openapi.order_stock(ticker, price, quantity, "2", "03")
-        self.logger.info(f"전략1 {ticker} {name} BUY buy_result: {buy_result}")
+        self.logger.info(f"ST1 {ticker} {name} BUY buy_result: {buy_result}")
         
         # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
             sleep(1)
             buy_order_status = ls_openapi.check_order_status(ticker, chegb="2", medosu="2", sortgb="1", cts_ordno=buy_result['ord_no'])
-            self.logger.info(f"전략1 {ticker} {name} BUY check buy order status: {buy_order_status}")
+            self.logger.info(f"ST1 {ticker} {name} BUY check buy order status: {buy_order_status}")
             sleep(1)
             if buy_order_status['ordrem'] == 0:
                 break
@@ -273,8 +273,8 @@ class JjalJjalE:
         buy_price = holdings[ticker]['price']
         buy_quantity = holdings[ticker]['quantity']
         holdings_count = len(holdings)
-        print(f"\033[91m[BUY]\033[0m {ticker} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
-        self.logger.info(f"전략1 BUY {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
+        print(f"ST1 \033[91m[BUY]\033[0m {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
+        self.logger.info(f"ST1 BUY {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
         
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame, ls_openapi: ls_api.LSSecurityOpenAPI):
         """
