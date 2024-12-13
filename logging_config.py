@@ -1,6 +1,6 @@
 import logging
 
-def setup_logging(log_filename='application.log'):
+def setup_logging(log_filename: str):
     logging.basicConfig(
         filename=log_filename,
         level=logging.DEBUG,

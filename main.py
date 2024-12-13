@@ -22,7 +22,7 @@ class JjalJjalE:
     T_CHAT_ID = "67612254"
 
     def __init__(self):
-        colorama_init()
+        colorama_init(convert=True)
         self.logger = logging_config.get_logger("jjaljjal2")
         self.db = StockDB()
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
@@ -197,15 +197,15 @@ class JjalJjalE:
         Returns:
             float: 수익률
         """
-
+        func_name = inspect.currentframe().f_code.co_name
         sell_result = ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
-        self.logger.info(f"ST1 {ticker} 매도 sell_result: {sell_result}")
+        self.logger.info(f"{func_name} {ticker} sell_result: {sell_result}")
         
         # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
             sleep(1)
             sell_order_status = ls_openapi.check_order_status(ticker, chegb="2", medosu="1", sortgb="1", cts_ordno=sell_result['ord_no'])
-            self.logger.info(f"ST1 {ticker} 매도 check sell order status: {sell_order_status}")
+            self.logger.info(f"{func_name} {ticker} check sell order status: {sell_order_status}")
             sleep(1)
             if sell_order_status['ordrem'] == 0:
                 break
@@ -215,8 +215,8 @@ class JjalJjalE:
         profit = (cheprice - buy_price) / buy_price * 100
         name = holdings[ticker]['name']
         del holdings[ticker]
-        print(f"\033[94m[SELL]\033[0m {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
-        self.logger.info(f"ST1 SELL {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
+        print(f"{func_name} {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info(f"{func_name} {ticker} {name} 매도가: {cheprice:.0f} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
         return profit
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
@@ -231,15 +231,16 @@ class JjalJjalE:
         Returns:
             bool: 매도 신호 여부
         """
+        func_name = inspect.currentframe().f_code.co_name
         sell_signal = False
         if curr_price <= buy_price * 0.98:  # 2% stop-loss
             curr_price = buy_price * 0.98  # it must be sold at 2% below the buy price
             sell_signal = True
-            self.logger.info(f"ST1 {ticker} {name} 2% stop-loss sell_signal: True")
+            self.logger.info(f"{func_name} {ticker} {name} 2% stop-loss sell_signal: True")
         elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
             curr_price = prev_close * 0.97
             sell_signal = True
-            self.logger.info(f"ST1 {ticker} {name} 3% drop sell_signal: True")
+            self.logger.info(f"{func_name} {ticker} {name} 3% drop sell_signal: True")
         return sell_signal
 
     def _execute_buy(self, ticker: str, name: str, curr_price: float, holdings: dict, ls_openapi: ls_api.LSSecurityOpenAPI):
@@ -252,17 +253,18 @@ class JjalJjalE:
             holdings (dict): 보유 주식 정보
             ls_openapi: API 인스턴스
         """
+        func_name = inspect.currentframe().f_code.co_name
         # ls_openapi로 매수 체결을 요청
         price = curr_price
         quantity = self.amount_per_stock / price
         buy_result = ls_openapi.order_stock(ticker, price, quantity, "2", "03")
-        self.logger.info(f"ST1 {ticker} {name} BUY buy_result: {buy_result}")
+        self.logger.info(f"{func_name} {ticker} {name} buy_result: {buy_result}")
         
         # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
             sleep(1)
             buy_order_status = ls_openapi.check_order_status(ticker, chegb="2", medosu="2", sortgb="1", cts_ordno=buy_result['ord_no'])
-            self.logger.info(f"ST1 {ticker} {name} BUY check buy order status: {buy_order_status}")
+            self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             sleep(1)
             if buy_order_status['ordrem'] == 0:
                 break
@@ -277,8 +279,8 @@ class JjalJjalE:
         buy_price = holdings[ticker]['price']
         buy_quantity = holdings[ticker]['quantity']
         holdings_count = len(holdings)
-        print(f"ST1 \033[91m[BUY]\033[0m {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
-        self.logger.info(f"ST1 BUY {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
+        print(f"{func_name} {Fore.RED}BUY{Style.RESET_ALL} {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
+        self.logger.info(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
         
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame, ls_openapi: ls_api.LSSecurityOpenAPI):
         """
@@ -291,9 +293,10 @@ class JjalJjalE:
         Returns:
             DataFrame: 업데이트된 ticker_daily_data
         """
+        func_name = inspect.currentframe().f_code.co_name
         # 현재의 주가 정보를 구함
         curr_data = ls_openapi.get_current_stock_data(ticker)
-        self.logger.info(f"ST1 {ticker} {name} update current stock data: {curr_data}")
+        self.logger.info(f"{func_name} {ticker} {name} update current stock data: {curr_data}")
         
         # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
         curr_data['ticker'] = ticker
