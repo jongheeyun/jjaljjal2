@@ -82,7 +82,7 @@ class QuantBacktesting:
             print(f"date: {date}")
 
             daily_total_profit = 0
-            for ticker, name in test_stock_tickers:
+            for ticker in test_stock_tickers:
                 try:
                     daily_data = test_stock_df[test_stock_df['ticker'] == ticker]
                     if len(daily_data) < 60:
@@ -94,7 +94,7 @@ class QuantBacktesting:
                     # daily_data.index를 유지하면서 백테스팅할 데이터까지만 추출
                     today_data = daily_data.loc[:date]
 
-                    quant = QuantStrategy(ticker, name, today_data)
+                    quant = QuantStrategy(ticker, "test", today_data)
                     strategy1_signal = quant.strategy1()
                     
                     if ticker in holdings:
