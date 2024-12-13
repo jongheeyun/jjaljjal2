@@ -12,15 +12,12 @@ import pandas as pd
 from quant.quant_backtesting import QuantBacktesting
 import logging_config
 import inspect
-from colorama import Fore, Style
-from colorama import init as colorama_init
 
 class JjalJjalE:
     T_BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
     T_CHAT_ID = "67612254"
 
     def __init__(self):
-        colorama_init(convert=True)
         self.logger = logging_config.get_logger("jjaljjal2")
         self.db = StockDB()
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
@@ -53,7 +50,7 @@ class JjalJjalE:
         계좌 정보를 출력하는 함수
         """
         account_info = self.ls_openapi.get_account_balance()
-        print("\n\033[94m[계좌 정보]\033[0m")
+        print(f"\n[계좌 정보]")
         print(f"◼︎ 계좌번호: {account_info['account_number']}")
         print(f"◼︎ 예수금: {account_info['available_margin']:,.0f}원")
         print(f"◼︎ 현금주문가능금액: {account_info['available_cash']:,.0f}원")
@@ -154,7 +151,7 @@ class JjalJjalE:
                     if strategy1_signal == "SELL" or sell_signal:
                         profit = self._execute_sell(ticker, holdings, ls_openapi)
                         daily_total_profit += profit
-                        print(f"{func_name} {Fore.BLUE}SELL{Style.RESET_ALL} {ticker} {name} {profit:.1f}%")
+                        print(f"{func_name} SELL {ticker} {name} {profit:.1f}%")
                         self.logger.info(f"{func_name} SELL {ticker} {name} {profit:.1f}%")
                         await self._send_telegram_message(f"{func_name} SELL {ticker} {name} {profit:.1f}%")
                 else:
@@ -162,7 +159,7 @@ class JjalJjalE:
                         self._execute_buy(ticker, name, curr_price, holdings, ls_openapi)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
-                        print(f"{func_name} {Fore.RED}BUY{Style.RESET_ALL} {ticker} {name} {buy_price:.0f} {buy_quantity}")
+                        print(f"{func_name} BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         self.logger.info(f"{func_name} BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
                         await self._send_telegram_message(f"{func_name} BUY {ticker} {name} {buy_price:.0f} {buy_quantity}")
 
@@ -277,7 +274,7 @@ class JjalJjalE:
         buy_price = holdings[ticker]['price']
         buy_quantity = holdings[ticker]['quantity']
         holdings_count = len(holdings)
-        print(f"{func_name} {Fore.RED}BUY{Style.RESET_ALL} {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
+        print(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
         self.logger.info(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:.0f} 수량: {buy_quantity} 보유종목 수: {holdings_count}")
         
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame, ls_openapi: ls_api.LSSecurityOpenAPI):

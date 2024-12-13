@@ -8,7 +8,6 @@ import talib as ta
 import logging_config
 import inspect
 
-
 class QuantStrategy:
     def __init__(self, ticker: str, name: str, daily_data: pd.DataFrame):
         self.ticker = ticker
@@ -89,8 +88,8 @@ class QuantStrategy:
 
         def strategy1_debug_info():
             func_name = inspect.currentframe().f_code.co_name
-            print(f"\n{func_name} BUY SIGNAL {self.ticker} {self.name} {self.daily_data.index[-1]}")
-            self.logger.info(f"{func_name} BUY SIGNAL {self.ticker} {self.name} {self.daily_data.index[-1]}")
+            print(f"\n{func_name} BUY SIGNAL {self.ticker} {self.name}")
+            self.logger.info(f"{func_name} BUY SIGNAL {self.ticker} {self.name}")
             strategy1_condition()
             print(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
             self.logger.info(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
