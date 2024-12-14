@@ -156,24 +156,17 @@ class QuantBacktesting:
         if not daily_profits:
             self.logger.warning("No profit data to plot")
             return
-        # 운영체제에 따라 한글 폰트 설정
-        import platform
-        os_name = platform.system()
-        if os_name == 'Windows':
-            plt.rcParams['font.family'] = 'Consolas'
-        elif os_name == 'Darwin':  # macOS
-            plt.rcParams['font.family'] = 'AppleGothic'
         
         dates, profits = zip(*daily_profits)  # Separate dates and profits
         fig, ax1 = plt.subplots(figsize=(20, 6))
 
-        ax1.plot(dates, profits, label='누적 수익금', color='blue')
-        ax1.set_xlabel("날짜")
-        ax1.set_ylabel("수익금 (억)", color='blue')
+        ax1.plot(dates, profits, label='Total Profit Amount', color='blue')
+        ax1.set_xlabel("Date")
+        ax1.set_ylabel("Amount", color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
         ax1.grid(True)
 
-        plt.title("누적 수익금")
+        plt.title("Total Profit Amount")
         plt.xticks(rotation=45)
         plt.tight_layout()
         plt.savefig("daily_account_profit.png")
