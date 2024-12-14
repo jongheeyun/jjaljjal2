@@ -21,7 +21,8 @@ class QuantBacktesting:
             end_date (str): Backtesting end date (YYYYMMDD)
         '''
         self.logger = logging_config.get_logger("jjaljjal2")
-        self.MAX_NUM_BUY_STOCKS = 10 # Maximum number of stocks to invest in
+        self.max_buy_stocks = 10 # Maximum number of stocks to invest in
+        self.max_buy_amount = 1_000_000 # Maximum amount of money to invest in
         self.start_date = start_date
         self.end_date = end_date
     
@@ -34,7 +35,7 @@ class QuantBacktesting:
     def _backtest(self) -> float:
         '''
         Execute backtesting for the strategy
-            Invest in up to MAX_NUM_BUY_STOCKS stocks (1/MAX_NUM_BUY_STOCKS per stock)
+            Invest in up to max_buy_stocks stocks (1/max_buy_stocks per stock)
             FOR (from begin_date to end_date):
                 FOR (each ticker):
                     - If not held and conditions are met, buy
@@ -53,8 +54,10 @@ class QuantBacktesting:
             float: Cumulative profit (%)
         '''
         # Initial setup
-        holdings = {}  # {ticker: {'buy_price': price, 'quantity': qty, 'buy_date': date}}
-        daily_profits = []
+        holdings = {}  # {ticker: {'buy_price': price, 'quantity': qty}}
+        daily_profits_amount = []
+        investment_amount = 0
+        profit_amount = 0
 
         # Prepare data
         screener = StockScreener()
@@ -73,6 +76,7 @@ class QuantBacktesting:
         test_stock_df = db.convert_db_data_to_df(test_stock_data)
 
         dates = test_stock_df.index.unique()
+        date = None
         for i in range(1, len(dates)):
             date = dates[i]
             if date < datetime.strptime(self.start_date, "%Y%m%d"):
@@ -81,7 +85,6 @@ class QuantBacktesting:
 
             print(f"date: {date}")
 
-            daily_total_profit = 0
             for ticker in test_stock_tickers:
                 try:
                     daily_data = test_stock_df[test_stock_df['ticker'] == ticker]
@@ -111,26 +114,42 @@ class QuantBacktesting:
                         elif strategy1_signal == "SELL":
                             sell_signal = True
                         if sell_signal:
+                            quantity = holdings[ticker]['quantity']
                             profit = (curr_price - buy_price) / buy_price * 100
-                            daily_total_profit += profit
+                            profit_amount += (curr_price - buy_price) * quantity
                             del holdings[ticker]
-                            print(f"\033[94m[SELL]\033[0m {ticker} Price: {curr_price:.0f} Profit: {profit:.1f}% Holdings: {len(holdings)}")
+                            print(f"\033[94m[SELL]\033[0m {ticker} 매도 수익률: {profit:.1f}% 누적 수익금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
                     else:
-                        if strategy1_signal == "BUY" and len(holdings) < self.MAX_NUM_BUY_STOCKS and ticker not in holdings:
+                        if strategy1_signal == "BUY" and len(holdings) < self.max_buy_stocks and ticker not in holdings:
+                            quantity = int(self.max_buy_amount / curr_price)
                             holdings[ticker] = {
                                 'buy_price': curr_price,
-                                'buy_date': date
+                                'quantity': quantity
                             }
-                            print(f"\033[91m[BUY]\033[0m {ticker} Price: {curr_price:.0f} Holdings: {len(holdings)}")
+                            buy_amount = curr_price * quantity
+                            print(f"\033[91m[BUY]\033[0m {ticker} 매수 금액: {buy_amount:,.0f}원 Holdings: {len(holdings)}")
                 except KeyError:
                     self.logger.error(f"KeyError: {ticker} not found in data")
                     continue
-            print(f"daily_total_profit: {daily_total_profit:.1f}%\n")
-            daily_profits.append((date, daily_total_profit))
+            daily_profits_amount.append((date, profit_amount))
+            print(f"지금까지 수익금: {profit_amount:,.0f}원\n")
 
-        self._plot_daily_profits(daily_profits)
-        final_profit = sum(profit for _, profit in daily_profits)
-        return final_profit / self.MAX_NUM_BUY_STOCKS
+        # holdings에 있는 주식을 전부 매도하고 수익금을 계산
+        for ticker in holdings:
+            curr_price = test_stock_df[test_stock_df['ticker'] == ticker].loc[date]['close']
+            buy_price = holdings[ticker]['buy_price']
+            quantity = holdings[ticker]['quantity']
+            profit = (curr_price - buy_price) / buy_price * 100
+            profit_amount += (curr_price - buy_price) * quantity
+            print(f"\033[94m[SELL]\033[0m {ticker} 매도 수익률: {profit:.1f}% 누적 수익금: {profit_amount:,.0f}원")
+
+        daily_profits_amount.append((date, profit_amount))
+        self._plot_daily_profits(daily_profits_amount)
+        # 투자금 대비 수익률 계산
+        investment_amount = self.max_buy_amount * self.max_buy_stocks
+        profit_rate = (profit_amount / investment_amount) * 100
+        print(f"\n투자금: {investment_amount:,.0f}원, 총 수익금: {profit_amount:,.0f}원, 최종 수익률: {profit_rate:.1f}%")
+        return profit_rate
 
     def _plot_daily_profits(self, daily_profits: List[Tuple[datetime, float]]):
         ''' Function to plot daily account profit as a graph '''
@@ -141,13 +160,13 @@ class QuantBacktesting:
         dates, profits = zip(*daily_profits)  # Separate dates and profits
         fig, ax1 = plt.subplots(figsize=(20, 6))
 
-        ax1.plot(dates, profits, label='Account Profit', color='blue')
-        ax1.set_xlabel("Date")
-        ax1.set_ylabel("Profit (%)", color='blue')
+        ax1.plot(dates, profits, label='누적 수익금', color='blue')
+        ax1.set_xlabel("날짜")
+        ax1.set_ylabel("수익금 (억)", color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
         ax1.grid(True)
 
-        plt.title("Daily Profit")
+        plt.title("누적 수익금")
         plt.xticks(rotation=45)
         plt.tight_layout()
         plt.savefig("daily_account_profit.png")
