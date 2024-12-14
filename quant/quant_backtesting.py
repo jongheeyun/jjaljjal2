@@ -156,6 +156,13 @@ class QuantBacktesting:
         if not daily_profits:
             self.logger.warning("No profit data to plot")
             return
+        # 운영체제에 따라 한글 폰트 설정
+        import platform
+        os_name = platform.system()
+        if os_name == 'Windows':
+            plt.rcParams['font.family'] = 'Malgun Gothic'
+        elif os_name == 'Darwin':  # macOS
+            plt.rcParams['font.family'] = 'AppleGothic'
         
         dates, profits = zip(*daily_profits)  # Separate dates and profits
         fig, ax1 = plt.subplots(figsize=(20, 6))
