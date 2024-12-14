@@ -160,7 +160,7 @@ class QuantBacktesting:
         import platform
         os_name = platform.system()
         if os_name == 'Windows':
-            plt.rcParams['font.family'] = 'Malgun Gothic'
+            plt.rcParams['font.family'] = 'Consolas'
         elif os_name == 'Darwin':  # macOS
             plt.rcParams['font.family'] = 'AppleGothic'
         
