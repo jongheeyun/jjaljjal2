@@ -43,6 +43,7 @@ class JjalJjalE:
             print(f"{ticker} - {name}")
             price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
             self.db.store_stock_data(price_data)
+            print(price_data)
         self.db.close()
         print("최근 주식 정보가 업데이트되었습니다.")
 
@@ -101,12 +102,25 @@ class JjalJjalE:
         print(f"{func_name} Start!")
         self.logger.info(f"{func_name} Start!")
         
-        end_date = datetime.now().strftime("%Y%m%d")
-        start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=720)).strftime("%Y%m%d")
+        while datetime.now().hour < 8 or (datetime.now().hour == 8 and datetime.now().minute < 30):
+            sleep(60)
+
+        end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
+        start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=200)).strftime("%Y%m%d")
         db = StockDB()
         stock_data = db.get_stock_data(all_tickers, start_date, end_date)
         stock_df = db.convert_db_data_to_df(stock_data)
         db.close()
+
+        # 날짜가 차이나는 만큼 데이터를 업데이트
+        last_date = stock_df.index.max().strftime("%Y%m%d")
+        if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
+            print(f"{func_name} 데이터가 최신이 아닙니다. 데이터를 업데이트합니다.")
+            days_diff = (datetime.now() - datetime.strptime(last_date, "%Y%m%d")).days - 1
+            self.update_recent_stock_data(days_diff)
+            stock_data = db.get_stock_data(all_tickers, start_date, end_date)
+            stock_df = db.convert_db_data_to_df(stock_data)
+            db.close()
 
         daily_total_profit = 0.0
         holdings = self.ls_openapi.get_holding_stocks()
@@ -123,13 +137,13 @@ class JjalJjalE:
                   f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']}, "
                   f"Profit Rate: {profit_rate:.2f}%")
 
-
         while True:
             current_time = datetime.now()
             # 현재 시간이 3시 10분 이후이면 종료
             if current_time.hour >= 16 or (current_time.hour == 15 and current_time.minute >= 10):
                 print(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 self.logger.info(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                await self._send_telegram_message(f"Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 break
             # 현재 시간이 9시 1분 이전이면 1분 대기
             if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
@@ -138,6 +152,7 @@ class JjalJjalE:
                 sleep(60)
                 continue
 
+            await self._send_telegram_message(f"Strategy1 Start!")
             stock_cnt = 0
             for ticker, name in all_tickers_and_names:
                 sleep(1)
@@ -239,7 +254,7 @@ class JjalJjalE:
         name = holdings[ticker]['name']
         del holdings[ticker]
         print(f"{func_name} {ticker} {name} 매도가: {cheprice:,.0f}원 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
-        self.logger.info(f"{func_name} {ticker} {name} 매도가: {cheprice:,.0f}원 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info(f"{func_name} {ticker} {name} 매도가: {cheprice:,.0f}원 수익률: {profit:.1f}% ��유종목 수: {len(holdings)}")
         return profit
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):

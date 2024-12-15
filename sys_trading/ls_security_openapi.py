@@ -643,18 +643,19 @@ class LSSecurityOpenAPI:
                 "tr_cont_key": ""  # 연속 거래 키
             }
             # 요청 바디 설정
+            date = ""
+            total_years = 1
             if cnt == 0:
                 total_years = 3
                 cnt = 245
-            else:
-                total_years = 1
+            
             request_body = {
                 "t1305InBlock": {
                     "shcode": ticker,     # 종목코드
                     "dwmcode": 1,         # 1:일단위
-                    "date": " ",          # 처음 조회시는 space
-                    "idx": 0,            # 사용안함(space 하나)
-                    "cnt": cnt      # 조회 개수 (1년은 약 245일)
+                    "date": date,         # 처음 조회시는 space
+                    "idx": 0,             # 사용안함
+                    "cnt": cnt            # 조회 일수
                 }
             }
 
