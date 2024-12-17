@@ -110,7 +110,6 @@ class JjalJjalE:
         db = StockDB()
         stock_data = db.get_stock_data(all_tickers, start_date, end_date)
         stock_df = db.convert_db_data_to_df(stock_data)
-        db.close()
 
         # 날짜가 차이나는 만큼 데이터를 업데이트
         last_date = stock_df.index.max().strftime("%Y%m%d")
@@ -120,7 +119,7 @@ class JjalJjalE:
             self.update_recent_stock_data(days_diff)
             stock_data = db.get_stock_data(all_tickers, start_date, end_date)
             stock_df = db.convert_db_data_to_df(stock_data)
-            db.close()
+        db.close()
 
         daily_total_profit = 0.0
         holdings = self.ls_openapi.get_holding_stocks()
