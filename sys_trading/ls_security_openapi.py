@@ -141,16 +141,14 @@ class LSSecurityOpenAPI:
             # 응답 처리
             if response.status_code == 200:
                 order_response = response.json()
+                order_info = {}
                 if "CSPAT00601OutBlock1" in order_response:
-                    return {
-                        "isu_no": order_response["CSPAT00601OutBlock1"]["IsuNo"],
-                        "ord_price": order_response["CSPAT00601OutBlock1"]["OrdPrc"],
-                        "ord_qty": order_response["CSPAT00601OutBlock1"]["OrdQty"]
-                    }
-                else:
-                    print(f"{func_name} ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
-                    self.logger.error(f"{func_name} {ticker} status code: {response.status_code} reason: {response.reason}")
-                    return {}
+                    order_info["isu_no"] = order_response["CSPAT00601OutBlock1"]["IsuNo"]
+                    order_info["ord_price"] = order_response["CSPAT00601OutBlock1"]["OrdPrc"]
+                    order_info["ord_qty"] = order_response["CSPAT00601OutBlock1"]["OrdQty"]
+                if "CSPAT00601OutBlock2" in order_response:
+                    order_info["ord_no"] = order_response["CSPAT00601OutBlock2"]["OrdNo"]
+                return order_info
             else:
                 print(f"{func_name} ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
                 self.logger.error(f"{func_name} {ticker} status code: {response.status_code} reason: {response.reason}")
@@ -158,7 +156,6 @@ class LSSecurityOpenAPI:
         except Exception as e:
             self.logger.error(f"{func_name} 현물주문 중 오류 발생: %s", str(e))
             raise ValueError(f"{func_name} 현물주문에 실패했습니다.") from e
-        return {}
 
     def get_holding_stocks(self) -> dict:
         """
@@ -278,7 +275,7 @@ class LSSecurityOpenAPI:
             self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", str(e))
             raise ValueError(f"{func_name} 현물계좌 보유종목 조회에 실패했습니다.") from e
 
-    def check_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, cts_ordno: str) -> dict:
+    def check_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, ord_no: str) -> dict:
         """
         주식체결/미체결 주문상태 조회
         Args:
@@ -286,14 +283,15 @@ class LSSecurityOpenAPI:
             chegb (str): 체결구분 "0":전체 "1":체결 "2":미체결
             medosu (str): 매매구분 "0":전체 "1":매도 "2":매수
             sortgb (str): 정렬순서 "1":주문번호 역순 "2":주문번호 순
-            cts_ordno (str): 연속조회시 OutBlock의 동일필드 입력 주문번호
+            ord_no (str): 주문번호
         Returns:
-            dict: 주문 상태
-            -qty (int): 주문수량
-            -price (int): 주문가격
-            -cheqty (int): 체결수량
-            -cheprice (int): 체결가격
-            -ordrem (int): 미체결잔량
+            order_status (dict): 주문 상태
+                'tqty': response["t0425OutBlock"]["tqty"],
+                'tcheqty': response["t0425OutBlock"]["tcheqty"],
+                'tordrem': response["t0425OutBlock"]["tordrem"],
+                'tmdamt': response["t0425OutBlock"]["tmdamt"],
+                'tmsamt': response["t0425OutBlock"]["tmsamt"]
+            }
 
         Request Header
             Element        type   Required Length Description
@@ -364,7 +362,7 @@ class LSSecurityOpenAPI:
                     "chegb": chegb,
                     "medosu": medosu,
                     "sortgb": sortgb,
-                    "cts_ordno": ""
+                    "cts_ordno": ord_no
                 }
             }
             # POST 요청 전송
@@ -381,7 +379,9 @@ class LSSecurityOpenAPI:
                     order_status = {
                         'tqty': response["t0425OutBlock"]["tqty"],
                         'tcheqty': response["t0425OutBlock"]["tcheqty"],
-                        'tordrem': response["t0425OutBlock"]["tordrem"]
+                        'tordrem': response["t0425OutBlock"]["tordrem"],
+                        'tmdamt': response["t0425OutBlock"]["tmdamt"],
+                        'tmsamt': response["t0425OutBlock"]["tmsamt"]
                     }
                     return order_status
                 else:

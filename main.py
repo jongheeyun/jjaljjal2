@@ -237,23 +237,31 @@ class JjalJjalE:
             self.logger.error(f"{func_name} {ticker} sell_result is invalid: {sell_result}")
             return 0.0
         self.logger.info(f"{func_name} {ticker} sell_result: {sell_result}")
+
+        sell_ord_no = ""
+        if 'ord_no' not in sell_result:
+            print(f"{func_name} ERROR {ticker} ord_no is not in sell_result: {sell_result}")
+            self.logger.error(f"{func_name} {ticker} ord_no is not in sell_result: {sell_result}")
+        else:
+            sell_ord_no = sell_result['ord_no']
         
         # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에 추가
+        sell_order_status = None
         while True:
             sleep(1)
-            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="2", medosu="1", sortgb="1", cts_ordno=sell_result['ord_no'])
+            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="2", medosu="1", sortgb="1", ord_no=sell_ord_no)
             self.logger.info(f"{func_name} {ticker} check sell order status: {sell_order_status}")
             sleep(1)
             if 'tordrem' in sell_order_status and sell_order_status['tordrem'] == 0:
                 break
 
-        cheprice = sell_order_status['cheprice']
-        buy_price = holdings[ticker]['price']
-        profit = (cheprice - buy_price) / buy_price * 100
+        tmdamt = sell_order_status['tmdamt']
+        tbuyamt = holdings[ticker]['price'] * holdings[ticker]['quantity']
+        profit = (tmdamt - tbuyamt) / tbuyamt * 100
         name = holdings[ticker]['name']
         del holdings[ticker]
-        print(f"{func_name} {ticker} {name} 매도가: {cheprice:,.0f}원 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
-        self.logger.info(f"{func_name} {ticker} {name} 매도가: {cheprice:,.0f}원 수익률: {profit:.1f}% ��유종목 수: {len(holdings)}")
+        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info(f"{func_name} SELL {ticker} {name} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
         return profit
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
