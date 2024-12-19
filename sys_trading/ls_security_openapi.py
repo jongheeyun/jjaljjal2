@@ -362,7 +362,7 @@ class LSSecurityOpenAPI:
                     "chegb": chegb,
                     "medosu": medosu,
                     "sortgb": sortgb,
-                    "cts_ordno": ord_no
+                    "cts_ordno": ""
                 }
             }
             # POST 요청 전송
