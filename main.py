@@ -120,6 +120,7 @@ class JjalJjalE:
             stock_data = db.get_stock_data(all_tickers, start_date, end_date)
             stock_df = db.convert_db_data_to_df(stock_data)
         db.close()
+        await self._send_telegram_message(f"{func_name} 데이터 업데이트 완료")
 
         daily_total_profit = 0.0
         holdings = self.ls_openapi.get_holding_stocks()
@@ -310,10 +311,10 @@ class JjalJjalE:
         # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
             sleep(2)
-            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="2", medosu="2", sortgb="1", cts_ordno="")
+            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="2", medosu="2", sortgb="1", ord_no=buy_result['ord_no'])
             print(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
-            if buy_order_status['ordrem'] == 0:
+            if buy_order_status['tordrem'] == 0:
                 break
 
         sleep(1)

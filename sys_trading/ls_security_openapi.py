@@ -362,7 +362,7 @@ class LSSecurityOpenAPI:
                     "chegb": chegb,
                     "medosu": medosu,
                     "sortgb": sortgb,
-                    "cts_ordno": ""
+                    "cts_ordno": ord_no
                 }
             }
             # POST 요청 전송
@@ -375,19 +375,16 @@ class LSSecurityOpenAPI:
             # 응답 처리
             if response.status_code == 200:
                 response = response.json()
+                order_status = {}
                 if "t0425OutBlock" in response and response["t0425OutBlock"]:
-                    order_status = {
-                        'tqty': response["t0425OutBlock"]["tqty"],
-                        'tcheqty': response["t0425OutBlock"]["tcheqty"],
-                        'tordrem': response["t0425OutBlock"]["tordrem"],
-                        'tmdamt': response["t0425OutBlock"]["tmdamt"],
-                        'tmsamt': response["t0425OutBlock"]["tmsamt"]
-                    }
-                    return order_status
-                else:
-                    print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
-                    self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
-                    raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.")
+                    order_status['tqty'] = response["t0425OutBlock"]["tqty"]
+                    order_status['tcheqty'] = response["t0425OutBlock"]["tcheqty"]
+                    order_status['tordrem'] = response["t0425OutBlock"]["tordrem"]
+                    order_status['tmdamt'] = response["t0425OutBlock"]["tmdamt"]
+                    order_status['tmsamt'] = response["t0425OutBlock"]["tmsamt"]
+                if "t0425OutBlock1" in response and response["t0425OutBlock1"]:
+                    order_status['ord_no'] = response["t0425OutBlock1"]["ordno"]
+                return order_status
             else:
                 print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
                 self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
