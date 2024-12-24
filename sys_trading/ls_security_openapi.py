@@ -211,15 +211,7 @@ class LSSecurityOpenAPI:
             -dtsunik	    평가손익	Number	Y	18	
             -sunikrt	    수익율	Number	Y	10.2	
         Returns:
-            holdings (dict): 보유 종목 목록
-            holdings[ticker] = {
-                'ticker': holding["expcode"],
-                'name': holding["hname"],
-                'marketgb': holding["marketgb"],
-                'price': holding["pamt"],
-                'quantity': holding["janqty"],
-                'profit_rate': holding["sunikrt"]
-            }
+            holdings (dict): 보유 종목 목록과 계좌 수익률
         """
         func_name = inspect.currentframe().f_code.co_name
         try:
@@ -267,6 +259,13 @@ class LSSecurityOpenAPI:
                         'quantity': holding["janqty"],
                         'profit_rate': holding["sunikrt"]
                     }
+                ''' FIX ME
+                holdings["account_profit"] = {
+                    "buy_amount": response["t0424OutBlock"]["mamt"],
+                    "eval_amount": response["t0424OutBlock"]["tappamt"],
+                    "acc_profit": response["t0424OutBlock"]["tdtsunik"]
+                }
+                '''
                 return holdings
             else:
                 print(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
@@ -377,23 +376,21 @@ class LSSecurityOpenAPI:
             if response.status_code == 200:
                 response = response.json()
                 order_status = {}
+                if "t0425OutBlock1" in response and response["t0425OutBlock1"]:
+                    order_status['ord_no'] = str(response["t0425OutBlock1"][0]["ordno"])
+                    order_status['ordtime'] = response["t0425OutBlock1"][0]["ordtime"]
+                    order_status['cheprice'] = response["t0425OutBlock1"][0]["cheprice"]
+                    order_status['cheqty'] = response["t0425OutBlock1"][0]["cheqty"]
+                    order_status['ordrem'] = response["t0425OutBlock1"][0]["ordrem"]
+                    order_status['status'] = response["t0425OutBlock1"][0]["status"]
+                    order_status['cur_price'] = response["t0425OutBlock1"][0]["price1"]
+                    order_status['ordgb'] = response["t0425OutBlock1"][0]["ordgb"]
                 if "t0425OutBlock" in response and response["t0425OutBlock"]:
                     order_status['tqty'] = response["t0425OutBlock"]["tqty"]
                     order_status['tcheqty'] = response["t0425OutBlock"]["tcheqty"]
                     order_status['tordrem'] = response["t0425OutBlock"]["tordrem"]
                     order_status['tmdamt'] = response["t0425OutBlock"]["tmdamt"]
                     order_status['tmsamt'] = response["t0425OutBlock"]["tmsamt"]
-                if "t0425OutBlock1" in response and response["t0425OutBlock1"]:
-                    order_status['ord_no'] = str(response["t0425OutBlock1"][0]["ordno"])
-                    order_status['ordgb'] = response["t0425OutBlock1"][0]["ordgb"]
-                    order_status['ordtime'] = response["t0425OutBlock1"][0]["ordtime"]
-                    order_status['price1'] = response["t0425OutBlock1"][0]["price1"]
-                    order_status['orggb'] = response["t0425OutBlock1"][0]["orggb"]
-                    order_status['status'] = response["t0425OutBlock1"][0]["status"]
-                    order_status['cheqty'] = response["t0425OutBlock1"][0]["cheqty"]
-                    order_status['cheprice'] = response["t0425OutBlock1"][0]["cheprice"]
-                    order_status['ordrem'] = response["t0425OutBlock1"][0]["ordrem"]
-                    order_status['cfmqty'] = response["t0425OutBlock1"][0]["cfmqty"]
                 return order_status
             else:
                 print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)

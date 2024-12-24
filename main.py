@@ -64,9 +64,7 @@ class JjalJjalE:
         print(f"◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
         for ticker, details in holdings.items():
-            total_amount = details['price'] * details['quantity']
-            print(f"  {ticker} {details['name']} {total_amount:,.0f}원")
-
+            print(f"{ticker} {details['name']} 수익률: {details['profit_rate']:.1f}%")
 
     async def check_market_trend(self):
         market_trend = MarketTrend()
@@ -125,25 +123,31 @@ class JjalJjalE:
         daily_total_profit = 0.0
         holdings = self.ls_openapi.get_holding_stocks()
         print(f"{func_name} Holding Stocks")
+        self.logger.info(f"{func_name} Holding Stocks")
         for ticker, details in holdings.items():
             profit_rate = float(details['profit_rate'])
             print(f"{func_name} Name: {details['name']}, "
                   f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']}, "
-                  f"Profit Rate: {profit_rate:.2f}%")
-        self.logger.info(f"{func_name} Holding Stocks")
-        for ticker, details in holdings.items():
-            profit_rate = float(details['profit_rate'])
+                  f"Profit Rate: {profit_rate:.1f}%")
             self.logger.info(f"{func_name} Name: {details['name']}, "
                   f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']}, "
-                  f"Profit Rate: {profit_rate:.2f}%")
+                  f"Profit Rate: {profit_rate:.1f}%")
 
+        await self._send_telegram_message(f"Strategy1 Start!")
         while True:
             current_time = datetime.now()
-            # 현재 시간이 3시 10분 이후이면 종료
-            if current_time.hour >= 16 or (current_time.hour == 15 and current_time.minute >= 10):
+            if current_time.hour >= 16:
+                break
+            if (current_time.hour == 15 and current_time.minute >= 10):
+                holdings = self.ls_openapi.get_holding_stocks()
+                print(f"{func_name} Holdings: {holdings}")
                 print(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                self.logger.info(f"{func_name} Holdings: {holdings}")
                 self.logger.info(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                await self._send_telegram_message(f"Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                telegram_message = f"💫 Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}\n"
+                # FIX ME: telegram_message += f"수익금: {holdings['account_profit']['eval_amount'] - holdings['account_profit']['buy_amount']:,.0f}원\n"
+                # FIX ME: telegram_message += f"수익률: {holdings['account_profit']['acc_profit']:.1f}%\n"
+                await self._send_telegram_message(telegram_message)
                 break
             # 현재 시간이 9시 1분 이전이면 1분 대기
             if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
@@ -152,7 +156,6 @@ class JjalJjalE:
                 sleep(60)
                 continue
 
-            await self._send_telegram_message(f"Strategy1 Start!")
             stock_cnt = 0
             for ticker, name in all_tickers_and_names:
                 sleep(1)
@@ -189,9 +192,9 @@ class JjalJjalE:
                         self._execute_buy(ticker, name, curr_price, holdings)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
-                        print(f"{func_name} \033[91m[BUY]\033[0m {ticker} {name} {buy_price:,.0f}원 {buy_quantity}")
-                        self.logger.info(f"{func_name} BUY {ticker} {name} {buy_price:,.0f}원 {buy_quantity}")
-                        await self._send_telegram_message(f"{func_name} BUY {ticker} {name} {buy_price:,.0f}원 {buy_quantity}")
+                        print(f"{func_name} \033[91m[BUY]\033[0m {ticker} {name} {buy_price:,.0f}원 {buy_quantity:,.0f}주")
+                        self.logger.info(f"{func_name} BUY {ticker} {name} {buy_price:,.0f}원 {buy_quantity:,.0f}주")
+                        await self._send_telegram_message(f"{func_name} BUY {ticker} {name} {buy_price:,.0f}원 {buy_quantity:,.0f}주")
 
         self.display_account_info()
         print(f"{func_name} Today Profit: {daily_total_profit:.1f}%")
@@ -204,10 +207,8 @@ class JjalJjalE:
         print(f"{func_name} 전체 매도")
         holdings = self.ls_openapi.get_holding_stocks()
         holdings_copy = holdings.copy()
-        for ticker, details in holdings_copy.items():
-            profit = self._execute_sell(ticker, holdings)
-            print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {details['name']} {profit:.1f}%")
-            sleep(1)
+        for ticker, _ in holdings_copy.items():
+            self._execute_sell(ticker, holdings)
 
     def execute_backtesting(self, start_date: str, end_date: str, strategy: str):
         QuantBacktesting(start_date, end_date, strategy).run()
@@ -233,33 +234,29 @@ class JjalJjalE:
             float: 수익률
         """
         func_name = inspect.currentframe().f_code.co_name
+        print(f"{func_name} {ticker} {holdings[ticker]['name']} {holdings[ticker]['price']}원, {holdings[ticker]['quantity']}주 매도")
         sell_result = self.ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
         if not sell_result:
             print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_result}")
             self.logger.error(f"{func_name} {ticker} sell_result is invalid: {sell_result}")
             return 0.0
-        self.logger.info(f"{func_name} {ticker} sell_result: {sell_result}")
+        print(f"{func_name} {ticker} sell order: {sell_result}")
+        self.logger.info(f"{func_name} {ticker} sell order: {sell_result}")
 
-        sell_ord_no = ""
-        if 'ord_no' not in sell_result:
-            print(f"{func_name} ERROR {ticker} ord_no is not in sell_result: {sell_result}")
-            self.logger.error(f"{func_name} {ticker} ord_no is not in sell_result: {sell_result}")
-        else:
-            sell_ord_no = sell_result['ord_no']
-        
-        # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에 추가
+        # 1초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에서 삭제
         sell_order_status = None
         while True:
             sleep(1)
-            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="1", sortgb="1", ord_no=sell_ord_no)
+            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="1", sortgb="1", ord_no="")
+            print(f"{func_name} {ticker} check sell order status: {sell_order_status}")
             self.logger.info(f"{func_name} {ticker} check sell order status: {sell_order_status}")
-            sleep(1)
-            if 'tordrem' in sell_order_status and sell_order_status['tordrem'] == 0:
+            if 'ordrem' in sell_order_status and sell_order_status['ordrem'] == 0:
                 break
-
-        tmdamt = sell_order_status['tmdamt']
-        tbuyamt = holdings[ticker]['price'] * holdings[ticker]['quantity']
-        profit = (tmdamt - tbuyamt) / tbuyamt * 100
+        sell_quantity = sell_order_status['cheqty']
+        sell_price = sell_order_status['cheprice']
+        buy_quantity = holdings[ticker]['quantity']
+        buy_price = holdings[ticker]['price']
+        profit = (sell_price * sell_quantity - buy_price * buy_quantity) / (buy_price * buy_quantity) * 100
         name = holdings[ticker]['name']
         del holdings[ticker]
         print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
@@ -315,7 +312,7 @@ class JjalJjalE:
             buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="2", sortgb="1", ord_no=buy_result['ord_no'])
             print(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
-            if buy_order_status['tordrem'] == 0:
+            if buy_order_status['ordrem'] == 0:
                 break
 
         sleep(1)
