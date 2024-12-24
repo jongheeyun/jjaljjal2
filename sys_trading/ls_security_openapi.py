@@ -203,13 +203,13 @@ class LSSecurityOpenAPI:
             -janqty	        잔고수량	Number	Y	18	
             -mdposqt	    매도가능수량	Number	Y	18	
             -pamt	        평균단가	Number	Y	18	
-            -hname	        종목명	String	Y	20	
+            -hname	        종목명	    String	Y	20	
             -marketgb	    시장구분	String	Y	1	
             -jonggb	        종목구분	String	Y	1	
-            -price	        현재가	Number	Y	8	
+            -price	        현재가	    Number	Y	8	
             -appamt	        평가금액	Number	Y	18	
             -dtsunik	    평가손익	Number	Y	18	
-            -sunikrt	    수익율	Number	Y	10.2	
+            -sunikrt	    수익율	    Number	Y	10.2	
         Returns:
             holdings (dict): 보유 종목 목록과 계좌 수익률
         """

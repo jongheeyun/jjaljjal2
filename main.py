@@ -64,7 +64,8 @@ class JjalJjalE:
         print(f"◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
         for ticker, details in holdings.items():
-            print(f"{ticker} {details['name']} 수익률: {details['profit_rate']:.1f}%")
+            profit_rate = float(details['profit_rate'])
+            print(f"    {ticker} {details['name']} 수익률: {profit_rate:.1f}%")
 
     async def check_market_trend(self):
         market_trend = MarketTrend()
@@ -118,19 +119,19 @@ class JjalJjalE:
             stock_data = db.get_stock_data(all_tickers, start_date, end_date)
             stock_df = db.convert_db_data_to_df(stock_data)
         db.close()
-        await self._send_telegram_message(f"{func_name} 데이터 업데이트 완료")
+        await self._send_telegram_message(f"종목 데이터 업데이트 완료")
 
-        daily_total_profit = 0.0
+        daily_total_profit_amount = 0
         holdings = self.ls_openapi.get_holding_stocks()
         print(f"{func_name} Holding Stocks")
         self.logger.info(f"{func_name} Holding Stocks")
         for ticker, details in holdings.items():
             profit_rate = float(details['profit_rate'])
             print(f"{func_name} Name: {details['name']}, "
-                  f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']}, "
+                  f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']:,.0f}주, "
                   f"Profit Rate: {profit_rate:.1f}%")
             self.logger.info(f"{func_name} Name: {details['name']}, "
-                  f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']}, "
+                  f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']:,.0f}주, "
                   f"Profit Rate: {profit_rate:.1f}%")
 
         await self._send_telegram_message(f"Strategy1 Start!")
@@ -138,6 +139,7 @@ class JjalJjalE:
             current_time = datetime.now()
             if current_time.hour >= 16:
                 break
+            # 15시 10분에 매매 종료
             if (current_time.hour == 15 and current_time.minute >= 10):
                 holdings = self.ls_openapi.get_holding_stocks()
                 print(f"{func_name} Holdings: {holdings}")
@@ -149,8 +151,8 @@ class JjalJjalE:
                 # FIX ME: telegram_message += f"수익률: {holdings['account_profit']['acc_profit']:.1f}%\n"
                 await self._send_telegram_message(telegram_message)
                 break
-            # 현재 시간이 9시 1분 이전이면 1분 대기
-            if current_time.hour < 9 or (current_time.hour == 9 and current_time.minute < 1):
+            # 11시 1분부터 매매 시작
+            if current_time.hour < 11 or (current_time.hour == 11 and current_time.minute < 1):
                 print(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 self.logger.info(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 sleep(60)
@@ -174,32 +176,29 @@ class JjalJjalE:
 
                 strategy1_signal = QuantStrategy(ticker, name, ticker_daily_data).strategy1()
                 print(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
-                self.logger.info(f"{func_name} {ticker} {name} signal: {strategy1_signal}")
+                self.logger.info(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 
                 if ticker in holdings:
                     buy_price = holdings[ticker]['price']
                     prev_close = prev_data['close']
-                    self.logger.info(f"{func_name} {ticker} {name} Check sell signal buy price: {buy_price:,.0f}원 yesterday close: {prev_close:,.0f}원")
+                    print(f"{func_name} {ticker} {name} 보유주식 매도 신호 체크")
+                    self.logger.info(f"{func_name} {ticker} {name} 보유주식 매도 신호 체크")
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
-                        profit = self._execute_sell(ticker, holdings)
-                        daily_total_profit += profit
-                        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} {profit:.1f}%")
-                        self.logger.info(f"{func_name} SELL {ticker} {name} {profit:.1f}%")
-                        await self._send_telegram_message(f"{func_name} SELL {ticker} {name} {profit:.1f}%")
+                        profit_amount, profit_rate = self._execute_sell(ticker, holdings)
+                        daily_total_profit_amount += profit_amount
+                        await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                 else:
                     if strategy1_signal == "BUY" and len(holdings) < self.max_num_buy_stocks and ticker not in holdings:
                         self._execute_buy(ticker, name, curr_price, holdings)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
-                        print(f"{func_name} \033[91m[BUY]\033[0m {ticker} {name} {buy_price:,.0f}원 {buy_quantity:,.0f}주")
-                        self.logger.info(f"{func_name} BUY {ticker} {name} {buy_price:,.0f}원 {buy_quantity:,.0f}주")
-                        await self._send_telegram_message(f"{func_name} BUY {ticker} {name} {buy_price:,.0f}원 {buy_quantity:,.0f}주")
+                        await self._send_telegram_message(f"BUY {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
 
         self.display_account_info()
-        print(f"{func_name} Today Profit: {daily_total_profit:.1f}%")
-        self.logger.info(f"{func_name} Today Profit: {daily_total_profit:.1f}%")
-        await self._send_telegram_message(f"{func_name} Today Profit: {daily_total_profit:.1f}%")
+        print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
+        self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
+        await self._send_telegram_message(f"오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
@@ -252,16 +251,18 @@ class JjalJjalE:
             self.logger.info(f"{func_name} {ticker} check sell order status: {sell_order_status}")
             if 'ordrem' in sell_order_status and sell_order_status['ordrem'] == 0:
                 break
+
         sell_quantity = sell_order_status['cheqty']
         sell_price = sell_order_status['cheprice']
         buy_quantity = holdings[ticker]['quantity']
         buy_price = holdings[ticker]['price']
-        profit = (sell_price * sell_quantity - buy_price * buy_quantity) / (buy_price * buy_quantity) * 100
+        profit_amount = (sell_price * sell_quantity) - (buy_price * buy_quantity)
+        profit_rate = (profit_amount / (buy_price * buy_quantity)) * 100
         name = holdings[ticker]['name']
         del holdings[ticker]
-        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
-        self.logger.info(f"{func_name} SELL {ticker} {name} 수익률: {profit:.1f}% 보유종목 수: {len(holdings)}")
-        return profit
+        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info(f"{func_name} SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
+        return profit_amount, profit_rate
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
         """
@@ -292,7 +293,7 @@ class JjalJjalE:
             ticker (str): 주식 티커
             name (str): 주식 이름
             curr_price (float): 현재 주가
-            holdings (dict): 보유 주식 정보
+            holdings (dict): ���유 주식 정보
         """
         func_name = inspect.currentframe().f_code.co_name
         # ls_openapi로 매수 체결을 요청
@@ -326,8 +327,8 @@ class JjalJjalE:
         buy_price = holdings[ticker]['price']
         buy_quantity = holdings[ticker]['quantity']
         holdings_count = len(holdings)
-        print(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity} 보유종목 수: {holdings_count}")
-        self.logger.info(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity} 보유종목 수: {holdings_count}")
+        print(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주 보유종목 수: {holdings_count}")
+        self.logger.info(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주 보유종목 수: {holdings_count}")
         
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame):
         """
