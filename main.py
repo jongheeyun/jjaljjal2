@@ -203,13 +203,14 @@ class JjalJjalE:
         func_name = inspect.currentframe().f_code.co_name
         print(f"{func_name} 전체 매도")
         holdings = self.ls_openapi.get_holding_stocks()
-        for ticker, details in holdings.items():
+        holdings_copy = holdings.copy()
+        for ticker, details in holdings_copy.items():
             profit = self._execute_sell(ticker, holdings)
             print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {details['name']} {profit:.1f}%")
+            sleep(1)
 
-    def execute_backtesting(self, start_date: str, end_date: str):
-        backtesting = QuantBacktesting(start_date, end_date)
-        backtesting.run()
+    def execute_backtesting(self, start_date: str, end_date: str, strategy: str):
+        QuantBacktesting(start_date, end_date, strategy).run()
 
 
     ######################################################
@@ -250,7 +251,7 @@ class JjalJjalE:
         sell_order_status = None
         while True:
             sleep(1)
-            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="2", medosu="1", sortgb="1", ord_no=sell_ord_no)
+            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="1", sortgb="1", ord_no=sell_ord_no)
             self.logger.info(f"{func_name} {ticker} check sell order status: {sell_order_status}")
             sleep(1)
             if 'tordrem' in sell_order_status and sell_order_status['tordrem'] == 0:
@@ -311,7 +312,7 @@ class JjalJjalE:
         # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
             sleep(2)
-            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="2", medosu="2", sortgb="1", ord_no=buy_result['ord_no'])
+            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="2", sortgb="1", ord_no=buy_result['ord_no'])
             print(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             if buy_order_status['tordrem'] == 0:
@@ -391,13 +392,19 @@ async def main_menu():
         elif choice == '4':
             await jje.execute_strategy1()
         elif choice == '9':
+            strategy = input("어떤 전략을 실행할지 입력하세요 (1: 전략1, 2: 전략2): ")
             default_start = "20240101"
             default_end = datetime.now().strftime("%Y%m%d")
             start_input = input(f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: ").strip()
             start_date = start_input if start_input else default_start
             end_input = input(f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: ").strip()
             end_date = end_input if end_input else default_end
-            jje.execute_backtesting(start_date, end_date)
+            if strategy == "1":
+                jje.execute_backtesting(start_date, end_date, "strategy1")
+            elif strategy == "2":
+                jje.execute_backtesting(start_date, end_date, "strategy2")
+            else:
+                print("잘못된 전략 입력입니다. 다시 시도하세요.")
         elif choice == '10':
             jje.execute_sell_all()
         elif choice == '99':

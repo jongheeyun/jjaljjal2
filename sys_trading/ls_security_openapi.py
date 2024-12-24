@@ -146,8 +146,9 @@ class LSSecurityOpenAPI:
                     order_info["isu_no"] = order_response["CSPAT00601OutBlock1"]["IsuNo"]
                     order_info["ord_price"] = order_response["CSPAT00601OutBlock1"]["OrdPrc"]
                     order_info["ord_qty"] = order_response["CSPAT00601OutBlock1"]["OrdQty"]
+                    order_info["ordprc_ptn_code"] = order_response["CSPAT00601OutBlock1"]["OrdprcPtnCode"]
                 if "CSPAT00601OutBlock2" in order_response:
-                    order_info["ord_no"] = order_response["CSPAT00601OutBlock2"]["OrdNo"]
+                    order_info["ord_no"] = str(order_response["CSPAT00601OutBlock2"]["OrdNo"])
                 return order_info
             else:
                 print(f"{func_name} ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
@@ -362,7 +363,7 @@ class LSSecurityOpenAPI:
                     "chegb": chegb,
                     "medosu": medosu,
                     "sortgb": sortgb,
-                    "cts_ordno": ord_no
+                    "cts_ordno": "" # Fix Me
                 }
             }
             # POST 요청 전송
@@ -383,7 +384,16 @@ class LSSecurityOpenAPI:
                     order_status['tmdamt'] = response["t0425OutBlock"]["tmdamt"]
                     order_status['tmsamt'] = response["t0425OutBlock"]["tmsamt"]
                 if "t0425OutBlock1" in response and response["t0425OutBlock1"]:
-                    order_status['ord_no'] = response["t0425OutBlock1"]["ordno"]
+                    order_status['ord_no'] = str(response["t0425OutBlock1"][0]["ordno"])
+                    order_status['ordgb'] = response["t0425OutBlock1"][0]["ordgb"]
+                    order_status['ordtime'] = response["t0425OutBlock1"][0]["ordtime"]
+                    order_status['price1'] = response["t0425OutBlock1"][0]["price1"]
+                    order_status['orggb'] = response["t0425OutBlock1"][0]["orggb"]
+                    order_status['status'] = response["t0425OutBlock1"][0]["status"]
+                    order_status['cheqty'] = response["t0425OutBlock1"][0]["cheqty"]
+                    order_status['cheprice'] = response["t0425OutBlock1"][0]["cheprice"]
+                    order_status['ordrem'] = response["t0425OutBlock1"][0]["ordrem"]
+                    order_status['cfmqty'] = response["t0425OutBlock1"][0]["cfmqty"]
                 return order_status
             else:
                 print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)
@@ -517,7 +527,7 @@ class LSSecurityOpenAPI:
             - change         Number   8       전일대비
             - diff           Number   6.2     등락율
             - volume         Number   12      누적거래량
-            - value          Number   12      누적���래대금
+            - value          Number   12      누적거래대금
         """
         try:
             func_name = inspect.currentframe().f_code.co_name

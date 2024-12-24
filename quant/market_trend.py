@@ -54,7 +54,7 @@ class MarketTrend:
         weekly_bullish_stocks = []
         for ticker, name in tickers:
             quant = QuantStrategy(ticker, name, data_df[data_df['ticker'] == ticker])
-            if quant.is_weekly_bullish():
+            if quant.is_weekly_bullish_alignment():
                 weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
         return weekly_bullish_stocks
 
@@ -81,7 +81,7 @@ class MarketTrend:
         daily_bullish_stocks = []
         for ticker, name in tickers:
             quant = QuantStrategy(ticker, name, data_df[data_df['ticker'] == ticker])
-            if quant.is_daily_bullish():
+            if quant.is_daily_bullish_alignment():
                 daily_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
         return daily_bullish_stocks
 

@@ -13,7 +13,7 @@ import numpy as np
 import logging_config
 
 class QuantBacktesting:
-    def __init__(self, start_date: str, end_date: str):
+    def __init__(self, start_date: str, end_date: str, strategy: str):
         '''
         Backtesting initial setup
         Args:
@@ -25,7 +25,8 @@ class QuantBacktesting:
         self.max_buy_amount = 1_000_000 # Maximum amount of money to invest in
         self.start_date = start_date
         self.end_date = end_date
-    
+        self.strategy = strategy
+
     def run(self):
         ''' Execute backtesting '''
         print(f"Final account profit: {self._backtest():.1f}%")
@@ -97,9 +98,16 @@ class QuantBacktesting:
                     # daily_data.index를 유지하면서 백테스팅할 데이터까지만 추출
                     today_data = daily_data.loc[:date]
 
+                    # 전략 선택
                     quant = QuantStrategy(ticker, "test", today_data)
-                    strategy1_signal = quant.strategy1()
-                    
+                    strategy_signal = None
+                    if self.strategy == "strategy1":
+                        strategy_signal = quant.strategy1()
+                    elif self.strategy == "strategy2":
+                        strategy_signal = quant.strategy2()
+                    else:
+                        raise ValueError(f"Invalid strategy: {self.strategy}")
+
                     if ticker in holdings:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
@@ -111,7 +119,7 @@ class QuantBacktesting:
                         elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
                             curr_price = prev_close * 0.97
                             sell_signal = True
-                        elif strategy1_signal == "SELL":
+                        elif strategy_signal == "SELL":
                             sell_signal = True
                         if sell_signal:
                             quantity = holdings[ticker]['quantity']
@@ -120,7 +128,7 @@ class QuantBacktesting:
                             del holdings[ticker]
                             print(f"\033[94m[SELL]\033[0m {ticker} 매도 수익률: {profit:.1f}% 누적 수익금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
                     else:
-                        if strategy1_signal == "BUY" and len(holdings) < self.max_buy_stocks and ticker not in holdings:
+                        if strategy_signal == "BUY" and len(holdings) < self.max_buy_stocks and ticker not in holdings:
                             quantity = int(self.max_buy_amount / curr_price)
                             holdings[ticker] = {
                                 'buy_price': curr_price,

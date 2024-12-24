@@ -115,22 +115,18 @@ class QuantStrategy:
         return signal
 
 
-    def is_daily_bullish(self) -> bool:
+    def strategy2(self) -> str:
         '''
-        일봉 이동평균선 정배열 체크
+        TODO
+        전략2: 일봉 이동평균선 정배열이면서 오늘 종가가 10일선 위에 있으면 매수
         Returns:
-            bool: 최근 days 동안 일봉 5일 이동평균선이 정배열인 경우 True
+            str: "BUY" or "SELL"
         '''
-        return self._is_daily_bullish_alignment()
-
-
-    def is_weekly_bullish(self) -> bool:
-        '''
-        주봉 이평선 정배열 체크
-        Returns:
-            bool: 최근 weeks주 동안 주봉 이동평균선이 정배열인 경우 True
-        '''
-        return self._is_weekly_bullish_alignment()
+        is_bullish = self.is_daily_bullish_alignment()
+        is_above_10ma = self.daily_data["close"].iloc[-1] > self.daily_data["close"].rolling(window=10).mean().iloc[-1]
+        if is_bullish and is_above_10ma:
+            return "BUY"
+        return "SELL" 
 
 
     def is_today_close_over_60ma(self) -> bool:
@@ -160,6 +156,67 @@ class QuantStrategy:
             return True
         return False
     
+
+    def is_daily_bullish_alignment(self) -> bool:
+        '''
+        일봉 이동평균선 정배열 체크
+        Returns:
+            bool: 정배열이면 True, 아니면 False
+        '''
+        # 일봉 이동평균선 계산
+        self.daily_data["d_5_ma"] = self.daily_data["close"].rolling(window=5).mean()
+        self.daily_data["d_10_ma"] = self.daily_data["close"].rolling(window=10).mean()
+        self.daily_data["d_20_ma"] = self.daily_data["close"].rolling(window=20).mean()
+        self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
+        self.daily_data["d_120_ma"] = self.daily_data["close"].rolling(window=120).mean()
+
+        def _is_bullish_alignment(row):
+            return (
+                row["close"]
+                > row["d_5_ma"]
+                > row["d_10_ma"]
+                > row["d_20_ma"]
+                > row["d_60_ma"]
+                > row["d_120_ma"]
+            )
+
+        # 정배열인지 확인
+        return _is_bullish_alignment(self.daily_data.iloc[-1])
+
+
+    def is_weekly_bullish_alignment(self, weeks=3) -> bool:
+        '''
+        주봉 이평선 정배열 체크
+        Args:
+            weeks (int): 확인할 최근 주의 수
+        Returns:
+            bool: 최근 weeks주 동안 이평선이 정배열인 경우 True
+        '''
+        # 필요한 모든 컬럼이 있는지 확인
+        required_columns = ["close", "w_5_ma", "w_10_ma", "w_20_ma", "w_60_ma"]
+        if not all(col in self.weekly_data.columns for col in required_columns):
+            return False
+        
+        # 최근 weeks주 동안의 데이터를 확인
+        recent_data = self.weekly_data.dropna(subset=required_columns).iloc[-weeks:]
+        
+        # 충분한 데이터가 없으면 False 반환
+        if len(recent_data) < weeks:
+            return False
+
+        def is_bullish_alignment(row):
+            # 숫자형 데이터인지 확인하고 비교
+            try:
+                return (float(row["w_60_ma"]) < float(row["w_20_ma"]) < 
+                       float(row["w_10_ma"]) < float(row["w_5_ma"]) < 
+                       float(row["close"]))
+            except (ValueError, TypeError):
+                return False
+
+        # 모든 주에 대해 정배열 확인
+        return all(is_bullish_alignment(recent_data.iloc[i]) for i in range(len(recent_data)))
+
+
     ##########################################################
     # internal methods
     ##########################################################
@@ -237,71 +294,8 @@ class QuantStrategy:
         # hist가 MACD Oscillator (히스토그램)
         return hist
 
-    
-    def _is_daily_bullish_alignment(self, days=3) -> bool:
-        '''
-        일봉 이동평균선 정배열 체크
-        Returns:
-            bool: 정배열이면 True, 아니면 False
-        '''
-        # 일봉 이동평균선 계산
-        self.daily_data["d_5_ma"] = self.daily_data["close"].rolling(window=5).mean()
-        self.daily_data["d_10_ma"] = self.daily_data["close"].rolling(window=10).mean()
-        self.daily_data["d_20_ma"] = self.daily_data["close"].rolling(window=20).mean()
-        self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
-
-        # 최근 3일간의 데이터를 확인
-        recent_data = self.daily_data.dropna().iloc[-days:]
-
-        # 데이터가 days 이상 있는지 확인
-        if len(recent_data) < days:
-            return False
-
-        def is_bullish_alignment(row):
-            return (
-                row["close"]
-                > row["d_5_ma"]
-                > row["d_10_ma"]
-                > row["d_20_ma"]
-                > row["d_60_ma"]
-            )
-
-        # 지난 3일과 오늘이 모두 정배열인지 확인
-        return all(is_bullish_alignment(recent_data.iloc[i]) for i in range(0, days))
 
     
-    def _is_weekly_bullish_alignment(self, weeks=3) -> bool:
-        '''
-        주봉 이평선 정배열 체크
-        Args:
-            weeks (int): 확인할 최근 주의 수
-        Returns:
-            bool: 최근 weeks주 동안 이평선이 정배열인 경우 True
-        '''
-        # 필요한 모든 컬럼이 있는지 확인
-        required_columns = ["close", "w_5_ma", "w_10_ma", "w_20_ma", "w_60_ma"]
-        if not all(col in self.weekly_data.columns for col in required_columns):
-            return False
-        
-        # 최근 weeks주 동안의 데이터를 확인
-        recent_data = self.weekly_data.dropna(subset=required_columns).iloc[-weeks:]
-        
-        # 충분한 데이터가 없으면 False 반환
-        if len(recent_data) < weeks:
-            return False
-
-        def is_bullish_alignment(row):
-            # 숫자형 데이터인지 확인하고 비교
-            try:
-                return (float(row["w_60_ma"]) < float(row["w_20_ma"]) < 
-                       float(row["w_10_ma"]) < float(row["w_5_ma"]) < 
-                       float(row["close"]))
-            except (ValueError, TypeError):
-                return False
-
-        # 모든 주에 대해 정배열 확인
-        return all(is_bullish_alignment(recent_data.iloc[i]) for i in range(len(recent_data)))
-
 
     def _is_last_close_above_weekly_60ma(self) -> bool:
         '''
