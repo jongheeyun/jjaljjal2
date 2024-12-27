@@ -575,8 +575,9 @@ class LSSecurityOpenAPI:
                 print(f"{func_name} ERROR API 응답 오류: %s - %s", response.status_code, response.text)
                 self.logger.error(f"{func_name} API 응답 오류: %s - %s", response.status_code, response.text)
         except Exception as e:
+            print(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
             self.logger.error(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
-            raise ValueError(f"{func_name} 오늘 주가 데이터 조회에 실패했습니다.") from e
+        return {}
 
     def get_historical_stock_data(self, ticker: str, name: str, cnt: int) -> dict[str, (str, float)]:
         """

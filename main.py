@@ -168,6 +168,8 @@ class JjalJjalE:
                     continue
                 # 지금의 주가 정보를 구하고, ticker_daily_data에 추가
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+                if ticker_daily_data is None:
+                    continue
 
                 curr_price = ticker_daily_data.iloc[-1]['close']
                 prev_data = ticker_daily_data.iloc[-2]
@@ -343,6 +345,9 @@ class JjalJjalE:
         func_name = inspect.currentframe().f_code.co_name
         # 현재의 주가 정보를 구함
         curr_data = self.ls_openapi.get_current_stock_data(ticker)
+        # curr_data가 {} 빈 딕셔너리일 경우 None으로 반환
+        if not curr_data:
+            return None
         self.logger.info(f"{func_name} {ticker} {name} update current stock data: {curr_data}")
         
         # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
