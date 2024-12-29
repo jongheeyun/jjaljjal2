@@ -137,26 +137,22 @@ class JjalJjalE:
         await self._send_telegram_message(f"Strategy1 Start!")
         while True:
             current_time = datetime.now()
-            if current_time.hour >= 16:
-                break
-            # 15시 10분에 매매 종료
-            if (current_time.hour == 15 and current_time.minute >= 10):
+            # 9시부터 매매 시작
+            if current_time.hour < 9:
+                print(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                self.logger.info(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+                sleep(60)
+                continue
+            # 9시부터 15시 25분까지 매매
+            if (current_time.hour == 15 and current_time.minute > 25):
                 holdings = self.ls_openapi.get_holding_stocks()
                 print(f"{func_name} Holdings: {holdings}")
                 print(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 self.logger.info(f"{func_name} Holdings: {holdings}")
                 self.logger.info(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                telegram_message = f"💫 Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}\n"
-                # FIX ME: telegram_message += f"수익금: {holdings['account_profit']['eval_amount'] - holdings['account_profit']['buy_amount']:,.0f}원\n"
-                # FIX ME: telegram_message += f"수익률: {holdings['account_profit']['acc_profit']:.1f}%\n"
-                await self._send_telegram_message(telegram_message)
                 break
-            # 11시 1분부터 매매 시작
-            if current_time.hour < 11 or (current_time.hour == 11 and current_time.minute < 1):
-                print(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                self.logger.info(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                sleep(60)
-                continue
+            if current_time.hour >= 16:
+                break
 
             stock_cnt = 0
             for ticker, name in all_tickers_and_names:
@@ -180,7 +176,8 @@ class JjalJjalE:
                 print(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 self.logger.info(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 
-                if ticker in holdings:
+                # 3시 15분까지는 보유주식이 있으면 매도 신호 체크
+                if (current_time.hour < 15 or (current_time.hour >= 15 and current_time.minute < 15)) and ticker in holdings:
                     buy_price = holdings[ticker]['price']
                     prev_close = prev_data['close']
                     print(f"{func_name} {ticker} {name} 보유주식 매도 신호 체크")
@@ -190,8 +187,9 @@ class JjalJjalE:
                         profit_amount, profit_rate = self._execute_sell(ticker, holdings)
                         daily_total_profit_amount += profit_amount
                         await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
-                else:
-                    if strategy1_signal == "BUY" and len(holdings) < self.max_num_buy_stocks and ticker not in holdings:
+                # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
+                if (current_time.hour >= 15 and current_time.minute >= 15) and ticker not in holdings:
+                    if strategy1_signal == "BUY" and len(holdings) < self.max_num_buy_stocks:
                         self._execute_buy(ticker, name, curr_price, holdings)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
@@ -200,7 +198,7 @@ class JjalJjalE:
         self.display_account_info()
         print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
         self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
-        await self._send_telegram_message(f"오늘 수익금: {daily_total_profit_amount:,.0f}원")
+        await self._send_telegram_message(f"💫 오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
