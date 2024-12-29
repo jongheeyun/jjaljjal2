@@ -143,8 +143,8 @@ class JjalJjalE:
                 self.logger.info(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
                 sleep(60)
                 continue
-            # 9시부터 15시 25분까지 매매
-            if (current_time.hour == 15 and current_time.minute > 25):
+            # 9시부터 15시 20분까지 매매
+            if (current_time.hour == 15 and current_time.minute > 20):
                 holdings = self.ls_openapi.get_holding_stocks()
                 print(f"{func_name} Holdings: {holdings}")
                 print(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
@@ -154,10 +154,8 @@ class JjalJjalE:
             if current_time.hour >= 16:
                 break
 
-            stock_cnt = 0
             for ticker, name in all_tickers_and_names:
                 sleep(1)
-                stock_cnt += 1
                 
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
                 if len(ticker_daily_data) < 60:
@@ -186,6 +184,8 @@ class JjalJjalE:
                     if strategy1_signal == "SELL" or sell_signal:
                         profit_amount, profit_rate = self._execute_sell(ticker, holdings)
                         daily_total_profit_amount += profit_amount
+                        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
+                        self.logger.info(f"{func_name} [SELL] {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                         await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                 # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
                 if (current_time.hour >= 15 and current_time.minute >= 15) and ticker not in holdings:
@@ -193,6 +193,8 @@ class JjalJjalE:
                         self._execute_buy(ticker, name, curr_price, holdings)
                         buy_price = holdings[ticker]['price']
                         buy_quantity = holdings[ticker]['quantity']
+                        print(f"{func_name} \033[92m[BUY]\033[0m {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
+                        self.logger.info(f"{func_name} [BUY] {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
                         await self._send_telegram_message(f"BUY {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
 
         self.display_account_info()
