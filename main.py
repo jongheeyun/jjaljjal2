@@ -178,8 +178,6 @@ class JjalJjalE:
                 if (current_time.hour < 15 or (current_time.hour >= 15 and current_time.minute < 15)) and ticker in holdings:
                     buy_price = holdings[ticker]['price']
                     prev_close = prev_data['close']
-                    print(f"{func_name} {ticker} {name} 보유주식 매도 신호 체크")
-                    self.logger.info(f"{func_name} {ticker} {name} 보유주식 매도 신호 체크")
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
                         profit_amount, profit_rate = self._execute_sell(ticker, holdings)
