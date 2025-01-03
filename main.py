@@ -180,11 +180,9 @@ class JjalJjalE:
                     prev_close = prev_data['close']
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
-                        profit_amount, profit_rate = self._execute_sell(ticker, holdings)
+                        profit_amount = self._execute_sell(ticker, holdings)
                         daily_total_profit_amount += profit_amount
-                        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
-                        self.logger.info(f"{func_name} [SELL] {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
-                        await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
+                        await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원")
                 # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
                 if (current_time.hour >= 15 and current_time.minute >= 15) and ticker not in holdings:
                     if strategy1_signal == "BUY" and len(holdings) < self.max_num_buy_stocks:
@@ -223,7 +221,7 @@ class JjalJjalE:
     async def _send_telegram_image(self, image_path: str):
         await self.t_bot.send_photo(chat_id=self.T_CHAT_ID, photo=open(image_path, 'rb'))
 
-    def _execute_sell(self, ticker: str, holdings: dict) -> float:
+    def _execute_sell(self, ticker: str, holdings: dict):
         """
         종목 매도
         Args:
@@ -262,7 +260,7 @@ class JjalJjalE:
         del holdings[ticker]
         print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
         self.logger.info(f"{func_name} SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
-        return profit_amount, profit_rate
+        return profit_amount
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
         """
