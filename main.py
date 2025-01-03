@@ -180,9 +180,9 @@ class JjalJjalE:
                     prev_close = prev_data['close']
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
-                        profit_amount = self._execute_sell(ticker, holdings)
+                        profit_amount, profit_rate = self._execute_sell(ticker, holdings)
                         daily_total_profit_amount += profit_amount
-                        await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원")
+                        await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                 # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
                 if (current_time.hour >= 15 and current_time.minute >= 15) and ticker not in holdings:
                     if strategy1_signal == "BUY" and len(holdings) < self.max_num_buy_stocks:
@@ -221,14 +221,14 @@ class JjalJjalE:
     async def _send_telegram_image(self, image_path: str):
         await self.t_bot.send_photo(chat_id=self.T_CHAT_ID, photo=open(image_path, 'rb'))
 
-    def _execute_sell(self, ticker: str, holdings: dict):
+    def _execute_sell(self, ticker: str, holdings: dict) -> tuple:
         """
         종목 매도
         Args:
             ticker (str): 주식 티커
             holdings (dict): 보유 주식 정보
         Returns:
-            float: 수익률
+            float: 수익금, 수익률
         """
         func_name = inspect.currentframe().f_code.co_name
         print(f"{func_name} {ticker} {holdings[ticker]['name']} {holdings[ticker]['price']}원, {holdings[ticker]['quantity']}주 매도")
@@ -260,7 +260,7 @@ class JjalJjalE:
         del holdings[ticker]
         print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
         self.logger.info(f"{func_name} SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
-        return profit_amount
+        return profit_amount, profit_rate
 
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
         """
@@ -291,7 +291,7 @@ class JjalJjalE:
             ticker (str): 주식 티커
             name (str): 주식 이름
             curr_price (float): 현재 주가
-            holdings (dict): ���유 주식 정보
+            holdings (dict): 보유 주식 정보
         """
         func_name = inspect.currentframe().f_code.co_name
         # ls_openapi로 매수 체결을 요청
