@@ -102,6 +102,7 @@ class JjalJjalE:
         self.logger.info(f"{func_name} Start!")
         
         while datetime.now().hour < 8 or (datetime.now().hour == 8 and datetime.now().minute < 30):
+            print(f"{func_name} Waiting for market open: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             sleep(60)
 
         end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
