@@ -63,6 +63,9 @@ class JjalJjalE:
         print(f"◼︎ 투자손익율: {float(account_info['invest_profit_rate']):.1f}%")
         print(f"◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
+        if not holdings:
+            print("보유 종목조회에 실패 했습니다.")
+            return
         for ticker, details in holdings.items():
             profit_rate = float(details['profit_rate'])
             print(f"    {ticker} {details['name']} 수익률: {profit_rate:.1f}%")
@@ -194,10 +197,10 @@ class JjalJjalE:
                         self.logger.info(f"{func_name} [BUY] {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
                         await self._send_telegram_message(f"BUY {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
 
-        self.display_account_info()
         print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
         self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
         await self._send_telegram_message(f"💫 오늘 수익금: {daily_total_profit_amount:,.0f}원")
+        self.display_account_info()
 
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도

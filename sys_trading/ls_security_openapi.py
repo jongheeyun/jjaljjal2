@@ -270,10 +270,10 @@ class LSSecurityOpenAPI:
             else:
                 print(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
                 self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
-                raise ValueError(f"{func_name} 현물계좌 보유종목 조회에 실패했습니다.")
+                return {}
         except Exception as e:
             self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", str(e))
-            raise ValueError(f"{func_name} 현물계좌 보유종목 조회에 실패했습니다.") from e
+            return {}
 
     def check_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, ord_no: str) -> dict:
         """
