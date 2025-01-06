@@ -104,16 +104,15 @@ class JjalJjalE:
         print(f"{func_name} Start!")
         self.logger.info(f"{func_name} Start!")
         
+        # 8시 30분에 데이터 업데이트
         while datetime.now().hour < 8 or (datetime.now().hour == 8 and datetime.now().minute < 30):
             print(f"{func_name} Waiting for market open: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             sleep(60)
-
         end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
         start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=200)).strftime("%Y%m%d")
         db = StockDB()
         stock_data = db.get_stock_data(all_tickers, start_date, end_date)
         stock_df = db.convert_db_data_to_df(stock_data)
-
         # 날짜가 차이나는 만큼 데이터를 업데이트
         last_date = stock_df.index.max().strftime("%Y%m%d")
         if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
@@ -125,6 +124,7 @@ class JjalJjalE:
         db.close()
         await self._send_telegram_message(f"종목 데이터 업데이트 완료")
 
+        # 보유 종목 조회
         daily_total_profit_amount = 0
         holdings = self.ls_openapi.get_holding_stocks()
         print(f"{func_name} Holding Stocks")
@@ -138,69 +138,64 @@ class JjalJjalE:
                   f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']:,.0f}주, "
                   f"Profit Rate: {profit_rate:.1f}%")
 
-        await self._send_telegram_message(f"Strategy1 Start!")
+        def __check_sell_time() -> bool:
+            return datetime.now().hour < 15 or (datetime.now().hour >= 15 and datetime.now().minute < 15)
+        def __check_buy_time() -> bool:
+            return datetime.now().hour >= 15 and datetime.now().minute >= 15
+
+        # 9시부터 매매 시작
         while True:
-            current_time = datetime.now()
-            # 9시부터 매매 시작
-            if current_time.hour < 9:
-                print(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                self.logger.info(f"{func_name} Waiting for market open: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+            if datetime.now().hour < 9:
+                print(f"{func_name} Waiting for market open: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
                 sleep(60)
                 continue
-            # 9시부터 15시 20분까지 매매
-            if (current_time.hour == 15 and current_time.minute > 20):
-                holdings = self.ls_openapi.get_holding_stocks()
-                print(f"{func_name} Holdings: {holdings}")
-                print(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
-                self.logger.info(f"{func_name} Holdings: {holdings}")
-                self.logger.info(f"{func_name} Market close: {current_time.strftime('%Y-%m-%d %H:%M:%S')}")
+            else:
                 break
-            if current_time.hour >= 16:
+
+        await self._send_telegram_message(f"Strategy1 Start!")
+        while True:
+            # 3시 20분에 매매 종료
+            if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute > 20):
                 break
 
             for ticker, name in all_tickers_and_names:
                 sleep(1)
-                
+                # 9시부터 3시 15분까지는 보유주식이 있으면 매도 신호 체크
+                if __check_sell_time() and ticker not in holdings:
+                    continue
+                # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
+                if __check_buy_time() and ticker in holdings:
+                    continue
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
                 if len(ticker_daily_data) < 60:
                     continue
-                # 지금의 주가 정보를 구하고, ticker_daily_data에 추가
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:
                     continue
-
-                curr_price = ticker_daily_data.iloc[-1]['close']
-                prev_data = ticker_daily_data.iloc[-2]
-                print(f"{func_name} {ticker} {name} today price: {curr_price:,.0f}원 yesterday close: {prev_data['close']:,.0f}원")
-                self.logger.info(f"{func_name} {ticker} {name} today price: {curr_price:,.0f}원 yesterday close: {prev_data['close']:,.0f}원")
 
                 strategy1_signal = QuantStrategy(ticker, name, ticker_daily_data).strategy1()
                 print(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 self.logger.info(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 
-                # 3시 15분까지는 보유주식이 있으면 매도 신호 체크
-                if (current_time.hour < 15 or (current_time.hour >= 15 and current_time.minute < 15)) and ticker in holdings:
+                curr_price = ticker_daily_data.iloc[-1]['close']
+                prev_data = ticker_daily_data.iloc[-2]
+                prev_close = prev_data['close']
+                if __check_sell_time() and ticker in holdings:
                     buy_price = holdings[ticker]['price']
-                    prev_close = prev_data['close']
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
                         profit_amount, profit_rate = self._execute_sell(ticker, holdings)
                         daily_total_profit_amount += profit_amount
-                        await self._send_telegram_message(f"SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
-                # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
-                if (current_time.hour >= 15 and current_time.minute >= 15) and ticker not in holdings:
-                    if strategy1_signal == "BUY" and len(holdings) < self.max_num_buy_stocks:
-                        self._execute_buy(ticker, name, curr_price, holdings)
-                        buy_price = holdings[ticker]['price']
-                        buy_quantity = holdings[ticker]['quantity']
-                        print(f"{func_name} \033[92m[BUY]\033[0m {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
-                        self.logger.info(f"{func_name} [BUY] {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
-                        await self._send_telegram_message(f"BUY {ticker} {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
+                        await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
+                if __check_buy_time() and ticker not in holdings:
+                    if strategy1_signal == "BUY" and self._check_buy_signal(ticker, name, curr_price, prev_close):
+                        if len(holdings) < self.max_num_buy_stocks:
+                            buy_price, buy_quantity = self._execute_buy(ticker, name, curr_price, holdings)
+                            await self._send_telegram_message(f"BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
 
         print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
         self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
         await self._send_telegram_message(f"💫 오늘 수익금: {daily_total_profit_amount:,.0f}원")
-        self.display_account_info()
 
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
@@ -266,6 +261,23 @@ class JjalJjalE:
         self.logger.info(f"{func_name} SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
         return profit_amount, profit_rate
 
+    def _check_buy_signal(self, ticker, name, curr_price, prev_close) -> bool:
+        """
+        매수 신호를 체크하는 메서드
+            - 오늘 상승이 7% 이하일 때
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            prev_close (float): 이전 종가
+        Returns:
+            bool: 매수 신호 여부
+        """
+        buy_signal = False
+        if curr_price <= prev_close * 1.07:
+            buy_signal = True
+        return buy_signal
+
     def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
         """
         매도 신호를 체크하는 메서드
@@ -282,13 +294,15 @@ class JjalJjalE:
         sell_signal = False
         if curr_price <= buy_price * 0.98:  # 2% stop-loss
             sell_signal = True
-            self.logger.info(f"{func_name} {ticker} {name} 2% stop-loss sell_signal: True")
+            print(f"{func_name} {ticker} {name} 2% 손절 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 2% 손절 매도 신호")
         elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
             sell_signal = True
-            self.logger.info(f"{func_name} {ticker} {name} 3% drop sell_signal: True")
+            print(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
         return sell_signal
 
-    def _execute_buy(self, ticker: str, name: str, curr_price: float, holdings: dict):
+    def _execute_buy(self, ticker: str, name: str, curr_price: float, holdings: dict) -> tuple:
         """
         매수 로직을 처리하는 메서드
         Args:
@@ -329,8 +343,9 @@ class JjalJjalE:
         buy_price = holdings[ticker]['price']
         buy_quantity = holdings[ticker]['quantity']
         holdings_count = len(holdings)
-        print(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주 보유종목 수: {holdings_count}")
+        print(f"{func_name} \033[92m[BUY]\033[0m {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주 보유종목 수: {holdings_count}")
         self.logger.info(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주 보유종목 수: {holdings_count}")
+        return buy_price, buy_quantity
         
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame):
         """
