@@ -197,6 +197,10 @@ class JjalJjalE:
         self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
         await self._send_telegram_message(f"💫 오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
+        # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금)
+        with open("daily_profit_amount.csv", "a") as f:
+            f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount}\n")
+
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
         func_name = inspect.currentframe().f_code.co_name
@@ -430,6 +434,42 @@ async def main_menu():
             break
         else:
             print("잘못된 입력입니다. 다시 시도하세요.")
+
+import os
+from datetime import datetime
+import tempfile
+
+def test_write_daily_profit():
+    # Create a temporary file
+    with tempfile.NamedTemporaryFile(delete=False) as temp_file:
+        temp_file_path = temp_file.name
+
+    try:
+        # Define the function to write daily profit
+        def write_daily_profit(daily_total_profit_amount):
+            with open(temp_file_path, "a") as f:
+                f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount}\n")
+
+        # Test data
+        test_profit_amount = 1000000  # Example profit amount
+
+        # Call the function with test data
+        write_daily_profit(test_profit_amount)
+
+        # Read the file and check the content
+        with open(temp_file_path, "r") as f:
+            content = f.read().strip()
+            expected_content = f"{datetime.now().strftime('%Y-%m-%d')},{test_profit_amount}"
+            assert content == expected_content, f"Expected: {expected_content}, but got: {content}"
+
+        print("Test passed!")
+
+    finally:
+        # Clean up the temporary file
+        os.remove(temp_file_path)
+
+# Run the test
+#test_write_daily_profit()
 
 if __name__ == "__main__":
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
