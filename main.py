@@ -171,6 +171,9 @@ class JjalJjalE:
                     continue
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:
+                    print(f"{func_name} {ticker} {name} ERROR: 주가 데이터 조회 중 오류 발생하여 10초 대기")
+                    self.logger.error(f"{func_name} {ticker} {name} ERROR: 주가 데이터 조회 중 오류 발생하여 10초 대기")
+                    sleep(10)
                     continue
 
                 strategy1_signal = QuantStrategy(ticker, name, ticker_daily_data).strategy1()
