@@ -73,26 +73,9 @@ class JjalJjalE:
     async def check_market_trend(self):
         market_trend = MarketTrend()
 
-        print("일봉 정배열 종목 조회")
-        daily_bullish_stocks = market_trend.find_daily_bullish_alignment(self.all_tickers)
-        daily_bullish_stocks = [f"{name} {url}" for _, name, url in daily_bullish_stocks]
-        if daily_bullish_stocks:
-            daily_bullish_stocks = "[일봉 정배열 종목]\n\n" + "\n".join(daily_bullish_stocks)
-            await self._send_telegram_message(daily_bullish_stocks)
-        else:
-            await self._send_telegram_message("일봉 정배열 종목이 없습니다.")
-
-        print("주봉 정배열 종목 조회")
-        weekly_bullish_stocks = market_trend.find_weekly_bullish_alignment(self.all_tickers)
-        weekly_bullish_stocks = [f"{name} {url}" for _, name, url in weekly_bullish_stocks]
-        if weekly_bullish_stocks:
-            weekly_bullish_stocks = "[주봉 정배열 종목]\n\n" + "\n".join(weekly_bullish_stocks)
-            await self._send_telegram_message(weekly_bullish_stocks)
-        else:
-            await self._send_telegram_message("주봉 정배열 종목이 없습니다.")
-
-        await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
+        await self._send_telegram_image(market_trend.kospi200_pbr_trend())
         await self._send_telegram_image(market_trend.vix_index())
+        await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
         print("시장 추세가 확인되었습니다.\n")
 
     async def execute_strategy1(self):
