@@ -243,6 +243,63 @@ class MarketTrend:
         plt.close()
         return image_path
 
+
+    # 그래프 저장 함수
+    def foreign_net_buying_amount(self) -> str:
+        image_path = "foreign_net_buying_amount.png"
+        def __get_foreign_net_buying__(market):
+            # 1년 전부터 오늘까지 외국인 순매수 데이터 수집.
+            end_date = datetime.today().strftime("%Y%m%d")
+            start_date = (datetime.today() - timedelta(days=365)).strftime("%Y%m%d")
+            data = stock.get_market_trading_value_by_date(start_date, end_date, market)
+            data['외국인합계'] = data['외국인합계'] / 100_000_000  # 억 단위로 변경
+            
+            # 주 단위로 데이터 리샘플링
+            #weekly_data = data.resample('W').sum()  # 주 단위로 합계 계산
+            
+            return data
+
+        # KOSPI와 KOSDAQ 시장의 데이터 수집
+        kospi_df = __get_foreign_net_buying__("KOSPI")
+        kosdaq_df = __get_foreign_net_buying__("KOSDAQ")
+
+        # KOSPI200 및 KOSDAQ150 지수 데이터 수집
+        end_date = datetime.today().strftime("%Y-%m-%d")
+        start_date = (datetime.today() - timedelta(days=365)).strftime("%Y-%m-%d")
+        kospi200 = yf.download("^KS11", start=start_date, end=end_date)
+        kosdaq150 = yf.download("^KQ11", start=start_date, end=end_date)
+
+        # 그래프 그리기
+        fig, axes = plt.subplots(nrows=2, ncols=1, figsize=(17, 12))
+        
+        # 첫 번째 그래프: KOSPI 외국인 순매수 및 KOSPI200 지수
+        axes[0].bar(kospi_df.index, kospi_df['외국인합계'], label='KOSPI 외국인 순매수 (억)', 
+                    color=['red' if x > 0 else 'blue' for x in kospi_df['외국인합계']])
+        ax1_twin = axes[0].twinx()
+        ax1_twin.plot(kospi200.index, kospi200['Close'], label='KOSPI200 지수', color='green')
+        axes[0].set_title('KOSPI 외국인 순매수 추이')
+        axes[0].set_ylabel('KOSPI 순매수 금액 (억)')
+        axes[0].set_xlabel('Date')
+        axes[0].grid(True)
+        
+        # 두 번째 그래프: KOSDAQ 외국인 순매수 및 KOSDAQ150 지수
+        axes[1].bar(kosdaq_df.index, kosdaq_df['외국인합계'], label='KOSDAQ 외국인 순매수 (억)', 
+                    color=['red' if x > 0 else 'blue' for x in kosdaq_df['외국인합계']])
+        ax2_twin = axes[1].twinx()
+        ax2_twin.plot(kosdaq150.index, kosdaq150['Close'], label='KOSDAQ150 지수', color='purple')
+        axes[1].set_title('KOSDAQ 외국인 순매수 추이')
+        axes[1].set_ylabel('KOSDAQ 순매수 금액 (억)')
+        axes[1].set_xlabel('Date')
+        axes[1].grid(True)
+
+        plt.tight_layout()
+
+        # 그래프 저장
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+
+        return image_path
+
     ######################################################
     # Private Methods
     ######################################################

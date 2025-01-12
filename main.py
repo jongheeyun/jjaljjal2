@@ -77,6 +77,7 @@ class JjalJjalE:
         await self._send_telegram_image(market_trend.market_pbr_trend("KOSDAQ150"))
         await self._send_telegram_image(market_trend.vix_index())
         await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
+        await self._send_telegram_image(market_trend.foreign_net_buying_amount())
         print("시장 추세가 확인되었습니다.\n")
 
     async def execute_strategy1(self):
