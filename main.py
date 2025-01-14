@@ -88,11 +88,16 @@ class JjalJjalE:
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
         print(f"{func_name} Start!")
         self.logger.info(f"{func_name} Start!")
+
+        if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >=31):
+            print(f"{func_name} 마감 시간입니다. 종료합니다.")
+            return
         
         # 8시 30분에 데이터 업데이트
         while datetime.now().hour < 8 or (datetime.now().hour == 8 and datetime.now().minute < 30):
             print(f"{func_name} Waiting for market open: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             sleep(60)
+        self.ls_openapi = ls_api.LSSecurityOpenAPI() # 매매 시작 전에 토큰 발급
         end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
         start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=200)).strftime("%Y%m%d")
         db = StockDB()

@@ -728,6 +728,8 @@ class LSSecurityOpenAPI:
     def _issue_access_token(self) -> str:
         """
         접근 토큰을 발급받는 메서드
+        Returns:
+            str: 접근 토큰
         """
         func_name = inspect.currentframe().f_code.co_name
         try:
@@ -767,13 +769,12 @@ class LSSecurityOpenAPI:
                 self.token_info['token_type'] = data["token_type"]
                 print_data(response.json())
                 self.logger.info(f"{func_name} 토큰이 성공적으로 발급되었습니다.")
-                return self.token_info['access_token']
-            self.logger.error(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
-            raise ValueError(f"{func_name} 토큰 발급에 실패했습니다.")
+            else:
+                print(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
+                self.logger.error(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
         except Exception as e:
             self.logger.error(f"{func_name} 토큰 발급 중 오류 발생: %s", str(e))
-            raise ValueError(f"{func_name} 토큰 발급에 실패했습니다.") from e
-
+            print(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
 
 
 ####################################################################################
