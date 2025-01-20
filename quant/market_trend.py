@@ -14,22 +14,27 @@ class MarketTrend:
     def __init__(self):
         pass
 
-    def vix_index(self, start="2024-01-01"):
+    def vix_vkospi_index(self, start="2024-01-01"):
         # VIX 지수 데이터 가져오기 (yfinance 사용)
-        today = datetime.today().strftime('%Y-%m-%d')
+        today = (datetime.today() + timedelta(days=1)).strftime('%Y-%m-%d')
         vix = yf.download('^VIX', start, end=today)
 
-        image_path = "vix.png"
+        # VKOSPI 지수 데이터 가져오기 (yfinance 사용)
+        vkospi = yf.download('^VKOSPI', start, end=today)
 
-        # VIX 지수 시각화
+        image_path = "vix_vkospi.png"
+
+        # VIX 및 VKOSPI 지수 시각화
         plt.figure(figsize=(12, 6))
-        plt.plot(vix['Close'], label='VIX')
-        plt.title('VIX Index')
+        plt.plot(vix['Close'], label='VIX', color='blue')
+        plt.plot(vkospi['Close'], label='VKOSPI', color='red')
+        plt.title('VIX and VKOSPI Index')
         plt.xlabel('Date')
-        plt.ylabel('VIX Value')
+        plt.ylabel('Index Value')
         plt.legend()
         plt.grid(True)
         plt.savefig(image_path, dpi=300)  # 해상도를 300으로 설정
+        plt.close()
         return image_path
 
 
@@ -246,6 +251,11 @@ class MarketTrend:
 
     # 그래프 저장 함수
     def foreign_net_buying_amount(self) -> str:
+        """
+        외국인 순매수 금액 추이 그래프
+        Returns:
+            str: 이미지 파일 경로
+        """
         image_path = "foreign_net_buying_amount.png"
         def __get_foreign_net_buying__(market):
             # 1년 전부터 오늘까지 외국인 순매수 데이터 수집.
@@ -299,6 +309,96 @@ class MarketTrend:
         plt.close()
 
         return image_path
+
+
+    def copper_yuan_price_trend(self) -> str:
+        """
+        구리와 위안화 가격 추이 그래프
+        Returns:
+            str: 이미지 파일 경로
+        """
+        # 2021년부터 현재까지의 데이터를 가져오는 함수
+        def __get_copper_data__():
+            ticker = 'HG=F'  # 구리 선물 티커
+            start_date = "2021-01-01"
+            end_date = datetime.now().strftime('%Y-%m-%d')
+            data = yf.download(ticker, start=start_date, end=end_date)
+            return data
+
+        # 중국 위안화 데이터를 가져오는 함수
+        def __get_yuan_data__():
+            ticker = 'CNY=X'  # 중국 위안화 환율 티커
+            start_date = "2021-01-01"
+            end_date = datetime.now().strftime('%Y-%m-%d')
+            data = yf.download(ticker, start=start_date, end=end_date)
+            return data
+
+    # 데이터를 시각화하는 함수
+        def __plot_copper_and_yuan__(copper_data, yuan_data) -> str:
+            fig, ax1 = plt.subplots(figsize=(16, 7))
+
+            # 구리가격 (왼쪽 Y축)
+            ax1.plot(copper_data.index, copper_data['Close'], label='Copper Price (Close)', color='green')
+            ax1.set_xlabel('Date', fontsize=10)
+            ax1.set_ylabel('Copper Price (USD)', fontsize=10, color='green')
+            ax1.tick_params(axis='y', labelcolor='green')
+            ax1.grid(True)
+
+            # 중국 위안화 (오른쪽 Y축)
+            ax2 = ax1.twinx()
+            ax2.plot(yuan_data.index, yuan_data['Close'], label='CNY/USD (Close)', color='blue')
+            ax2.set_ylabel('CNY/USD Exchange Rate', fontsize=10, color='blue')
+            ax2.tick_params(axis='y', labelcolor='blue')
+
+            # 제목 및 범례 추가
+            plt.title('Copper Price and CNY/USD Exchange Rate Trend (2021 - Today)', fontsize=12)
+            fig.tight_layout()
+            image_path = "copper_yuan_price_trend.png"
+            plt.savefig(image_path, dpi=300)
+            plt.legend()
+            plt.close()
+            return image_path
+
+        copper_data = __get_copper_data__()
+        yuan_data = __get_yuan_data__()
+        return __plot_copper_and_yuan__(copper_data, yuan_data)
+
+    def options_put_call_ratio(self) -> str:
+        # 시작일과 종료일 설정
+        start_date = "20230101"
+        end_date = datetime.now().strftime("%Y%m%d")
+
+        # pyKRX를 사용하여 옵션 데이터를 가져오고 PUT/CALL RATIO 계산
+        def __get_put_call_ratio__(start_date, end_date):
+            # KRX 옵션 데이터를 가져옵니다
+            df = stock.get_index_option_ohlcv_by_date(start_date, end_date, "KOSPI")
+
+            # PUT/CALL 거래량을 계산
+            put_volume = df[df["옵션구분"] == "풋옵션"]["거래량"].groupby(df.index).sum()
+            call_volume = df[df["옵션구분"] == "콜옵션"]["거래량"].groupby(df.index).sum()
+
+            # PUT/CALL RATIO 계산
+            put_call_ratio = (put_volume / call_volume).fillna(0)
+
+            # 결과를 데이터프레임으로 반환
+            return pd.DataFrame({"Date": put_call_ratio.index, "Put/Call Ratio": put_call_ratio.values}).set_index("Date")
+        data = __get_put_call_ratio__(start_date, end_date)
+
+        # 그래프 시각화
+        if not data.empty:
+            plt.figure(figsize=(12, 6))
+            plt.plot(data.index, data['Put/Call Ratio'], label='Put/Call Ratio', color='blue')
+            plt.axhline(y=1.0, color='red', linestyle='--', label='Threshold (1.0)')
+            plt.title('KOSPI Futures and Options Put/Call Ratio (2023 - Present)', fontsize=14)
+            plt.xlabel('Date', fontsize=12)
+            plt.ylabel('Put/Call Ratio', fontsize=12)
+            plt.legend()
+            plt.grid()
+            plt.tight_layout()
+            plt.show()
+        else:
+            print("데이터가 없습니다. 확인 후 다시 시도해주세요.")
+
 
     ######################################################
     # Private Methods

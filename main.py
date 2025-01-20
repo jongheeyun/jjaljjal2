@@ -73,12 +73,19 @@ class JjalJjalE:
     async def check_market_trend(self):
         market_trend = MarketTrend()
 
-        await self._send_telegram_image(market_trend.market_pbr_trend("KOSPI200"))
-        await self._send_telegram_image(market_trend.market_pbr_trend("KOSDAQ150"))
-        await self._send_telegram_image(market_trend.vix_index())
-        await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
-        await self._send_telegram_image(market_trend.foreign_net_buying_amount())
-        print("시장 추세가 확인되었습니다.\n")
+        #await self._send_telegram_image(market_trend.market_pbr_trend("KOSPI200"))
+        #print("KOSPI200 시장 추세 확인 완료")
+        # await self._send_telegram_image(market_trend.market_pbr_trend("KOSDAQ150"))
+        # print("KOSDAQ150 시장 추세 확인 완료")
+        await self._send_telegram_image(market_trend.vix_vkospi_index())
+        print("VIX_VKOSPI 지수 확인 완료")
+        # await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
+        # print("주식 상승/하락 종목 확인 완료")
+        # await self._send_telegram_image(market_trend.foreign_net_buying_amount())
+        # print("외국인 순매수 확인 완료")
+        # await self._send_telegram_image(market_trend.copper_yuan_price_trend())
+        # print("구리와 위안화 가격 추이 확인 완료")
+        print("시장 추세 확인 완료")
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
