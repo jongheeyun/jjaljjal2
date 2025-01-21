@@ -184,14 +184,22 @@ class JjalJjalE:
                     buy_price = holdings[ticker]['price']
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
-                        profit_amount, profit_rate = self._execute_sell(ticker, holdings)
-                        daily_total_profit_amount += profit_amount
-                        await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
+                        result = self._execute_sell(ticker, holdings)
+                        if result is not None:
+                            profit_amount, profit_rate = result
+                            daily_total_profit_amount += profit_amount
+                            await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
+                        else:
+                            await self._send_telegram_message(f"SELL {name} ERROR 매도 실패!!")
                 if __check_buy_time() and ticker not in holdings:
                     if strategy1_signal == "BUY" and self._check_buy_signal(ticker, name, curr_price, prev_close):
                         if len(holdings) < self.max_num_buy_stocks:
-                            buy_price, buy_quantity = self._execute_buy(ticker, name, curr_price, holdings)
-                            await self._send_telegram_message(f"BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
+                            result = self._execute_buy(ticker, name, curr_price, holdings)
+                            if result is not None:
+                                buy_price, buy_quantity = result
+                                await self._send_telegram_message(f"BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
+                            else:
+                                await self._send_telegram_message(f"BUY {name} ERROR 매수 실패!!")
 
         print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
         self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
@@ -239,7 +247,7 @@ class JjalJjalE:
         if not sell_result:
             print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_result}")
             self.logger.error(f"{func_name} {ticker} sell_result is invalid: {sell_result}")
-            return 0.0
+            return None
         print(f"{func_name} {ticker} sell order: {sell_result}")
         self.logger.info(f"{func_name} {ticker} sell order: {sell_result}")
 
@@ -319,11 +327,11 @@ class JjalJjalE:
         # ls_openapi로 매수 체결을 요청
         price = int(curr_price)
         quantity = int(self.amount_per_stock / price)
-        buy_result = self.ls_openapi.order_stock(ticker, price, quantity, "2", "03", True)
+        buy_result = self.ls_openapi.order_stock(ticker, price, quantity, "2", "03")
         if not buy_result:
             print(f"{func_name} ERROR {ticker} {name} buy_result is invalid: {buy_result}")
             self.logger.error(f"{func_name} {ticker} {name} buy_result is invalid: {buy_result}")
-            return  # Exit the function if buy_result is invalid
+            return None # Exit the function if buy_result is invalid
         print(f"{func_name} {ticker} {name} buy_result: {buy_result}")
         self.logger.info(f"{func_name} {ticker} {name} buy_result: {buy_result}")
 

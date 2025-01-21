@@ -26,8 +26,10 @@ class LSSecurityOpenAPI:
         # API 기본 설정
         self.config = {
             "base_url": "https://openapi.ls-sec.co.kr:8080",
-            "app_key": "PSPvLuMqMyMFmCLml8ZXHEeQrrvhjDEUxnpw",
-            "app_secret": "Eb03t3lOaWyttvT93XnidkVg1XogwOiQ"
+            #"app_key": "PSPvLuMqMyMFmCLml8ZXHEeQrrvhjDEUxnpw",
+            #"app_secret": "Eb03t3lOaWyttvT93XnidkVg1XogwOiQ"
+            "app_key": "PSpCvVD1TIfeJZhBHbYkaiYC6DxGTOrEEw33",
+            "app_secret": "eIDzDWC94I5WDhO5HwrBNDYCzLvMnYms"
         }
         # 토큰 관련 변수
         self.token_info = {
@@ -149,14 +151,17 @@ class LSSecurityOpenAPI:
                     order_info["ordprc_ptn_code"] = order_response["CSPAT00601OutBlock1"]["OrdprcPtnCode"]
                 if "CSPAT00601OutBlock2" in order_response:
                     order_info["ord_no"] = str(order_response["CSPAT00601OutBlock2"]["OrdNo"])
+                print(f"{func_name} {ticker} Order status code: {response.status_code} reason: {response.reason}")
+                self.logger.info(f"{func_name} {ticker} Order status code: {response.status_code} reason: {response.reason}")
                 return order_info
             else:
-                print(f"{func_name} ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
-                self.logger.error(f"{func_name} {ticker} status code: {response.status_code} reason: {response.reason}")
+                print(f"{func_name} Order ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
+                self.logger.error(f"{func_name} Order {ticker} status code: {response.status_code} reason: {response.reason}")
                 return {}
         except Exception as e:
             self.logger.error(f"{func_name} 현물주문 중 오류 발생: %s", str(e))
-            raise ValueError(f"{func_name} 현물주문에 실패했습니다.") from e
+            print(f"{func_name} 현물주문에 실패했습니다.")
+            return {}
 
     def get_holding_stocks(self) -> dict:
         """
