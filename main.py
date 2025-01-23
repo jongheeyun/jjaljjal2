@@ -135,9 +135,9 @@ class JjalJjalE:
                   f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']:,.0f}주, "
                   f"Profit Rate: {profit_rate:.1f}%")
 
-        def __check_sell_time() -> bool:
+        def __is_sell_time__() -> bool:
             return datetime.now().hour < 15 or (datetime.now().hour >= 15 and datetime.now().minute < 15)
-        def __check_buy_time() -> bool:
+        def __is_buy_time__() -> bool:
             return datetime.now().hour >= 15 and datetime.now().minute >= 15
 
         # 9시부터 매매 시작
@@ -158,10 +158,10 @@ class JjalJjalE:
             for ticker, name in all_tickers_and_names:
                 sleep(1)
                 # 9시부터 3시 15분까지는 보유주식이 있으면 매도 신호 체크
-                if __check_sell_time() and ticker not in holdings:
+                if __is_sell_time__() and ticker not in holdings:
                     continue
                 # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
-                if __check_buy_time() and ticker in holdings:
+                if __is_buy_time__() and ticker in holdings:
                     continue
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
                 if len(ticker_daily_data) < 60:
@@ -180,7 +180,7 @@ class JjalJjalE:
                 curr_price = ticker_daily_data.iloc[-1]['close']
                 prev_data = ticker_daily_data.iloc[-2]
                 prev_close = prev_data['close']
-                if __check_sell_time() and ticker in holdings:
+                if __is_sell_time__() and ticker in holdings:
                     buy_price = holdings[ticker]['price']
                     sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if strategy1_signal == "SELL" or sell_signal:
@@ -191,7 +191,7 @@ class JjalJjalE:
                             await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                         else:
                             await self._send_telegram_message(f"SELL {name} ERROR 매도 실패!!")
-                if __check_buy_time() and ticker not in holdings:
+                if __is_buy_time__() and ticker not in holdings:
                     if strategy1_signal == "BUY" and self._check_buy_signal(ticker, name, curr_price, prev_close):
                         if len(holdings) < self.max_num_buy_stocks:
                             result = self._execute_buy(ticker, name, curr_price, holdings)
@@ -325,9 +325,8 @@ class JjalJjalE:
         """
         func_name = inspect.currentframe().f_code.co_name
         # ls_openapi로 매수 체결을 요청
-        price = int(curr_price)
-        quantity = int(self.amount_per_stock / price)
-        buy_result = self.ls_openapi.order_stock(ticker, price, quantity, "2", "03")
+        quantity = int(self.amount_per_stock / curr_price)
+        buy_result = self.ls_openapi.order_stock(ticker, curr_price, quantity, "2", "03")
         if not buy_result:
             print(f"{func_name} ERROR {ticker} {name} buy_result is invalid: {buy_result}")
             self.logger.error(f"{func_name} {ticker} {name} buy_result is invalid: {buy_result}")

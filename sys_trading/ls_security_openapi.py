@@ -3,6 +3,7 @@ ls_security_openapi.py 모듈은 LS증권 OpenAPI와의 상호작용을 위한 �
 이 모듈은 접근 토큰을 발급받고, 토큰의 유효성을 검사하며, API 요청을 수행하는 기능을 제공합니다.
 """
 
+import json
 import logging
 import time
 import os
@@ -45,7 +46,7 @@ class LSSecurityOpenAPI:
     # PUBLIC METHODS
     ##########################################################
 
-    def order_stock(self, ticker: str, price: int, quantity: int, bns_tp_code: str, ordprc_ptn_code: str, paper_trading: bool = False) -> dict:
+    def order_stock(self, ticker: str, price: float, quantity: int, bns_tp_code: str, ordprc_ptn_code: str, paper_trading: bool = False) -> dict:
         """
         현물주문
         Method	POST
@@ -58,7 +59,7 @@ class LSSecurityOpenAPI:
 
         Args:
             ticker (str): 종목코드
-            price (int): 주문가
+            price (float): 주문가
             quantity (int): 주문수량
             bns_tp_code (str): 매매구분 "1":매도, "2":매수
             ordprc_ptn_code (str): 호가유형코드 "00":지정가, "03":시장가
@@ -151,12 +152,14 @@ class LSSecurityOpenAPI:
                     order_info["ordprc_ptn_code"] = order_response["CSPAT00601OutBlock1"]["OrdprcPtnCode"]
                 if "CSPAT00601OutBlock2" in order_response:
                     order_info["ord_no"] = str(order_response["CSPAT00601OutBlock2"]["OrdNo"])
-                print(f"{func_name} {ticker} Order status code: {response.status_code} reason: {response.reason}")
-                self.logger.info(f"{func_name} {ticker} Order status code: {response.status_code} reason: {response.reason}")
+                print(f"{func_name} {ticker} Order status code: {response.status_code}/{response.reason} rsp text: {response.text}")
+                print(f"{func_name} {ticker} headers: {headers}")
+                print(f"{func_name} {ticker} request body: {request_body}")
+                self.logger.info(f"{func_name} {ticker} Order status code: {response.status_code}/{response.reason} rsp text: {response.text}")
                 return order_info
             else:
-                print(f"{func_name} Order ERROR {ticker} status code: {response.status_code} reason: {response.reason}")
-                self.logger.error(f"{func_name} Order {ticker} status code: {response.status_code} reason: {response.reason}")
+                print(f"{func_name} Order ERROR {ticker} status code: {response.status_code}/{response.reason}")
+                self.logger.error(f"{func_name} Order {ticker} status code: {response.status_code}/{response.reason}")
                 return {}
         except Exception as e:
             self.logger.error(f"{func_name} 현물주문 중 오류 발생: %s", str(e))
