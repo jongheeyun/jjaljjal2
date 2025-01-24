@@ -113,6 +113,10 @@ class LSSecurityOpenAPI:
         isu_no = ticker
         if paper_trading:
             isu_no = f"A{ticker}" # 모의투자 종목코드는 A+종목코드로 요청
+        if ordprc_ptn_code == "03": # 시장가일 경우 0으로 반드시 입력
+            price = 0
+        else:
+            price = round(float(price), 2)
 
         try:
             url = f"{self.config['base_url']}/stock/order"
