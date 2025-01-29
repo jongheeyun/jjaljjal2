@@ -805,14 +805,3 @@ class LSSecurityOpenAPI:
             price_data = ls_security_openapi.get_historical_stock_data(ticker, name, cnt)
             db.store_stock_data(price_data)
         db.close()
-
-ls_security_openapi = LSSecurityOpenAPI()
-"""
-ticker = "005930"
-#ls_security_openapi.create_stock_database()
-#ls_security_openapi.get_account_balance()
-order_result = ls_security_openapi.order_stock(ticker, 100, 56000, "2", "00")
-print(order_result)
-order_status = ls_security_openapi.get_stock_order_status(ticker, "0", "0", "1", order_result['OrdNo'])
-print(order_status)
-"""
