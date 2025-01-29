@@ -26,7 +26,7 @@ class JjalJjalE:
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.all_tickers = self.kospi_tickers + self.kosdaq_tickers
-        self.amount_per_stock = 10_000_000
+        self.amount_per_stock = 1_000_000
         self.max_num_buy_stocks = 10
 
     ######################################################
@@ -104,6 +104,7 @@ class JjalJjalE:
         while datetime.now().hour < 8 or (datetime.now().hour == 8 and datetime.now().minute < 30):
             print(f"{func_name} Waiting for market open: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             sleep(60)
+
         self.ls_openapi = ls_api.LSSecurityOpenAPI() # 매매 시작 전에 토큰 발급
         end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
         start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=200)).strftime("%Y%m%d")
@@ -251,10 +252,10 @@ class JjalJjalE:
         print(f"{func_name} {ticker} sell order: {sell_result}")
         self.logger.info(f"{func_name} {ticker} sell order: {sell_result}")
 
-        # 1초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에서 삭제
+        # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에서 삭제
         sell_order_status = None
         while True:
-            sleep(1)
+            sleep(2)
             sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="1", sortgb="1", ord_no="")
             print(f"{func_name} {ticker} check sell order status: {sell_order_status}")
             self.logger.info(f"{func_name} {ticker} check sell order status: {sell_order_status}")
@@ -397,7 +398,6 @@ class JjalJjalE:
         return ticker_daily_data
 
 async def main_menu():
-    jje = JjalJjalE()
     while True:
         print("\n주식 매매 프로그램")
         print("1. 계좌 정보")
@@ -410,15 +410,23 @@ async def main_menu():
         
         choice = input("원하는 메뉴의 숫자를 입력하세요: ")
         if choice == '1':
+            jje = JjalJjalE()
             jje.display_account_info()
         elif choice == '2':
             # 기본값은 1일치 데이터를 업데이트
             days = input("업데이트 할 일수를 입력하세요 (0: DB를 새로 업데이트): ")
             days = int(days) if days else 1
+            jje = JjalJjalE()
             jje.update_recent_stock_data(days)
         elif choice == '3':
+            jje = JjalJjalE()
             await jje.check_market_trend()
         elif choice == '4':
+            # 임시: 금요일이 아니면 22시간 동안 대기
+            if datetime.now().weekday() != 4:
+                print(f"금요일이 아닙니다. 대기합니다.")
+                sleep(22 * 60 * 60)
+            jje = JjalJjalE()
             await jje.execute_strategy1()
         elif choice == '9':
             strategy = input("어떤 전략을 실행할지 입력하세요 (1: 전략1, 2: 전략2): ")
@@ -428,6 +436,7 @@ async def main_menu():
             start_date = start_input if start_input else default_start
             end_input = input(f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: ").strip()
             end_date = end_input if end_input else default_end
+            jje = JjalJjalE()
             if strategy == "1":
                 jje.execute_backtesting(start_date, end_date, "strategy1")
             elif strategy == "2":
@@ -435,6 +444,7 @@ async def main_menu():
             else:
                 print("잘못된 전략 입력입니다. 다시 시도하세요.")
         elif choice == '10':
+            jje = JjalJjalE()
             jje.execute_sell_all()
         elif choice == '99':
             print("프로그램을 종료합니다.")
