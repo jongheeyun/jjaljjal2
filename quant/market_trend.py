@@ -310,6 +310,58 @@ class MarketTrend:
 
         return image_path
 
+    def bitcoin_doller_index_trend(self) -> str:
+        """
+        2021년부터 오늘까지의 비트코인과 달러 인덱스의 가격 추이 그래프
+        Returns:
+            str: 이미지 파일 경로
+        """
+        # 비트코인 데이터를 가져오는 함수
+        def __get_bitcoin_data__():
+            ticker = 'BTC-USD'  # 비트코인 티커
+            start_date = "2021-01-01"
+            end_date = datetime.now().strftime('%Y-%m-%d')
+            data = yf.download(ticker, start=start_date, end=end_date)
+            return data
+
+        # 달러 환율 데이터를 가져오는 함수
+        def __get_usd_data__():
+            ticker = "DX-Y.NYB"  # 필요에 따라 "DXY=X"로 변경 가능
+            start_date = "2021-01-01"
+            end_date = datetime.now().strftime('%Y-%m-%d')
+            data = yf.download(ticker, start=start_date, end=end_date)
+            return data
+
+        # 데이터를 시각화하는 함수
+        def __plot_bitcoin_and_usd__(bitcoin_data, usd_data) -> str:
+            fig, ax1 = plt.subplots(figsize=(16, 7))
+
+            # 비트코인 가격 (왼쪽 Y축)
+            ax1.plot(bitcoin_data.index, bitcoin_data['Close'], label='Bitcoin Price (Close)', color='green')
+            ax1.set_xlabel('Date', fontsize=10)
+            ax1.set_ylabel('Bitcoin Price (USD)', fontsize=10, color='green')
+            ax1.tick_params(axis='y', labelcolor='green')
+            ax1.grid(True)
+
+            # 달러 인덱스 (오른쪽 Y축)
+            ax2 = ax1.twinx()
+            ax2.plot(usd_data.index, usd_data['Close'], label='USD Index', color='blue')
+            ax2.set_ylabel('USD Index', fontsize=10, color='blue')
+            ax2.tick_params(axis='y', labelcolor='blue')
+
+            # 제목 및 범례 추가
+            plt.title('Bitcoin and USD Index Trend (2021 - Today)', fontsize=12)
+            fig.tight_layout()
+            image_path = "bitcoin_usd_index_trend.png"
+            plt.savefig(image_path, dpi=300)
+            plt.legend()
+            plt.close()
+            return image_path
+
+        bitcoin_data = __get_bitcoin_data__()
+        usd_data = __get_usd_data__()
+        return __plot_bitcoin_and_usd__(bitcoin_data, usd_data)
+
 
     def copper_yuan_price_trend(self) -> str:
         """
