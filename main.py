@@ -87,6 +87,8 @@ class JjalJjalE:
         print("구리와 위안화 가격 추이 확인 완료")
         await self._send_telegram_image(market_trend.bitcoin_doller_index_trend())
         print("비트코인과 달러지수 추이 확인 완료")
+        await self._send_telegram_image(market_trend.won_doller_kospi_index_trend())
+        print("원/달러 환율과 코스피지수 추이 확인 완료")
         print("시장 추세 확인 완료")
 
     async def execute_strategy1(self):

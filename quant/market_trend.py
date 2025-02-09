@@ -310,6 +310,53 @@ class MarketTrend:
 
         return image_path
 
+    def won_doller_kospi_index_trend(self) -> str:
+        """
+        원/달러 환율과 코스피 지수의 가격 추이 그래프
+        Returns:
+            str: 이미지 파일 경로
+        """
+        # 원/달러 환율 데이터를 가져오는 함수
+        def __get_won_doller_data__():
+            ticker = 'KRW=X'
+            start_date = "2021-01-01"
+            end_date = datetime.now().strftime('%Y-%m-%d')
+            data = yf.download(ticker, start=start_date, end=end_date)
+            return data
+        # 코스피 지수 데이터를 가져오는 함수
+        def __get_kospi_data__():
+            ticker = '^KS11'
+            start_date = "2021-01-01"
+            end_date = datetime.now().strftime('%Y-%m-%d')
+            data = yf.download(ticker, start=start_date, end=end_date)
+            return data
+        # 데이터를 시각화하는 함수
+        def __plot_won_doller_and_kospi__(won_doller_data, kospi_data) -> str:
+            fig, ax1 = plt.subplots(figsize=(16, 7))
+            # 원/달러 환율 (왼쪽 Y축)
+            ax1.plot(won_doller_data.index, won_doller_data['Close'], label='USD/KRW Exchange Rate', color='green')
+            ax1.set_xlabel('Date', fontsize=10)
+            ax1.set_ylabel('USD/KRW Exchange Rate', fontsize=10, color='green')
+            ax1.tick_params(axis='y', labelcolor='green')
+            ax1.grid(True)
+            # 코스피 지수 (오른쪽 Y축)
+            ax2 = ax1.twinx()
+            ax2.plot(kospi_data.index, kospi_data['Close'], label='KOSPI Index', color='blue')
+            ax2.set_ylabel('KOSPI Index', fontsize=10, color='blue')
+            ax2.tick_params(axis='y', labelcolor='blue')
+            # 제목 및 범례 추가
+            plt.title('USD/KRW Exchange Rate and KOSPI Index Trend (2021 - Today)', fontsize=12)
+            fig.tight_layout()
+            image_path = "won_doller_kospi_index_trend.png"
+            plt.savefig(image_path, dpi=300)
+            plt.legend()
+            plt.close()
+            return image_path
+        won_doller_data = __get_won_doller_data__()
+        kospi_data = __get_kospi_data__()
+        return __plot_won_doller_and_kospi__(won_doller_data, kospi_data)
+
+
     def bitcoin_doller_index_trend(self) -> str:
         """
         2021년부터 오늘까지의 비트코인과 달러 인덱스의 가격 추이 그래프
