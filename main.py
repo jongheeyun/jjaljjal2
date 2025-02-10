@@ -26,7 +26,7 @@ class JjalJjalE:
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.all_tickers = self.kospi_tickers + self.kosdaq_tickers
-        self.amount_per_stock = 2_000_000
+        self.amount_per_stock = 4_000_000
         self.max_num_buy_stocks = 10
 
     ######################################################
