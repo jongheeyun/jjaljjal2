@@ -1,3 +1,4 @@
+import yfinance as yf
 from matplotlib import pyplot as plt
 from screener.stock_screener import StockScreener
 from quant.quant_strategy import QuantStrategy
@@ -22,7 +23,7 @@ class QuantBacktesting:
         '''
         self.logger = logging_config.get_logger("jjaljjal2")
         self.max_buy_stocks = 10 # Maximum number of stocks to invest in
-        self.max_buy_amount = 1_000_000 # Maximum amount of money to invest in
+        self.max_buy_amount = 4_000_000 # Maximum amount of money to invest in
         self.start_date = start_date
         self.end_date = end_date
         self.strategy = strategy
@@ -112,30 +113,23 @@ class QuantBacktesting:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
                         
-                        sell_signal = False
-                        if curr_price <= buy_price * 0.98:  # 2% stop-loss
-                            curr_price = buy_price * 0.98  # it must be sold at 2% below the buy price
-                            sell_signal = True
-                        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
-                            curr_price = prev_close * 0.97
-                            sell_signal = True
-                        elif strategy_signal == "SELL":
-                            sell_signal = True
-                        if sell_signal:
+                        if strategy_signal == "SELL" or self._check_sell_signal(curr_price, buy_price, prev_close):
                             quantity = holdings[ticker]['quantity']
                             profit = (curr_price - buy_price) / buy_price * 100
                             profit_amount += (curr_price - buy_price) * quantity
                             del holdings[ticker]
                             print(f"\033[94m[SELL]\033[0m {ticker} 매도 수익률: {profit:.1f}% 누적 수익금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
                     else:
-                        if strategy_signal == "BUY" and len(holdings) < self.max_buy_stocks and ticker not in holdings:
-                            quantity = int(self.max_buy_amount / curr_price)
-                            holdings[ticker] = {
-                                'buy_price': curr_price,
-                                'quantity': quantity
-                            }
-                            buy_amount = curr_price * quantity
-                            print(f"\033[91m[BUY]\033[0m {ticker} 매수 금액: {buy_amount:,.0f}원 Holdings: {len(holdings)}")
+                        if len(holdings) < self.max_buy_stocks:
+                            prev_close = prev_data['close']
+                            if strategy_signal == "BUY" and self._check_buy_signal(curr_price, prev_close):
+                                quantity = int(self.max_buy_amount / curr_price)
+                                holdings[ticker] = {
+                                    'buy_price': curr_price,
+                                    'quantity': quantity
+                                }
+                                buy_amount = curr_price * quantity
+                                print(f"\033[91m[BUY]\033[0m {ticker} 매수 금액: {buy_amount:,.0f}원 Holdings: {len(holdings)}")
                 except KeyError:
                     self.logger.error(f"KeyError: {ticker} not found in data")
                     continue
@@ -152,29 +146,87 @@ class QuantBacktesting:
             print(f"\033[94m[SELL]\033[0m {ticker} 매도 수익률: {profit:.1f}% 누적 수익금: {profit_amount:,.0f}원")
 
         daily_profits_amount.append((date, profit_amount))
-        self._plot_daily_profits(daily_profits_amount)
+        self._plot_daily_profits(self.start_date, self.end_date, daily_profits_amount)
         # 투자금 대비 수익률 계산
         investment_amount = self.max_buy_amount * self.max_buy_stocks
         profit_rate = (profit_amount / investment_amount) * 100
         print(f"\n투자금: {investment_amount:,.0f}원, 총 수익금: {profit_amount:,.0f}원, 최종 수익률: {profit_rate:.1f}%")
         return profit_rate
 
-    def _plot_daily_profits(self, daily_profits: List[Tuple[datetime, float]]):
-        ''' Function to plot daily account profit as a graph '''
+    def _check_buy_signal(self, curr_price, prev_close) -> bool:
+        """
+        매수 신호를 체크하는 메서드
+            - 오늘 상승이 7% 이하일 때
+            - 오늘 하락이 4% 이하일 때
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            prev_close (float): 이전 종가
+        Returns:
+            bool: 매수 신호 여부
+        """
+        buy_signal = False
+        # 오늘 상승이 7% 이하일 때
+        if curr_price <= prev_close * 1.07:
+            buy_signal = True
+        # 오늘 하락이 4% 이하일 때
+        if curr_price >= prev_close * 0.96:
+            buy_signal = True
+        return buy_signal
+
+    def _check_sell_signal(self, curr_price, buy_price, prev_close):
+        """
+        매도 신호를 체크하는 메서드
+        Args:
+            curr_price (float): 현재 주가
+            buy_price (float): 매입가
+            prev_close (float): 이전 종가
+        Returns:
+            bool: 매도 신호 여부
+        """
+        sell_signal = False
+        if curr_price <= buy_price * 0.98:  # 2% stop-loss
+            sell_signal = True
+        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
+            sell_signal = True
+        return sell_signal
+
+    def _plot_daily_profits(self, start_date, end_date, daily_profits: List[Tuple[datetime, float]]):
+        ''' 
+        Function to plot daily account profit and KOSPI as a graph 
+        Args:
+            start_date (str): Start date of the backtesting period
+            end_date (str): End date of the backtesting period
+            daily_profits (List[Tuple[datetime, float]]): List of tuples of daily profit data
+        '''
+
         if not daily_profits:
             self.logger.warning("No profit data to plot")
             return
+
+        # 코스피 지수 데이터를 가져오는 함수
+        ticker = '^KS11'
+        start_date = datetime.strptime(start_date, "%Y%m%d").strftime("%Y-%m-%d")
+        end_date = datetime.strptime(end_date, "%Y%m%d").strftime("%Y-%m-%d")
+
+        kospi_data = yf.download(ticker, start=start_date, end=end_date)
         
+        # Plot daily account profit and KOSPI as a graph
         dates, profits = zip(*daily_profits)  # Separate dates and profits
         fig, ax1 = plt.subplots(figsize=(20, 6))
-
-        ax1.plot(dates, profits, label='Total Profit Amount', color='blue')
-        ax1.set_xlabel("Date")
-        ax1.set_ylabel("Amount", color='blue')
-        ax1.tick_params(axis='y', labelcolor='blue')
+        ax2 = ax1.twinx()
+        ax1.plot(kospi_data.index, kospi_data['Close'], label='KOSPI Index', color='red')
+        ax2.plot(dates, profits, label='Total Profit Amount', color='blue')
+        ax1.set_ylabel("KOSPI Index", color='red')
+        ax1.tick_params(axis='y', labelcolor='red')
+        ax2.set_xlabel("Date")
+        ax2.set_ylabel("Amount", color='blue')
+        ax2.tick_params(axis='y', labelcolor='blue')
         ax1.grid(True)
 
-        plt.title("Total Profit Amount")
+        plt.title("Total Profit Amount and KOSPI Index")
         plt.xticks(rotation=45)
         plt.tight_layout()
+        plt.legend(loc='upper left')
         plt.savefig("daily_account_profit.png")

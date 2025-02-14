@@ -282,6 +282,7 @@ class JjalJjalE:
         """
         매수 신호를 체크하는 메서드
             - 오늘 상승이 7% 이하일 때
+            - 오늘 하락이 4% 이하일 때
         Args:
             ticker (str): 주식 티커
             name (str): 주식 이름
@@ -291,7 +292,11 @@ class JjalJjalE:
             bool: 매수 신호 여부
         """
         buy_signal = False
+        # 오늘 상승이 7% 이하일 때
         if curr_price <= prev_close * 1.07:
+            buy_signal = True
+        # 오늘 하락이 4% 이하일 때
+        if curr_price >= prev_close * 0.96:
             buy_signal = True
         return buy_signal
 
