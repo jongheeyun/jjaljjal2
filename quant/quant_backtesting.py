@@ -59,13 +59,13 @@ class QuantBacktesting:
         holdings = {}  # {ticker: {'buy_price': price, 'quantity': qty}}
         daily_profits_amount = []
         investment_amount = 0
-        profit_amount = 0
+        total_profit_amount = 0
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(50)
+        kospi200_tickers = screener.get_n_kospi200_tickers(20)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
-        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(30)
+        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(50)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kospi200_tickers + kosdaq150_tickers
         # kospi200 종목 수와 kosdaq150 종목 수 출력
@@ -73,7 +73,7 @@ class QuantBacktesting:
 
         db = StockDB()
         # Adjust start_date to be 10 weeks before the original start_date
-        adjusted_start_date = (datetime.strptime(self.start_date, "%Y%m%d") - timedelta(weeks=10)).strftime("%Y%m%d")
+        adjusted_start_date = (datetime.strptime(self.start_date, "%Y%m%d") - timedelta(weeks=15)).strftime("%Y%m%d")
         test_stock_data = db.get_stock_data(test_stock_tickers, adjusted_start_date, self.end_date)
         test_stock_df = db.convert_db_data_to_df(test_stock_data)
 
@@ -86,6 +86,9 @@ class QuantBacktesting:
             prev_date = dates[i-1]
 
             print(f"date: {date}")
+
+            num_loss_stocks = 0
+            num_gain_stocks = 0
 
             for ticker in test_stock_tickers:
                 try:
@@ -113,16 +116,30 @@ class QuantBacktesting:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
                         
-                        if strategy_signal == "SELL" or self._check_sell_signal(curr_price, buy_price, prev_close):
+                        sell_signal = False
+                        if curr_price <= buy_price * 0.98:  # 2% stop-loss
+                            sell_signal = True
+                            curr_price = buy_price * 0.97 # adding 1% to the drop
+                        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
+                            sell_signal = True
+                            curr_price = prev_close * 0.96 # adding 1% to the drop
+                        if strategy_signal == "SELL" or sell_signal:
                             quantity = holdings[ticker]['quantity']
                             profit = (curr_price - buy_price) / buy_price * 100
-                            profit_amount += (curr_price - buy_price) * quantity
+                            profit_amount = (curr_price - buy_price) * quantity
+                            total_profit_amount += (curr_price - buy_price) * quantity
                             del holdings[ticker]
-                            print(f"\033[94m[SELL]\033[0m {ticker} 매도 수익률: {profit:.1f}% 누적 수익금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
+                            if profit > 0:
+                                print(f"\033[94m[SELL]\033[0m {ticker} \033[91m{profit:.1f}%\033[0m 수익금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
+                                num_gain_stocks += 1
+                            else:
+                                print(f"\033[94m[SELL]\033[0m {ticker} \033[94m{profit:.1f}%\033[0m 손실금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
+                                num_loss_stocks += 1
                     else:
                         if len(holdings) < self.max_buy_stocks:
                             prev_close = prev_data['close']
                             if strategy_signal == "BUY" and self._check_buy_signal(curr_price, prev_close):
+                                curr_price = curr_price * 1.01 # adding 1% to the price
                                 quantity = int(self.max_buy_amount / curr_price)
                                 holdings[ticker] = {
                                     'buy_price': curr_price,
@@ -133,31 +150,22 @@ class QuantBacktesting:
                 except KeyError:
                     self.logger.error(f"KeyError: {ticker} not found in data")
                     continue
-            daily_profits_amount.append((date, profit_amount))
-            print(f"지금까지 수익금: {profit_amount:,.0f}원\n")
+            daily_profits_amount.append((date, total_profit_amount, num_loss_stocks, num_gain_stocks))
+            print(f"오늘 총 수익금: {total_profit_amount:,.0f}원, 손절 종목 수: {num_loss_stocks}, 익절 종목 수: {num_gain_stocks}\n")
 
-        # holdings에 있는 주식을 전부 매도하고 수익금을 계산
-        for ticker in holdings:
-            curr_price = test_stock_df[test_stock_df['ticker'] == ticker].loc[date]['close']
-            buy_price = holdings[ticker]['buy_price']
-            quantity = holdings[ticker]['quantity']
-            profit = (curr_price - buy_price) / buy_price * 100
-            profit_amount += (curr_price - buy_price) * quantity
-            print(f"\033[94m[SELL]\033[0m {ticker} 매도 수익률: {profit:.1f}% 누적 수익금: {profit_amount:,.0f}원")
+        self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount)
 
-        daily_profits_amount.append((date, profit_amount))
-        self._plot_daily_profits(self.start_date, self.end_date, daily_profits_amount)
         # 투자금 대비 수익률 계산
         investment_amount = self.max_buy_amount * self.max_buy_stocks
-        profit_rate = (profit_amount / investment_amount) * 100
-        print(f"\n투자금: {investment_amount:,.0f}원, 총 수익금: {profit_amount:,.0f}원, 최종 수익률: {profit_rate:.1f}%")
-        return profit_rate
+        total_profit_rate = (total_profit_amount / investment_amount) * 100
+        print(f"\n투자금: {investment_amount:,.0f}원, 총 수익금: {total_profit_amount:,.0f}원, 최종 수익률: {total_profit_rate:.1f}%")
+        return total_profit_rate
 
     def _check_buy_signal(self, curr_price, prev_close) -> bool:
         """
         매수 신호를 체크하는 메서드
-            - 오늘 상승이 7% 이하일 때
-            - 오늘 하락이 4% 이하일 때
+            - 오늘 상승이 5% 이하일 때
+            - 오늘 하락이 3% 이하일 때
         Args:
             ticker (str): 주식 티커
             name (str): 주식 이름
@@ -167,11 +175,11 @@ class QuantBacktesting:
             bool: 매수 신호 여부
         """
         buy_signal = False
-        # 오늘 상승이 7% 이하일 때
-        if curr_price <= prev_close * 1.07:
+        # 오늘 상승이 5% 이하일 때
+        if curr_price <= prev_close * 1.05:
             buy_signal = True
-        # 오늘 하락이 4% 이하일 때
-        if curr_price >= prev_close * 0.96:
+        # 오늘 하락이 3% 이하일 때
+        if curr_price >= prev_close * 0.93:
             buy_signal = True
         return buy_signal
 
@@ -192,41 +200,67 @@ class QuantBacktesting:
             sell_signal = True
         return sell_signal
 
-    def _plot_daily_profits(self, start_date, end_date, daily_profits: List[Tuple[datetime, float]]):
-        ''' 
-        Function to plot daily account profit and KOSPI as a graph 
+    def _plot_daily_profits2(self, start_date, end_date, daily_profits: List[Tuple[datetime, float, int, int]]):
+        """
+        Function to plot daily profit amount, the number of sold stocks, and KOSPI index as a graph.
+        - Left Y-axis: KOSPI index (red line)
+        - Right Y-axis (ax2): Total profit amount (blue line)
+        - Additional right Y-axis (ax3): Number of gain stocks minus loss stocks (bar graph)
+        
         Args:
-            start_date (str): Start date of the backtesting period
-            end_date (str): End date of the backtesting period
-            daily_profits (List[Tuple[datetime, float]]): List of tuples of daily profit data
-        '''
-
+            start_date (str): Start date of the backtesting period in "YYYYMMDD" format.
+            end_date (str): End date of the backtesting period in "YYYYMMDD" format.
+            daily_profits (List[Tuple[datetime, float, int]]): List of tuples (date, profit amount, num_loss_stocks, num_gain_stocks).
+        """
         if not daily_profits:
             self.logger.warning("No profit data to plot")
             return
 
-        # 코스피 지수 데이터를 가져오는 함수
+        # 코스피 지수 데이터를 가져오기 (yfinance 사용)
         ticker = '^KS11'
-        start_date = datetime.strptime(start_date, "%Y%m%d").strftime("%Y-%m-%d")
-        end_date = datetime.strptime(end_date, "%Y%m%d").strftime("%Y-%m-%d")
+        start_date_fmt = datetime.strptime(start_date, "%Y%m%d").strftime("%Y-%m-%d")
+        end_date_fmt = datetime.strptime(end_date, "%Y%m%d").strftime("%Y-%m-%d")
+        kospi_data = yf.download(ticker, start=start_date_fmt, end=end_date_fmt)
 
-        kospi_data = yf.download(ticker, start=start_date, end=end_date)
+        # daily_profits 데이터를 날짜, 수익금, 매도 종목 수로 분리
+        dates, profits, num_loss_stocks, num_gain_stocks = zip(*daily_profits)
+
+        # Figure 및 첫 번째 축(ax1) 생성
+        fig, ax1 = plt.subplots(figsize=(20, 6), dpi=300)
         
-        # Plot daily account profit and KOSPI as a graph
-        dates, profits = zip(*daily_profits)  # Separate dates and profits
-        fig, ax1 = plt.subplots(figsize=(20, 6))
+        # 오른쪽 y축: 매도 수익금
         ax2 = ax1.twinx()
+        # 추가 오른쪽 y축: 매도한 종목의 수 (범위 0~20, y축은 숨김)
+        ax3 = ax1.twinx()
+        # ax3의 위치를 오른쪽으로 약간 이동 (겹치지 않게)
+        ax3.spines["right"].set_position(("outward", 60))
+        # ax3의 y축 범위를 0~20으로 고정
+        ax3.set_ylim(0, 20)
+        # ax3의 y축 눈금 및 레이블 숨기기
+        ax3.get_yaxis().set_visible(False)
+
+        # ax1: 코스피 지수 (빨간 선)
         ax1.plot(kospi_data.index, kospi_data['Close'], label='KOSPI Index', color='red')
-        ax2.plot(dates, profits, label='Total Profit Amount', color='blue')
         ax1.set_ylabel("KOSPI Index", color='red')
         ax1.tick_params(axis='y', labelcolor='red')
-        ax2.set_xlabel("Date")
-        ax2.set_ylabel("Amount", color='blue')
-        ax2.tick_params(axis='y', labelcolor='blue')
-        ax1.grid(True)
 
-        plt.title("Total Profit Amount and KOSPI Index")
+        # ax2: 매도 수익금 (파란 선)
+        line_profit, = ax2.plot(dates, profits, label='수익금', color='blue')
+        ax2.set_ylabel("Profit Amount", color='blue')
+        ax2.tick_params(axis='y', labelcolor='blue')
+        ax2.axhline(0, color='black', linewidth=0.5)
+
+
+        # ax3: 매도 종목의 수를 바 그래프로 표시
+        sell_stocks = [gain + loss for gain, loss in zip(num_gain_stocks, num_loss_stocks)]
+        bars = ax3.bar(dates, sell_stocks, color='gray', alpha=0.5)
+        # 바 그래프 위에 숫자 표시
+        for bar, sell_stock in zip(bars, sell_stocks):
+            height = bar.get_height()
+            ax3.text(bar.get_x() + bar.get_width() / 2, height, f'{sell_stock}', ha='center', va='bottom')
+
+        # x축 레이블, 제목, 회전 등 설정
         plt.xticks(rotation=45)
         plt.tight_layout()
-        plt.legend(loc='upper left')
-        plt.savefig("daily_account_profit.png")
+        plt.savefig("daily_account_profit.png", dpi=300)
+        plt.close()

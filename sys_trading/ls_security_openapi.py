@@ -663,7 +663,7 @@ class LSSecurityOpenAPI:
             date = ""
             total_years = 1
             if cnt == 0:
-                total_years = 3
+                total_years = 8
                 cnt = 245
             
             request_body = {

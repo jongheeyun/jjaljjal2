@@ -52,10 +52,16 @@ class QuantStrategy:
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
 
+        '''
+        # 최근 30일 종가 중 최저가가 오늘 종가보다 20% 이상 낮다면 False -> 실패
+        min_close_last_30days = True
+        if self._min_close_last_30days() < self.daily_data['close'].iloc[-1] * 0.8:
+            min_close_last_30days = False
+        '''
+
         # Ignore conditions
         stoch_trend = True
         macd_osc_trend = True
-        #price_above_w_5ma = True
 
         def is_3days_continuous_drop():
             """3일 연속 종가가 하락했는지 확인하는 함수"""
@@ -294,9 +300,6 @@ class QuantStrategy:
         # hist가 MACD Oscillator (히스토그램)
         return hist
 
-
-    
-
     def _is_last_close_above_weekly_60ma(self) -> bool:
         '''
         마지막날 종가가 60주 이동평균선 보다 상승했는지 체크
@@ -338,6 +341,14 @@ class QuantStrategy:
         close_last_day = self.daily_data["close"].iloc[-1]  # 종가
         daily_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-1]  # 60일 이동평균
         return close_last_day > daily_60ma
+
+    def _min_close_last_30days(self) -> float:
+        '''
+        최근 30일 종가 중 최저가를 반환하는 함수
+        Returns:
+            최근 30일 중 최저가
+        '''
+        return self.daily_data['close'].iloc[-30:].min()
 
     def _is_last_close_above_weekly_5ma(self) -> bool:
         """

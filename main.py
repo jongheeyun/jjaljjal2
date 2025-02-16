@@ -54,12 +54,8 @@ class JjalJjalE:
         account_info = self.ls_openapi.get_account_balance()
         print(f"\n[계좌 정보]")
         print(f"◼︎ 계좌번호: {account_info['account_number']}")
-        print(f"◼︎ 예수금: {account_info['d2_dsp_amount']:,.0f}원")
-        print(f"◼︎ 현금주문가능금액: {account_info['ord_able_amount']:,.0f}원")
-        print(f"◼︎ 출금가능금액: {account_info['out_able_amount']:,.0f}원")
-        print(f"◼︎ 잔고평가금액: {account_info['bal_eval_amount']:,.0f}원")
         print(f"◼︎ 투자원금: {account_info['org_invest_amount']:,.0f}원")
-        print(f"◼︎ 투자손익금액: {account_info['invest_profit_amount']:,.0f}원")
+        print(f"◼︎ 잔고평가금액: {account_info['bal_eval_amount']:,.0f}원")
         print(f"◼︎ 투자손익율: {float(account_info['invest_profit_rate']):.1f}%")
         print(f"◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
@@ -93,8 +89,8 @@ class JjalJjalE:
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
-        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
-        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(30)
+        kospi_tickers = self.screener.get_n_kospi200_tickers(20)
+        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(50)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
         print(f"{func_name} Start!")
@@ -154,6 +150,7 @@ class JjalJjalE:
             else:
                 break
 
+        num_sell_stocks = 0
         await self._send_telegram_message(f"Strategy1 Start!")
         while True:
             # 3시 20분에 매매 종료
@@ -193,6 +190,7 @@ class JjalJjalE:
                         if result is not None:
                             profit_amount, profit_rate = result
                             daily_total_profit_amount += profit_amount
+                            num_sell_stocks += 1
                             await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                         else:
                             await self._send_telegram_message(f"SELL {name} ERROR 매도 실패!!")
@@ -206,13 +204,13 @@ class JjalJjalE:
                             else:
                                 await self._send_telegram_message(f"BUY {name} ERROR 매수 실패!!")
 
-        print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
-        self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
-        await self._send_telegram_message(f"💫 오늘 수익금: {daily_total_profit_amount:,.0f}원")
+        print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
+        self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
+        await self._send_telegram_message(f"💫 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
 
-        # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금)
+        # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수)
         with open("daily_profit_amount.csv", "a") as f:
-            f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount}\n")
+            f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks}\n")
 
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
@@ -281,8 +279,8 @@ class JjalJjalE:
     def _check_buy_signal(self, ticker, name, curr_price, prev_close) -> bool:
         """
         매수 신호를 체크하는 메서드
-            - 오늘 상승이 7% 이하일 때
-            - 오늘 하락이 4% 이하일 때
+            - 오늘 상승이 5% 이하일 때
+            - 오늘 하락이 3% 이하일 때
         Args:
             ticker (str): 주식 티커
             name (str): 주식 이름
@@ -292,11 +290,11 @@ class JjalJjalE:
             bool: 매수 신호 여부
         """
         buy_signal = False
-        # 오늘 상승이 7% 이하일 때
-        if curr_price <= prev_close * 1.07:
+        # 오늘 상승이 5% 이하일 때
+        if curr_price <= prev_close * 1.05:
             buy_signal = True
-        # 오늘 하락이 4% 이하일 때
-        if curr_price >= prev_close * 0.96:
+        # 오늘 하락이 3% 이하일 때
+        if curr_price >= prev_close * 0.97:
             buy_signal = True
         return buy_signal
 
