@@ -54,9 +54,6 @@ class JjalJjalE:
         account_info = self.ls_openapi.get_account_balance()
         print(f"\n[계좌 정보]")
         print(f"◼︎ 계좌번호: {account_info['account_number']}")
-        print(f"◼︎ 투자원금: {account_info['org_invest_amount']:,.0f}원")
-        print(f"◼︎ 잔고평가금액: {account_info['bal_eval_amount']:,.0f}원")
-        print(f"◼︎ 투자손익율: {float(account_info['invest_profit_rate']):.1f}%")
         print(f"◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
         if not holdings:
@@ -149,7 +146,7 @@ class JjalJjalE:
                 continue
             else:
                 break
-
+        is_update_holdings_at_buy_time = False
         num_sell_stocks = 0
         await self._send_telegram_message(f"Strategy1 Start!")
         while True:
@@ -194,6 +191,10 @@ class JjalJjalE:
                             await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                         else:
                             await self._send_telegram_message(f"SELL {name} ERROR 매도 실패!!")
+                if __is_buy_time__() and is_update_holdings_at_buy_time == False:
+                    holdings = self.ls_openapi.get_holding_stocks()
+                    is_update_holdings_at_buy_time = True
+                    sleep(1)
                 if __is_buy_time__() and ticker not in holdings:
                     if strategy1_signal == "BUY" and self._check_buy_signal(ticker, name, curr_price, prev_close):
                         if len(holdings) < self.max_num_buy_stocks:
