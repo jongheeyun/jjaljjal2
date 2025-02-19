@@ -291,11 +291,8 @@ class JjalJjalE:
             bool: 매수 신호 여부
         """
         buy_signal = False
-        # 오늘 상승이 5% 이하일 때
-        if curr_price <= prev_close * 1.05:
-            buy_signal = True
-        # 오늘 하락이 3% 이하일 때
-        if curr_price >= prev_close * 0.97:
+        # 오늘 상승이 5% 이하 and 하락이 3% 이하일 때
+        if curr_price <= prev_close * 1.15 and curr_price >= prev_close * 0.90:
             buy_signal = True
         return buy_signal
 

@@ -37,7 +37,7 @@ class QuantStrategy:
         '''
         #print(f"\n[ST1] ticker: {self.ticker} {self.daily_data.index[-1]}")
 
-        # Stocastic slow 매수 신호 확인
+        # FixMe: Stocastic slow 매수 신호 확인
         stoch_slow = self._cal_stochastic_slow(P=15, K=5, D=3)
         stoch_buy_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "BUY").any()
         stoch_sell_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "SELL").any()
@@ -61,7 +61,6 @@ class QuantStrategy:
 
         # Ignore conditions
         stoch_trend = True
-        macd_osc_trend = True
 
         def is_3days_continuous_drop():
             """3일 연속 종가가 하락했는지 확인하는 함수"""
