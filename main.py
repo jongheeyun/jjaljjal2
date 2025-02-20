@@ -172,6 +172,10 @@ class JjalJjalE:
                     sleep(10)
                     continue
 
+                # 매시 정각이 되면 텔레그램으로 heartbeat 메시지 전송
+                if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 5:
+                    await self._send_telegram_message(f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
                 strategy1_signal = QuantStrategy(ticker, name, ticker_daily_data).strategy1()
                 print(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 self.logger.info(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
