@@ -86,8 +86,8 @@ class JjalJjalE:
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
-        kospi_tickers = self.screener.get_n_kospi200_tickers(20)
-        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(50)
+        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(80)
+        kospi_tickers = self.screener.get_n_kospi200_tickers(2)
         all_tickers_and_names = kospi_tickers + kosdaq_tickers
         all_tickers = [ticker for ticker, name in all_tickers_and_names]
         print(f"{func_name} Start!")
@@ -176,7 +176,8 @@ class JjalJjalE:
                 if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 5:
                     await self._send_telegram_message(f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
-                strategy1_signal = QuantStrategy(ticker, name, ticker_daily_data).strategy1()
+                quant = QuantStrategy(ticker, name, ticker_daily_data)
+                strategy1_signal = quant.strategy1()
                 print(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 self.logger.info(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 
@@ -185,8 +186,15 @@ class JjalJjalE:
                 prev_close = prev_data['close']
                 if __is_sell_time__() and ticker in holdings:
                     buy_price = holdings[ticker]['price']
-                    sell_signal = self._check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
-                    if strategy1_signal == "SELL" or sell_signal:
+                    # 매도 신호 체크
+                    sell_signal = self._check_sell_signal(
+                        ticker,
+                        name,
+                        curr_price,
+                        buy_price,
+                        prev_close,
+                        quant.is_last_close_under_daily_10ma())
+                    if sell_signal:
                         result = self._execute_sell(ticker, holdings)
                         if result is not None:
                             profit_amount, profit_rate = result
@@ -300,7 +308,7 @@ class JjalJjalE:
             buy_signal = True
         return buy_signal
 
-    def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close):
+    def _check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close, is_under_daily_10ma):
         """
         매도 신호를 체크하는 메서드
         Args:
@@ -322,6 +330,10 @@ class JjalJjalE:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
+        elif is_under_daily_10ma:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
         return sell_signal
 
     def _execute_buy(self, ticker: str, name: str, curr_price: float, holdings: dict) -> tuple:

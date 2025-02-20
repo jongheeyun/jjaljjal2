@@ -1,4 +1,5 @@
 import yfinance as yf
+from pykrx import stock
 from matplotlib import pyplot as plt
 from screener.stock_screener import StockScreener
 from quant.quant_strategy import QuantStrategy
@@ -63,10 +64,10 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(20)
-        kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
-        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(50)
+        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(80)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
+        kospi200_tickers = screener.get_n_kospi200_tickers(2)
+        kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
         test_stock_tickers = kospi200_tickers + kosdaq150_tickers
         # kospi200 종목 수와 kosdaq150 종목 수 출력
         print(f"[종목 후보 수] kospi: {len(kospi200_tickers)}, kosdaq: {len(kosdaq150_tickers)}")
@@ -123,7 +124,11 @@ class QuantBacktesting:
                         elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
                             sell_signal = True
                             curr_price = prev_close * 0.96 # adding 1% to the drop
-                        if strategy_signal == "SELL" or sell_signal:
+                        elif quant.is_last_close_under_daily_10ma():
+                            sell_signal = True
+                            curr_price = curr_price * 0.99 # adding 1% to the drop
+                        #if strategy_signal == "SELL" or sell_signal:
+                        if sell_signal:
                             quantity = holdings[ticker]['quantity']
                             profit = (curr_price - buy_price) / buy_price * 100
                             profit_amount = (curr_price - buy_price) * quantity
@@ -199,65 +204,50 @@ class QuantBacktesting:
 
     def _plot_daily_profits2(self, start_date, end_date, daily_profits: List[Tuple[datetime, float, int, int]]):
         """
-        Function to plot daily profit amount, the number of sold stocks, and KOSPI index as a graph.
-        - Left Y-axis: KOSPI index (red line)
-        - Right Y-axis (ax2): Total profit amount (blue line)
-        - Additional right Y-axis (ax3): Number of gain stocks minus loss stocks (bar graph)
+        Function to plot daily profit amount as a graph.
+        - Y-axis: Total profit amount (blue line)
+        - Y-axis: KOSPI index closing price (red line)
         
         Args:
             start_date (str): Start date of the backtesting period in "YYYYMMDD" format.
             end_date (str): End date of the backtesting period in "YYYYMMDD" format.
-            daily_profits (List[Tuple[datetime, float, int]]): List of tuples (date, profit amount, num_loss_stocks, num_gain_stocks).
+            daily_profits (List[Tuple[datetime, float, int, int]]): List of tuples (date, profit amount, num_loss_stocks, num_gain_stocks).
         """
         if not daily_profits:
             self.logger.warning("No profit data to plot")
             return
 
-        # 코스피 지수 데이터를 가져오기 (yfinance 사용)
-        ticker = '^KS11'
-        start_date_fmt = datetime.strptime(start_date, "%Y%m%d").strftime("%Y-%m-%d")
-        end_date_fmt = datetime.strptime(end_date, "%Y%m%d").strftime("%Y-%m-%d")
-        kospi_data = yf.download(ticker, start=start_date_fmt, end=end_date_fmt)
+        # 코스피 지수의 티커는 "1001"입니다.
+        # 인덱스 OHLCV 데이터 조회 (날짜가 인덱스로, '종가' 등 컬럼 포함)
+        index_ticker = "1001"
+        df = stock.get_index_ohlcv(start_date, end_date, index_ticker)
 
-        # daily_profits 데이터를 날짜, 수익금, 매도 종목 수로 분리
-        dates, profits, num_loss_stocks, num_gain_stocks = zip(*daily_profits)
+        # daily_profits 데이터를 날짜와 수익금으로 분리
+        dates, profits, _, _ = zip(*daily_profits)
 
-        # Figure 및 첫 번째 축(ax1) 생성
+        # Figure 및 축 생성
         fig, ax1 = plt.subplots(figsize=(20, 6), dpi=300)
-        
-        # 오른쪽 y축: 매도 수익금
+
+        # 수익금 (파란 선)
+        ax1.plot(dates, profits, label='누적 수익금', color='blue')
+        ax1.set_ylabel("수익금", color='blue')
+        ax1.tick_params(axis='y', labelcolor='blue')
+        # Y축 가로 점선 추가
+        for y in range(int(min(profits)), int(max(profits)), 1000000):  # 1000000 단위로 점선 추가
+            ax1.axhline(y, color='gray', linestyle='--', linewidth=0.5, alpha=0.7)
+        # 수익금의 마지막 값 텍스트로 추가
+        last_profit = profits[-1]
+        ax1.text(dates[-1], last_profit + 100000, f"{last_profit:,.0f}원", fontsize=9, verticalalignment='bottom')
+
+        # KOSPI 지수 (빨간 선)
         ax2 = ax1.twinx()
-        # 추가 오른쪽 y축: 매도한 종목의 수 (범위 0~20, y축은 숨김)
-        ax3 = ax1.twinx()
-        # ax3의 위치를 오른쪽으로 약간 이동 (겹치지 않게)
-        ax3.spines["right"].set_position(("outward", 60))
-        # ax3의 y축 범위를 0~20으로 고정
-        ax3.set_ylim(0, 20)
-        # ax3의 y축 눈금 및 레이블 숨기기
-        ax3.get_yaxis().set_visible(False)
-
-        # ax1: 코스피 지수 (빨간 선)
-        ax1.plot(kospi_data.index, kospi_data['Close'], label='KOSPI Index', color='red')
-        ax1.set_ylabel("KOSPI Index", color='red')
-        ax1.tick_params(axis='y', labelcolor='red')
-
-        # ax2: 매도 수익금 (파란 선)
-        line_profit, = ax2.plot(dates, profits, label='수익금', color='blue')
-        ax2.set_ylabel("Profit Amount", color='blue')
-        ax2.tick_params(axis='y', labelcolor='blue')
-        ax2.axhline(0, color='black', linewidth=0.5)
-
-
-        # ax3: 매도 종목의 수를 바 그래프로 표시
-        sell_stocks = [gain + loss for gain, loss in zip(num_gain_stocks, num_loss_stocks)]
-        bars = ax3.bar(dates, sell_stocks, color='gray', alpha=0.5)
-        # 바 그래프 위에 숫자 표시
-        for bar, sell_stock in zip(bars, sell_stocks):
-            height = bar.get_height()
-            ax3.text(bar.get_x() + bar.get_width() / 2, height, f'{sell_stock}', ha='center', va='bottom')
+        ax2.plot(df.index, df["종가"], label="KOSPI (종가)", color='red')
+        ax2.set_ylabel("KOSPI 종가", color='red')
+        ax2.tick_params(axis='y', labelcolor='red')
 
         # x축 레이블, 제목, 회전 등 설정
+        plt.title("누적 수익금 및 KOSPI 지수 ({} ~ {})".format(start_date, end_date))
         plt.xticks(rotation=45)
-        plt.tight_layout()
-        plt.savefig("daily_account_profit.png", dpi=300)
+        fig.tight_layout()
+        plt.savefig("daily_account_profit_and_kospi.png", dpi=300)
         plt.close()

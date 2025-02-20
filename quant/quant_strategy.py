@@ -46,7 +46,9 @@ class QuantStrategy:
         # MACD Osillilator 상승 추세 확인
         macd_osc = self._cal_macd_oscillator(10, 20, 9)
         macd_osc_values = np.round(macd_osc.iloc[-3:].values, 1)
-        macd_osc_trend = all(macd_osc_values[i] > macd_osc_values[i-1] for i in range(1, len(macd_osc_values)))
+        macd_osc_trend = False
+        if macd_osc_values[-1] >= 0:
+            macd_osc_trend = all(macd_osc_values[i] > macd_osc_values[i-1] for i in range(1, len(macd_osc_values)))
         
         price_above_d_60ma = self._is_last_close_above_daily_60ma()
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
@@ -62,11 +64,6 @@ class QuantStrategy:
         # Ignore conditions
         stoch_trend = True
 
-        def is_3days_continuous_drop():
-            """3일 연속 종가가 하락했는지 확인하는 함수"""
-            prices = self.daily_data['close'].iloc[-3:]
-            return all(prices.iloc[i] < prices.iloc[i - 1] for i in range(1, len(prices)))
-
         signal = None
         if (stoch_trend and 
             macd_osc_trend and 
@@ -74,10 +71,6 @@ class QuantStrategy:
             price_above_d_5ma and 
             price_above_w_5ma):
             signal = "BUY"
-        elif not price_above_d_5ma:
-            signal = "SELL"
-        elif is_3days_continuous_drop():
-            signal = "SELL"
 
         # 디버깅 출력 추가
         def strategy1_condition():
@@ -328,8 +321,27 @@ class QuantStrategy:
         """
         close_last_day = self.daily_data["close"].iloc[-1]
         daily_5ma = self.daily_data["close"].rolling(window=5).mean().iloc[-1]  # 5일 이동평균
-        return close_last_day > daily_5ma
+        return close_last_day >= daily_5ma
     
+    def is_last_close_under_daily_10ma(self) -> bool:
+        """
+        마지막날 종가가 10일 이동평균선보다 위에 있는지 확인하는 함수
+        Returns:
+            bool: 종가가 10일 이동평균선보다 높으면 True, 아니면 False
+        """
+        close_last_day = self.daily_data["close"].iloc[-1]
+        daily_10ma = self.daily_data["close"].rolling(window=10).mean().iloc[-1]
+        return close_last_day < daily_10ma
+
+    def _is_last_close_above_daily_10ma(self) -> bool:
+        """
+        마지막날 종가가 10일 이동평균선보다 위에 있는지 확인하는 함수
+        Returns:
+            bool: 종가가 10일 이동평균선보다 높으면 True, 아니면 False
+        """
+        close_last_day = self.daily_data["close"].iloc[-1]
+        daily_10ma = self.daily_data["close"].rolling(window=10).mean().iloc[-1]
+        return close_last_day >= daily_10ma
 
     def _is_last_close_above_daily_60ma(self) -> bool:
         '''
@@ -339,7 +351,7 @@ class QuantStrategy:
         '''
         close_last_day = self.daily_data["close"].iloc[-1]  # 종가
         daily_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-1]  # 60일 이동평균
-        return close_last_day > daily_60ma
+        return close_last_day >= daily_60ma
 
     def _min_close_last_30days(self) -> float:
         '''
