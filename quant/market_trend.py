@@ -9,9 +9,11 @@ import numpy as np
 from quant.quant_strategy import QuantStrategy
 from typing import List, Tuple
 from pykrx import stock
+import sys_trading.ls_security_openapi
 
 class MarketTrend:
-    def __init__(self):
+    def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
+        self.ls_openapi = ls_openapi
         pass
 
     def vix_vkospi_index(self, start="2024-01-01"):
@@ -163,16 +165,20 @@ class MarketTrend:
         return image_path
 
 
-    def market_pbr_trend(self, market_type: str) -> str:
+    def market_index_pbr_trend(self, market_type: str) -> str:
         """
         코스피 또는 코스닥의 PBR 추이를 PNG로 저장하고 파일 경로를 반환하는 함수 (PyKRX 사용)
         Args:
-            market_type (str): "KOSPI200" 또는 "KOSDAQ150"
+            market_type (str): merket type (KOSPI, KOSPI200, KOSDAQ, KOSDAQ150)
         Returns:
             str: 이미지 파일 경로
         """
-        if market_type == "KOSPI200":
+        if market_type == "KOSPI":
+            MARKET_CODE = "1001"
+        elif market_type == "KOSPI200":
             MARKET_CODE = "1028"
+        elif market_type == "KOSDAQ":
+            MARKET_CODE = "2001"
         elif market_type == "KOSDAQ150":
             MARKET_CODE = "2203"
         else:
@@ -180,54 +186,40 @@ class MarketTrend:
             return None
 
         image_path = f"{market_type}_pbr.png"
+        # 오늘로부터 3년전
+        start_date = (datetime.now() - timedelta(days=365*3)).strftime("%Y%m%d")
         end_date = datetime.now().strftime("%Y%m%d")
-        # 오늘로부터 5년전
-        start_date = (datetime.now() - timedelta(days=365*5)).strftime("%Y%m%d")
-        market_data = None
-        try:
-            '''
-            ohlvc is DataFrame:
-                        시가      고가       저가      종가      거래량        거래대금
-            날짜
-            2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
-            2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
-            2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-            '''
-            ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
-            '''
-            fundamentals is DataFrame:
-                        종가            등락률       PER          선행PER       PBR       배당수익률
-            날짜
-            2021-01-04  2944.45        2.47       30.200001    0.0          1.19      1.44
-            2021-01-05  2990.57        1.57       30.680000    0.0          1.20      1.42
-            2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
-            '''
-            fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
+        '''
+        ohlvc is DataFrame:
+                    시가      고가       저가      종가      거래량        거래대금
+        날짜
+        2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
+        2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
+        2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
+        '''
+        ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
+        '''
+        fundamentals is DataFrame:
+                    종가            등락률       PER          선행PER       PBR       배당수익률
+        날짜
+        2021-01-04  2944.45        2.47       30.200001    0.0          1.19      1.44
+        2021-01-05  2990.57        1.57       30.680000    0.0          1.20      1.42
+        2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
+        '''
+        fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
 
-            data = ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
-            data.reset_index(inplace=True)
-        except Exception as e:
-            print("An error occurred while fetching data:", e)
-            return None
-
-        # PER, PBR 밴드 설정
-        data['PER'] = data['PER'].fillna(0)
-        data['PBR'] = data['PBR'].fillna(0)
-        pbr_min = data['PBR'].min()
-        pbr_max = data['PBR'].max()
-        pbr_avg = data['PBR'].mean()
+        data = ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
+        data.reset_index(inplace=True)
 
         # 그래프 그리기
         plt.figure(figsize=(12, 5))  # 그래프 크기 조정
 
-        fig, ax1 = plt.subplots(figsize=(12, 5))
+        fig, ax1 = plt.subplots(figsize=(14, 5))
         ax1.set_ylabel('PBR', color='green', fontsize=8)
         ax1.tick_params(axis='y', labelcolor='green', labelsize=8)
 
         # PBR 그래프 (왼쪽 y축)
         ax1.plot(data['날짜'], data['PBR'], label='PBR', color='green')
-        ax1.axhline(pbr_min, color='green', linestyle='--', label='PBR Min')
-        ax1.axhline(pbr_max, color='green', linestyle='--', label='PBR Max')
 
         # data 종가 그래프 (오른쪽 y축)
         ax2 = ax1.twinx()
@@ -257,59 +249,122 @@ class MarketTrend:
             str: 이미지 파일 경로
         """
         image_path = "foreign_net_buying_amount.png"
+        end_date = datetime.today().strftime("%Y%m%d")
+        start_date = (datetime.today() - timedelta(days=365)).strftime("%Y%m%d")
         def __get_foreign_net_buying__(market):
             # 1년 전부터 오늘까지 외국인 순매수 데이터 수집.
-            end_date = datetime.today().strftime("%Y%m%d")
-            start_date = (datetime.today() - timedelta(days=365)).strftime("%Y%m%d")
             data = stock.get_market_trading_value_by_date(start_date, end_date, market)
             data['외국인합계'] = data['외국인합계'] / 100_000_000  # 억 단위로 변경
-            
-            # 주 단위로 데이터 리샘플링
-            #weekly_data = data.resample('W').sum()  # 주 단위로 합계 계산
-            
             return data
 
-        # KOSPI와 KOSDAQ 시장의 데이터 수집
+        # KOSPI와 KOSDAQ 시장의 순매수 데이터 수집
         kospi_df = __get_foreign_net_buying__("KOSPI")
         kosdaq_df = __get_foreign_net_buying__("KOSDAQ")
-
-        # KOSPI200 및 KOSDAQ150 지수 데이터 수집
-        end_date = datetime.today().strftime("%Y-%m-%d")
-        start_date = (datetime.today() - timedelta(days=365)).strftime("%Y-%m-%d")
-        kospi200 = yf.download("^KS11", start=start_date, end=end_date)
-        kosdaq150 = yf.download("^KQ11", start=start_date, end=end_date)
 
         # 그래프 그리기
         fig, axes = plt.subplots(nrows=2, ncols=1, figsize=(17, 12))
         
-        # 첫 번째 그래프: KOSPI 외국인 순매수 및 KOSPI200 지수
+        # 첫 번째 그래프: KOSPI 외국인 순매수
+
+        KOSPI_MARKET_CODE = "1001"
+        KOSPI200_MARKET_CODE = "1028"
+        KOSDAQ_MARKET_CODE = "2001"
+        KOSDAQ150_MARKET_CODE = "2203"
+        '''
+        ohlvc is DataFrame:
+                시가      고가       저가      종가      거래량        거래대금
+        날짜
+        2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
+        2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
+        2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
+        '''
+        kospi_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_MARKET_CODE)
         axes[0].bar(kospi_df.index, kospi_df['외국인합계'], label='KOSPI 외국인 순매수 (억)', 
-                    color=['red' if x > 0 else 'blue' for x in kospi_df['외국인합계']])
+                color=['red' if x > 0 else 'blue' for x in kospi_df['외국인합계']])
         ax1_twin = axes[0].twinx()
-        ax1_twin.plot(kospi200.index, kospi200['Close'], label='KOSPI200 지수', color='green')
+        ax1_twin.plot(kospi_ohlcv.index, kospi_ohlcv['종가'], label='KOSPI 종가', color='green')
         axes[0].set_title('KOSPI 외국인 순매수 추이')
         axes[0].set_ylabel('KOSPI 순매수 금액 (억)')
         axes[0].set_xlabel('Date')
         axes[0].grid(True)
-        
-        # 두 번째 그래프: KOSDAQ 외국인 순매수 및 KOSDAQ150 지수
+        ax1_twin.set_ylabel('KOSPI 종가')
+        ax1_twin.legend(loc='upper right')
+
+        # 두 번째 그래프: KOSDAQ 외국인 순매수
+        kosdaq_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSDAQ_MARKET_CODE)
         axes[1].bar(kosdaq_df.index, kosdaq_df['외국인합계'], label='KOSDAQ 외국인 순매수 (억)', 
-                    color=['red' if x > 0 else 'blue' for x in kosdaq_df['외국인합계']])
+                color=['red' if x > 0 else 'blue' for x in kosdaq_df['외국인합계']])
         ax2_twin = axes[1].twinx()
-        ax2_twin.plot(kosdaq150.index, kosdaq150['Close'], label='KOSDAQ150 지수', color='purple')
+        ax2_twin.plot(kosdaq_ohlcv.index, kosdaq_ohlcv['종가'], label='KOSDAQ 종가', color='green')
         axes[1].set_title('KOSDAQ 외국인 순매수 추이')
         axes[1].set_ylabel('KOSDAQ 순매수 금액 (억)')
         axes[1].set_xlabel('Date')
         axes[1].grid(True)
+        ax2_twin.set_ylabel('KOSDAQ 종가')
+        ax2_twin.legend(loc='upper right')
 
         plt.tight_layout()
-
-        # 그래프 저장
         plt.savefig(image_path, dpi=300)
         plt.close()
-
         return image_path
 
+    def future_index_trend(self) -> str:
+        """
+        외국인 선물 순매수 그래프
+        Returns:
+            str: 이미지 파일 경로
+        """
+        image_path = "future_index_trend.png"
+
+        future_index_data = self.ls_openapi.get_investor_trade_trends("futures", "amnt", "day", 120)
+
+        data = pd.DataFrame.from_dict(future_index_data, orient='index')
+        data.index = pd.to_datetime(data.index, format='%Y%m%d')
+        data.sort_index(inplace=True)
+
+        market_code = "1028" # KOSPI200
+        '''
+        kospi200 is DataFrame:
+                시가      고가       저가      종가 
+        날짜
+        2021-01-04  2874.50  2946.54  2869.11  2944.45
+        2021-01-05  2943.67  2990.57  2921.84  2990.57
+        2021-01-06  2993.34  3027.16  2961.37  2968.21
+        '''
+        start = data.index[0].strftime('%Y%m%d')
+        end = data.index[-1].strftime('%Y%m%d')
+        kospi200 = stock.get_index_ohlcv_by_date(start, end, market_code)
+
+        # 막대 그래프 그리기
+        fig, ax1 = plt.subplots(figsize=(15, 6))
+        data['foreign_net_buy'] = data['foreign_net_buy'].astype(int)
+        ax1.plot(kospi200.index, kospi200['종가'], label='KOSPI200 종가', color='green')
+        ax1.set_ylabel('KOSPI200 종가', color='green')
+        ax1.tick_params(axis='y', labelcolor='green')
+        ax1.legend(loc='upper left')
+        ax1.grid(True)
+
+        # 외국인 순매수 금액 막대 그래프 추가 (오른쪽 Y축)
+        ax2 = ax1.twinx()
+        ax2.bar(data.index, data['foreign_net_buy'], label='외국인 순매수', 
+            color=['red' if x > 0 else 'blue' for x in data['foreign_net_buy']], alpha=0.5)
+        ax2.set_ylabel('외국인 순매수 금액(억)', color='blue')
+        ax2.tick_params(axis='y', labelcolor='blue')
+        ax2.axhline(0, color='black', linestyle='-', linewidth=2)  # 0원에 굵은 가로줄 추가
+        ax2.legend(loc='upper right')
+
+        # '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다'를 노트로 남겨줘
+        plt.text(0.5, 1.05, 
+            '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다', 
+            fontsize=10, color='black', ha='center', va='bottom', transform=ax1.transAxes, fontweight='bold')
+
+        plt.title('외국인 선물 순매수와 KOSPI200 지수')
+        plt.xlabel('Date')
+        fig.tight_layout()
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+        return image_path
+        
     def won_doller_kospi_index_trend(self) -> str:
         """
         원/달러 환율과 코스피 지수의 가격 추이 그래프
@@ -355,112 +410,6 @@ class MarketTrend:
         won_doller_data = __get_won_doller_data__()
         kospi_data = __get_kospi_data__()
         return __plot_won_doller_and_kospi__(won_doller_data, kospi_data)
-
-
-    def bitcoin_doller_index_trend(self) -> str:
-        """
-        2021년부터 오늘까지의 비트코인과 달러 인덱스의 가격 추이 그래프
-        Returns:
-            str: 이미지 파일 경로
-        """
-        # 비트코인 데이터를 가져오는 함수
-        def __get_bitcoin_data__():
-            ticker = 'BTC-USD'  # 비트코인 티커
-            start_date = "2021-01-01"
-            end_date = datetime.now().strftime('%Y-%m-%d')
-            data = yf.download(ticker, start=start_date, end=end_date)
-            return data
-
-        # 달러 환율 데이터를 가져오는 함수
-        def __get_usd_data__():
-            ticker = "DX-Y.NYB"  # 필요에 따라 "DXY=X"로 변경 가능
-            start_date = "2021-01-01"
-            end_date = datetime.now().strftime('%Y-%m-%d')
-            data = yf.download(ticker, start=start_date, end=end_date)
-            return data
-
-        # 데이터를 시각화하는 함수
-        def __plot_bitcoin_and_usd__(bitcoin_data, usd_data) -> str:
-            fig, ax1 = plt.subplots(figsize=(16, 7))
-
-            # 비트코인 가격 (왼쪽 Y축)
-            ax1.plot(bitcoin_data.index, bitcoin_data['Close'], label='Bitcoin Price (Close)', color='green')
-            ax1.set_xlabel('Date', fontsize=10)
-            ax1.set_ylabel('Bitcoin Price (USD)', fontsize=10, color='green')
-            ax1.tick_params(axis='y', labelcolor='green')
-            ax1.grid(True)
-
-            # 달러 인덱스 (오른쪽 Y축)
-            ax2 = ax1.twinx()
-            ax2.plot(usd_data.index, usd_data['Close'], label='USD Index', color='blue')
-            ax2.set_ylabel('USD Index', fontsize=10, color='blue')
-            ax2.tick_params(axis='y', labelcolor='blue')
-
-            # 제목 및 범례 추가
-            plt.title('Bitcoin and USD Index Trend (2021 - Today)', fontsize=12)
-            fig.tight_layout()
-            image_path = "bitcoin_usd_index_trend.png"
-            plt.savefig(image_path, dpi=300)
-            plt.legend()
-            plt.close()
-            return image_path
-
-        bitcoin_data = __get_bitcoin_data__()
-        usd_data = __get_usd_data__()
-        return __plot_bitcoin_and_usd__(bitcoin_data, usd_data)
-
-
-    def copper_yuan_price_trend(self) -> str:
-        """
-        구리와 위안화 가격 추이 그래프
-        Returns:
-            str: 이미지 파일 경로
-        """
-        # 2021년부터 현재까지의 데이터를 가져오는 함수
-        def __get_copper_data__():
-            ticker = 'HG=F'  # 구리 선물 티커
-            start_date = "2021-01-01"
-            end_date = datetime.now().strftime('%Y-%m-%d')
-            data = yf.download(ticker, start=start_date, end=end_date)
-            return data
-
-        # 중국 위안화 데이터를 가져오는 함수
-        def __get_yuan_data__():
-            ticker = 'CNY=X'  # 중국 위안화 환율 티커
-            start_date = "2021-01-01"
-            end_date = datetime.now().strftime('%Y-%m-%d')
-            data = yf.download(ticker, start=start_date, end=end_date)
-            return data
-
-    # 데이터를 시각화하는 함수
-        def __plot_copper_and_yuan__(copper_data, yuan_data) -> str:
-            fig, ax1 = plt.subplots(figsize=(16, 7))
-
-            # 구리가격 (왼쪽 Y축)
-            ax1.plot(copper_data.index, copper_data['Close'], label='Copper Price (Close)', color='green')
-            ax1.set_xlabel('Date', fontsize=10)
-            ax1.set_ylabel('Copper Price (USD)', fontsize=10, color='green')
-            ax1.tick_params(axis='y', labelcolor='green')
-            ax1.grid(True)
-
-            # 중국 위안화 (오른쪽 Y축)
-            ax2 = ax1.twinx()
-            ax2.plot(yuan_data.index, yuan_data['Close'], label='CNY/USD (Close)', color='blue')
-            ax2.set_ylabel('CNY/USD Exchange Rate', fontsize=10, color='blue')
-            ax2.tick_params(axis='y', labelcolor='blue')
-
-            # 제목 및 범례 추가
-            plt.title('Copper Price and CNY/USD Exchange Rate Trend (2021 - Today)', fontsize=12)
-            fig.tight_layout()
-            image_path = "copper_yuan_price_trend.png"
-            plt.savefig(image_path, dpi=300)
-            plt.legend()
-            plt.close()
-            return image_path
-
-        copper_data = __get_copper_data__()
-        yuan_data = __get_yuan_data__()
-        return __plot_copper_and_yuan__(copper_data, yuan_data)
 
     def options_put_call_ratio(self) -> str:
         # 시작일과 종료일 설정

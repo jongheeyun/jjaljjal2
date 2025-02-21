@@ -413,6 +413,135 @@ class LSSecurityOpenAPI:
             self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", str(e))
             raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.") from e
 
+    def get_investor_trade_trends(self, market, qty_amnt, time_day, cnt) -> dict:
+        """
+        투자자별 매매 (주식, 선물, 옵션) 데이터 조회
+            market: kospi, kosdaq, futures, call_option, put_option
+            qty_amnt: qty, amnt
+            time_day: time, day
+            cnt: 조회건수
+        Method	POST
+            Domain: https://openapi.ls-sec.co.kr:8080
+            URL: /stock/investor
+            Format: JSON
+            Content-Type: application/json; charset=UTF-8
+            Description: 투자자별 매매 (주식, 선물, 옵션) 데이터 조회
+            TR코드: t1664
+        Request Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	"application/json; charset=utf-8"
+            authorization	접근토큰	String	Y	1000	Access Token을 설정하기 위한 Request Heaeder Parameter
+            tr_cd	거래 CD	String	Y	10	"t2545"
+            tr_cont	연속 거래 여부	String	Y	1	"N"
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+            mac_address	MAC 주소	String	Y	12	법인인 경우 필수 세팅
+        Request Body
+            Element         한글명          type	Required	Length	Description
+            t1664InBlock    t1664InBlock       Object	Y	-
+                - mgubun         시장구분            String	Y	1	1@코스피 2@코스닥 3@선 물 4@콜옵션 5@풋옵션
+                - vagubun        금액수량구분        String	Y	1	1:수량 2:금액
+                - bdgubun        시간일별구분        String	Y	1	1:시간별 2:일별
+                - cnt            조회건수            Object	Y	3
+        Response Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	"application/json; charset=utf-8 설정"
+            tr_cd	거래 CD	String	Y	10	LS증권 거래코드
+            tr_cont	연속 거래 여부	String	Y	1	연속거래 여부 "Y":연속 "N":연속아님
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+        Response Body
+            Element	한글명	type	Required	Length	Description
+            t1664OutBlock1	t1664OutBlock1	Object Array	Y	-	
+                - dt	일자시간	String	Y	8	
+                - tjj08	개인순매수	Number	Y	12	
+                - tjj17	외국인순매수	Number	Y	12	
+                - tjj18	기관순매수	Number	Y	12	
+                - cha	차익순매수	Number	Y	12	
+                - bicha	비차익순매수	Number	Y	12	
+                - totcha	종합순매수	Number	Y	12	
+                - basis	베이시스	Number	Y	6.2	
+        Returns:
+            investor_trade_trends (dict):
+                '20210803': {
+                    'individual_net_buy': 123456789,
+                    'foreign_net_buy': 123456789,
+                    'institution_net_buy': 123456789,
+                    'profit_net_buy': 123456789,
+                    'non_profit_net_buy': 123456789,
+                    'total_net_buy': 123456789,
+                    'basis': 123456.78
+                },
+                ...
+        """
+        try:
+            func_name = inspect.currentframe().f_code.co_name
+            # API 엔드포인트 설정
+            path = "/stock/investor"
+            url = f"{self.config['base_url']}/{path}"
+            # 요청 헤더 설정
+            headers = {
+                "content-type": "application/json; charset=utf-8",
+                "authorization": f"Bearer {self.token_info['access_token']}",
+                "tr_cd": "t1664",
+                "tr_cont": "N",
+                "tr_cont_key": "",
+                "mac_address": ""
+            }
+            # 요청 바디 설정
+            mgubun = None
+            if market == "kospi":
+                mgubun = "1"
+            elif market == "kosdaq":
+                mgubun = "2"
+            elif market == "futures":
+                mgubun = "3"
+            elif market == "call_option":
+                mgubun = "4"
+            elif market == "put_option":
+                mgubun = "5"
+            else:
+                print(f"{func_name} 시장구분 오류: {market}")
+                self.logger.error(f"{func_name} 시장구분 오류: {market}")
+                return {}
+            vagubun = "1" if qty_amnt == "qty" else "2"
+            bdgubun = "1" if time_day == "time" else "2"
+            request_body = {
+                "t1664InBlock": {
+                    "mgubun": mgubun,    # 1@코스피 2@코스닥 3@선 물 4@콜옵션 5@풋옵션
+                    "vagubun": vagubun,  # "1":수량 "2":금액
+                    "bdgubun": bdgubun,  # "1":시간별 "2":일별
+                    "cnt": cnt 
+                }
+            }
+            # POST 요청 전송
+            response = requests.post(
+                url=url,
+                headers=headers,
+                json=request_body,
+                timeout=10
+            )
+            # 응답 처리
+            if response.status_code == 200:
+                response = response.json()
+                investor_trade_trends = {}
+                for trend in response["t1664OutBlock1"]:
+                    investor_trade_trends[trend["dt"]] = {
+                        "individual_net_buy": trend["tjj08"],
+                        "foreign_net_buy": trend["tjj17"],
+                        "institution_net_buy": trend["tjj18"],
+                        "profit_net_buy": trend["cha"],
+                        "non_profit_net_buy": trend["bicha"],
+                        "total_net_buy": trend["totcha"],
+                        "basis": trend["basis"]
+                    }
+                return investor_trade_trends
+            else:
+                print(f"{func_name} 투자자별 매매 (주식, 선물, 옵션) 데이터 조회 중 오류 발생 ", response.text)
+                self.logger.error(f"{func_name} 투자자별 매매 (주식, 선물, 옵션) 데이터 조회 중 오류 발생 ", response.text)
+                return {}
+        except Exception as e:
+            self.logger.error(f"{func_name} 투자자별 매매 (주식, 선물, 옵션) 데이터 조회 중 오류 발생: %s", str(e))
+            return {}
+
     def get_account_balance(self):
         """
         현물계좌 예수금 및 주문가능 금액 조회

@@ -64,24 +64,16 @@ class JjalJjalE:
             print(f"    {ticker} {details['name']} 수익률: {profit_rate:.1f}%")
 
     async def check_market_trend(self):
-        market_trend = MarketTrend()
-
-        await self._send_telegram_image(market_trend.market_pbr_trend("KOSPI200"))
-        print("KOSPI200 시장 추세 확인 완료")
-        await self._send_telegram_image(market_trend.market_pbr_trend("KOSDAQ150"))
-        print("KOSDAQ150 시장 추세 확인 완료")
-        await self._send_telegram_image(market_trend.vix_vkospi_index())
-        print("VIX_VKOSPI 지수 확인 완료")
-        await self._send_telegram_image(market_trend.stock_up_down_count(self.all_tickers))
-        print("주식 상승/하락 종목 확인 완료")
+        market_trend = MarketTrend(self.ls_openapi)
+        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
+        print("KOSPI 시장 추세 확인 완료")
+        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
+        print("KOSDAQ 시장 추세 확인 완료")
         await self._send_telegram_image(market_trend.foreign_net_buying_amount())
-        print("외국인 순매수 확인 완료")
-        await self._send_telegram_image(market_trend.copper_yuan_price_trend())
-        print("구리와 위안화 가격 추이 확인 완료")
-        await self._send_telegram_image(market_trend.bitcoin_doller_index_trend())
-        print("비트코인과 달러지수 추이 확인 완료")
-        await self._send_telegram_image(market_trend.won_doller_kospi_index_trend())
-        print("원/달러 환율과 코스피지수 추이 확인 완료")
+        print("외국인 현물 순매수 확인 완료")
+        await self._send_telegram_image(market_trend.future_index_trend())
+        print("외국인 선물 순매수 확인 완료")
+
         print("시장 추세 확인 완료")
 
     async def execute_strategy1(self):
@@ -224,6 +216,8 @@ class JjalJjalE:
         # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수)
         with open("daily_profit_amount.csv", "a") as f:
             f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks}\n")
+        
+        await self.check_market_trend()
 
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
