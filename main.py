@@ -257,6 +257,8 @@ class JjalJjalE:
         if not sell_result:
             print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_result}")
             self.logger.error(f"{func_name} {ticker} sell_result is invalid: {sell_result}")
+            # 매도 실패 시 보유 종목 정보 업데이트
+            holdings = self.ls_openapi.get_holding_stocks()
             return None
         print(f"{func_name} {ticker} sell order: {sell_result}")
         self.logger.info(f"{func_name} {ticker} sell order: {sell_result}")
@@ -360,12 +362,14 @@ class JjalJjalE:
                 break
 
         sleep(1)
-        account_holdings = self.ls_openapi.get_holding_stocks()
+        holdings = self.ls_openapi.get_holding_stocks()
+        '''
         holdings[ticker] = {
             'name': name,
             'price': account_holdings[ticker]['price'],
             'quantity': account_holdings[ticker]['quantity']
         }
+        '''
         # Print buy information
         buy_price = holdings[ticker]['price']
         buy_quantity = holdings[ticker]['quantity']

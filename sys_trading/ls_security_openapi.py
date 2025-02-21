@@ -271,13 +271,6 @@ class LSSecurityOpenAPI:
                         'quantity': holding["janqty"],
                         'profit_rate': holding["sunikrt"]
                     }
-                ''' FIX ME
-                holdings["account_profit"] = {
-                    "buy_amount": response["t0424OutBlock"]["mamt"],
-                    "eval_amount": response["t0424OutBlock"]["tappamt"],
-                    "acc_profit": response["t0424OutBlock"]["tdtsunik"]
-                }
-                '''
                 return holdings
             else:
                 print(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
