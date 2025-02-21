@@ -74,7 +74,7 @@ class QuantBacktesting:
 
         db = StockDB()
         # Adjust start_date to be 10 weeks before the original start_date
-        adjusted_start_date = (datetime.strptime(self.start_date, "%Y%m%d") - timedelta(weeks=15)).strftime("%Y%m%d")
+        adjusted_start_date = (datetime.strptime(self.start_date, "%Y%m%d") - timedelta(weeks=65)).strftime("%Y%m%d")
         test_stock_data = db.get_stock_data(test_stock_tickers, adjusted_start_date, self.end_date)
         test_stock_df = db.convert_db_data_to_df(test_stock_data)
 
@@ -103,16 +103,8 @@ class QuantBacktesting:
                     # daily_data.index를 유지하면서 백테스팅할 데이터까지만 추출
                     today_data = daily_data.loc[:date]
 
-                    # 전략 선택
                     quant = QuantStrategy(ticker, "test", today_data)
-                    strategy_signal = None
-                    if self.strategy == "strategy1":
-                        strategy_signal = quant.strategy1()
-                    elif self.strategy == "strategy2":
-                        strategy_signal = quant.strategy2()
-                    else:
-                        raise ValueError(f"Invalid strategy: {self.strategy}")
-
+                    strategy_signal = quant.strategy1()
                     if ticker in holdings:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
@@ -134,11 +126,10 @@ class QuantBacktesting:
                             profit_amount = (curr_price - buy_price) * quantity
                             total_profit_amount += (curr_price - buy_price) * quantity
                             del holdings[ticker]
+                            color_profit = "\033[91m" if profit > 0 else "\033[94m"
+                            result_text = "수익금" if profit > 0 else "손실금"
+                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m {result_text}: {profit_amount:,.0f}원 보유: {len(holdings)}")
                             if profit > 0:
-                                print(f"\033[94m[SELL]\033[0m {ticker} \033[91m{profit:.1f}%\033[0m 수익금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
-                                num_gain_stocks += 1
-                            else:
-                                print(f"\033[94m[SELL]\033[0m {ticker} \033[94m{profit:.1f}%\033[0m 손실금: {profit_amount:,.0f}원 Holdings: {len(holdings)}")
                                 num_loss_stocks += 1
                     else:
                         if len(holdings) < self.max_buy_stocks:
@@ -156,7 +147,11 @@ class QuantBacktesting:
                     self.logger.error(f"KeyError: {ticker} not found in data")
                     continue
             daily_profits_amount.append((date, total_profit_amount, num_loss_stocks, num_gain_stocks))
-            print(f"오늘 총 수익금: {total_profit_amount:,.0f}원, 손절 종목 수: {num_loss_stocks}, 익절 종목 수: {num_gain_stocks}\n")
+            if total_profit_amount > 0:
+                color = "\033[91m"  # Red color for positive profit
+            else:
+                color = "\033[94m"  # Blue color for negative profit
+            print(f"오늘 총 수익금: {color}{total_profit_amount:,.0f}원\033[0m\n")
 
         self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount)
 
@@ -233,6 +228,7 @@ class QuantBacktesting:
         ax1.set_ylabel("수익금", color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
         # Y축 가로 점선 추가
+        ax1.axhline(0, color='black', linestyle='-', linewidth=1)
         for y in range(int(min(profits)), int(max(profits)), 1000000):  # 1000000 단위로 점선 추가
             ax1.axhline(y, color='gray', linestyle='--', linewidth=0.5, alpha=0.7)
         # 수익금의 마지막 값 텍스트로 추가
@@ -249,5 +245,5 @@ class QuantBacktesting:
         plt.title("누적 수익금 및 KOSPI 지수 ({} ~ {})".format(start_date, end_date))
         plt.xticks(rotation=45)
         fig.tight_layout()
-        plt.savefig("daily_account_profit_and_kospi.png", dpi=300)
+        plt.savefig(f"backtesting_profit_{start_date[:4]}.png", dpi=300)
         plt.close()

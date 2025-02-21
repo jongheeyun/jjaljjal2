@@ -308,8 +308,9 @@ class JjalJjalE:
         """
         buy_signal = False
 
-        # 오늘 상승이 5% 이하 이고 하락이 3% 이하일 때 매수
-        limit_up_down_rate: bool = curr_price <= prev_close * 1.15 and curr_price >= prev_close * 0.90
+        # 오늘 상승이 10% 이하
+        # 하락하면 매수하지 않음
+        limit_up_down_rate = curr_price <= prev_close * 1.10 and curr_price >= prev_close
 
         # 고가와 현재가가 10% 이상 차이나면 매수하지 않음
         gap_curr_high = curr_high * 0.90 <= curr_price
@@ -458,20 +459,14 @@ async def main_menu():
             jje = JjalJjalE()
             await jje.execute_strategy1()
         elif choice == '9':
-            strategy = input("어떤 전략을 실행할지 입력하세요 (1: 전략1, 2: 전략2): ")
-            default_start = "20240101"
+            default_start = "20250101"
             default_end = datetime.now().strftime("%Y%m%d")
             start_input = input(f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: ").strip()
             start_date = start_input if start_input else default_start
             end_input = input(f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: ").strip()
             end_date = end_input if end_input else default_end
             jje = JjalJjalE()
-            if strategy == "1":
-                jje.execute_backtesting(start_date, end_date, "strategy1")
-            elif strategy == "2":
-                jje.execute_backtesting(start_date, end_date, "strategy2")
-            else:
-                print("잘못된 전략 입력입니다. 다시 시도하세요.")
+            jje.execute_backtesting(start_date, end_date, "strategy1")
         elif choice == '10':
             jje = JjalJjalE()
             jje.execute_sell_all()

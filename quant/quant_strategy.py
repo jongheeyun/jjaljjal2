@@ -13,6 +13,7 @@ class QuantStrategy:
         self.ticker = ticker
         self.name = name
         self.daily_data = daily_data.copy()
+        self.daily_data = self._create_daily_ma()
         self.weekly_data = self._create_weekly_data()
         self.logger = logging_config.get_logger("jjaljjal2")
 
@@ -53,6 +54,7 @@ class QuantStrategy:
         price_above_d_60ma = self._is_last_close_above_daily_60ma()
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
+        price_above_w_60ma = self._is_last_close_above_weekly_60ma()
 
         '''
         # 최근 30일 종가 중 최저가가 오늘 종가보다 20% 이상 낮다면 False -> 실패
@@ -65,10 +67,12 @@ class QuantStrategy:
         stoch_trend = True
 
         signal = None
-        if (stoch_trend and 
-            macd_osc_trend and 
-            price_above_d_60ma and 
-            price_above_d_5ma and 
+        if (stoch_trend and
+            macd_osc_trend and
+            price_above_d_60ma and
+            price_above_d_5ma and
+            price_above_w_60ma and
+            disparity_ratio_uner_115 and
             price_above_w_5ma):
             signal = "BUY"
 
@@ -292,6 +296,20 @@ class QuantStrategy:
         # hist가 MACD Oscillator (히스토그램)
         return hist
 
+    def _check_disparity_ratio(self, days: int) -> int:
+        """
+        이동평균선과 현재가격 간의 이격도를 계산하는 함수
+        Args:
+            ma: 이동평균선 기간
+        Returns:
+            int: 이동평균선과 현재가격 간의 이격도. 계산할 수 없는 경우 999 반환
+        """
+        curr_price = self.daily_data["close"].iloc[-1]
+        d_5ma = self.daily_data[f"d_{days}_ma"].iloc[-1]
+        if pd.isna(curr_price) or pd.isna(d_5ma) or d_5ma == 0:
+            return 999
+        return int(curr_price / d_5ma * 100)
+
     def _is_last_close_above_weekly_60ma(self) -> bool:
         '''
         마지막날 종가가 60주 이동평균선 보다 상승했는지 체크
@@ -299,7 +317,8 @@ class QuantStrategy:
             bool: 오늘 종가가 60주 이동평균선보다 높은면 True
         '''
         last_week = self.weekly_data.iloc[-1]
-        return last_week["close"] > last_week["w_60_ma"]
+        last_close = self.daily_data["close"].iloc[-1]
+        return last_close > last_week["w_60_ma"]
 
 
     def _is_last_close_below_daily_5ma(self) -> bool:
@@ -367,10 +386,23 @@ class QuantStrategy:
         Returns:
             bool: 종가가 5주 이동평균선보다 높으면 True, 아니면 False
         """
-        close_last_day = self.weekly_data["close"].iloc[-1]  # 마지막 주 종가
+        close_last_day = self.weekly_data["close"].iloc[-1]  # 이번주 종가
         weekly_5ma = self.weekly_data["close"].rolling(window=5).mean().iloc[-1]  # 5주 이동평균
         return close_last_day > weekly_5ma
 
+    def _create_daily_ma(self) -> pd.DataFrame:
+        '''
+        일봉 데이터에 이동평균선 컬럼을 추가하는 함수
+        Returns:
+            pd.DataFrame: 이동평균선이 추가된 데이터프레임
+        '''
+        # 일봉 이동평균선 계산
+        self.daily_data["d_5_ma"] = self.daily_data["close"].rolling(window=5).mean()
+        self.daily_data["d_10_ma"] = self.daily_data["close"].rolling(window=10).mean()
+        self.daily_data["d_20_ma"] = self.daily_data["close"].rolling(window=20).mean()
+        self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
+        self.daily_data["d_120_ma"] = self.daily_data["close"].rolling(window=120).mean()
+        return self.daily_data
     
     def _create_weekly_data(self) -> pd.DataFrame:
         ''' 
@@ -378,15 +410,15 @@ class QuantStrategy:
         Returns:
             weekly_data: 주봉 데이터
         '''
-        # 인덱스를 datetime으로 변환
-        if not pd.api.types.is_datetime64_any_dtype(self.daily_data.index):
-            self.daily_data.index = pd.to_datetime(self.daily_data.index, errors='coerce')
+        # self.daily_data의 복사본 생성
+        daily_copy = self.daily_data.copy()
         
-        # 결측치가 있는 경우 제거
-        self.daily_data.dropna(subset=['open', 'high', 'low', 'close', 'volume'], inplace=True)
+        # 인덱스를 datetime으로 변환
+        if not pd.api.types.is_datetime64_any_dtype(daily_copy.index):
+            daily_copy.index = pd.to_datetime(daily_copy.index, errors='coerce')
         
         # 주별 데이터 생성
-        weekly_data = self.daily_data.resample("W").agg({
+        weekly_data = daily_copy.resample("W").agg({
             "open": "first", 
             "high": "max", 
             "low": "min", 
