@@ -174,11 +174,14 @@ class JjalJjalE:
                 self.logger.info(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
                 
                 curr_price = ticker_daily_data.iloc[-1]['close']
+                curr_high = ticker_daily_data.iloc[-1]['high']
+                curr_low = ticker_daily_data.iloc[-1]['low']
                 prev_data = ticker_daily_data.iloc[-2]
                 prev_close = prev_data['close']
+
+                # 매도
                 if __is_sell_time__() and ticker in holdings:
                     buy_price = holdings[ticker]['price']
-                    # 매도 신호 체크
                     sell_signal = self._check_sell_signal(
                         ticker,
                         name,
@@ -195,12 +198,17 @@ class JjalJjalE:
                             await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                         else:
                             await self._send_telegram_message(f"SELL {name} ERROR 매도 실패!!")
+
+                # 매수 시작히기 전에 보유 종목 업데이트
                 if __is_buy_time__() and is_update_holdings_at_buy_time == False:
                     holdings = self.ls_openapi.get_holding_stocks()
                     is_update_holdings_at_buy_time = True
                     sleep(1)
+
+                # 매수 
                 if __is_buy_time__() and ticker not in holdings:
-                    if strategy1_signal == "BUY" and self._check_buy_signal(ticker, name, curr_price, prev_close):
+                    buy_signal = self._check_buy_signal(curr_price, prev_close, curr_high, curr_low)
+                    if strategy1_signal == "BUY" and buy_signal:
                         if len(holdings) < self.max_num_buy_stocks:
                             result = self._execute_buy(ticker, name, curr_price, holdings)
                             if result is not None:
@@ -285,22 +293,28 @@ class JjalJjalE:
         self.logger.info(f"{func_name} SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
         return profit_amount, profit_rate
 
-    def _check_buy_signal(self, ticker, name, curr_price, prev_close) -> bool:
+    def _check_buy_signal(self, curr_price, prev_close, curr_high, curr_low) -> bool:
         """
         매수 신호를 체크하는 메서드
-            - 오늘 상승이 5% 이하일 때
-            - 오늘 하락이 3% 이하일 때
         Args:
             ticker (str): 주식 티커
             name (str): 주식 이름
             curr_price (float): 현재 주가
             prev_close (float): 이전 종가
+            curr_high (float): 오늘 고가
+            curr_low (float): 오늘 저가
         Returns:
             bool: 매수 신호 여부
         """
         buy_signal = False
-        # 오늘 상승이 5% 이하 and 하락이 3% 이하일 때
-        if curr_price <= prev_close * 1.15 and curr_price >= prev_close * 0.90:
+
+        # 오늘 상승이 5% 이하 이고 하락이 3% 이하일 때 매수
+        limit_up_down_rate: bool = curr_price <= prev_close * 1.15 and curr_price >= prev_close * 0.90
+
+        # 고가와 현재가가 10% 이상 차이나면 매수하지 않음
+        gap_curr_high = curr_high * 0.90 <= curr_price
+
+        if limit_up_down_rate and gap_curr_high:
             buy_signal = True
         return buy_signal
 
