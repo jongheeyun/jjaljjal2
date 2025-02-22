@@ -55,6 +55,7 @@ class QuantStrategy:
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
         price_above_w_60ma = self._is_last_close_above_weekly_60ma()
+        disparity_ratio_uner_115 = self._check_disparity_ratio(5) < 115
 
         '''
         # 최근 30일 종가 중 최저가가 오늘 종가보다 20% 이상 낮다면 False -> 실패
