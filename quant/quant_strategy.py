@@ -7,6 +7,7 @@ import numpy as np
 import talib as ta
 import logging_config
 import inspect
+from typing import Tuple
 
 class QuantStrategy:
     def __init__(self, ticker: str, name: str, daily_data: pd.DataFrame):
@@ -131,6 +132,64 @@ class QuantStrategy:
             return "BUY"
         return "SELL" 
 
+
+    def check_buy_signal(self, curr_price, prev_close, curr_high) -> bool:
+        """
+        매수 신호를 체크하는 메서드
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            prev_close (float): 이전 종가
+            curr_high (float): 오늘 고가
+        Returns:
+            bool: 매수 신호 여부
+        """
+        buy_signal = False
+
+        # 오늘 상승이 10% 이하 and 오늘 종가가 어제 종가보다 높아야 함
+        limit_up_down_rate = curr_price <= prev_close * 1.10 and curr_price >= prev_close
+
+        # 고가와 현재가가 10% 이상 차이나면 매수하지 않음
+        gap_curr_high = curr_high * 0.90 <= curr_price
+
+        if limit_up_down_rate and gap_curr_high:
+            buy_signal = True
+        return buy_signal
+
+    def check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
+        """
+        매도 신호를 체크하는 메서드
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            buy_price (float): 매입가
+            prev_close (float): 이전 종가
+        Returns:
+            bool: 매도 신호 여부
+        """
+        func_name = inspect.currentframe().f_code.co_name
+        sell_signal = False
+        is_under_daily_10ma = self.is_last_close_under_daily_10ma()
+        reason = 0
+
+        if curr_price <= buy_price * 0.98:  # 2% stop-loss
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 2% 손절 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 2% 손절 매도 신호")
+            reason = 1
+        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
+            reason = 2
+        elif is_under_daily_10ma:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
+            reason = 3
+        return (sell_signal, reason)
 
     def is_today_close_over_60ma(self) -> bool:
         '''

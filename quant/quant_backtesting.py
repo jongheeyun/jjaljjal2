@@ -99,6 +99,7 @@ class QuantBacktesting:
                     curr_data = daily_data.loc[date]
                     prev_data = daily_data.loc[prev_date]
                     curr_price = curr_data['close']
+                    curr_high = curr_data['high']
                     
                     # daily_data.index를 유지하면서 백테스팅할 데이터까지만 추출
                     today_data = daily_data.loc[:date]
@@ -109,19 +110,13 @@ class QuantBacktesting:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
                         
-                        sell_signal = False
-                        if curr_price <= buy_price * 0.98:  # 2% stop-loss
-                            sell_signal = True
-                            curr_price = buy_price * 0.97 # adding 1% to the drop
-                        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
-                            sell_signal = True
-                            curr_price = prev_close * 0.96 # adding 1% to the drop
-                        elif quant.is_last_close_under_daily_10ma():
-                            sell_signal = True
-                            curr_price = curr_price * 0.99 # adding 1% to the drop
-                        #if strategy_signal == "SELL" or sell_signal:
-                        if sell_signal:
+                        sell_signal, reason = quant.check_sell_signal(ticker, "", curr_price, buy_price, prev_close)
+                        if strategy_signal == "SELL" or sell_signal:
                             quantity = holdings[ticker]['quantity']
+                            if reason == 1:
+                                curr_price = buy_price * 0.97 # 2% 손절 + 1% 수수료
+                            elif reason == 2:
+                                curr_price = prev_close * 0.96 # 3% 급락 + 1% 수수료
                             profit = (curr_price - buy_price) / buy_price * 100
                             profit_amount = (curr_price - buy_price) * quantity
                             total_profit_amount += (curr_price - buy_price) * quantity
@@ -134,7 +129,8 @@ class QuantBacktesting:
                     else:
                         if len(holdings) < self.max_buy_stocks:
                             prev_close = prev_data['close']
-                            if strategy_signal == "BUY" and self._check_buy_signal(curr_price, prev_close):
+                            buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
+                            if strategy_signal == "BUY" and buy_signal:
                                 curr_price = curr_price * 1.01 # adding 1% to the price
                                 quantity = int(self.max_buy_amount / curr_price)
                                 holdings[ticker] = {
@@ -160,42 +156,6 @@ class QuantBacktesting:
         total_profit_rate = (total_profit_amount / investment_amount) * 100
         print(f"\n투자금: {investment_amount:,.0f}원, 총 수익금: {total_profit_amount:,.0f}원, 최종 수익률: {total_profit_rate:.1f}%")
         return total_profit_rate
-
-    def _check_buy_signal(self, curr_price, prev_close) -> bool:
-        """
-        매수 신호를 체크하는 메서드
-            - 오늘 상승이 5% 이하일 때
-            - 오늘 하락이 3% 이하일 때
-        Args:
-            ticker (str): 주식 티커
-            name (str): 주식 이름
-            curr_price (float): 현재 주가
-            prev_close (float): 이전 종가
-        Returns:
-            bool: 매수 신호 여부
-        """
-        buy_signal = False
-        # 오늘 상승이 5% 이하 and 하락이 3% 이하일 때
-        if curr_price <= prev_close * 1.15 and curr_price >= prev_close * 0.90:
-            buy_signal = True
-        return buy_signal
-
-    def _check_sell_signal(self, curr_price, buy_price, prev_close):
-        """
-        매도 신호를 체크하는 메서드
-        Args:
-            curr_price (float): 현재 주가
-            buy_price (float): 매입가
-            prev_close (float): 이전 종가
-        Returns:
-            bool: 매도 신호 여부
-        """
-        sell_signal = False
-        if curr_price <= buy_price * 0.98:  # 2% stop-loss
-            sell_signal = True
-        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
-            sell_signal = True
-        return sell_signal
 
     def _plot_daily_profits2(self, start_date, end_date, daily_profits: List[Tuple[datetime, float, int, int]]):
         """
