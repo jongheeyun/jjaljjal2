@@ -41,9 +41,9 @@ class QuantStrategy:
 
         # FixMe: Stocastic slow 매수 신호 확인
         stoch_slow = self._cal_stochastic_slow(P=15, K=5, D=3)
-        stoch_buy_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "BUY").any()
+        #stoch_buy_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "BUY").any()
         stoch_sell_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "SELL").any()
-        stoch_trend = stoch_buy_signal and not stoch_sell_signal
+        stoch_trend = not stoch_sell_signal and stoch_slow["Stoch_K"].iloc[-1] < 90
 
         # MACD Osillilator 상승 추세 확인
         macd_osc = self._cal_macd_oscillator(10, 20, 9)
@@ -56,7 +56,8 @@ class QuantStrategy:
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
         price_above_w_60ma = self._is_last_close_above_weekly_60ma()
-        disparity_ratio_uner_115 = self._check_disparity_ratio(5) < 115
+        disparity_ratio_5ma_under_110 = self._check_disparity_ratio(5) < 110
+        disparity_ratio_60ma_under_120 = self._check_disparity_ratio(60) < 120
 
         '''
         # 최근 30일 종가 중 최저가가 오늘 종가보다 20% 이상 낮다면 False -> 실패
@@ -66,7 +67,7 @@ class QuantStrategy:
         '''
 
         # Ignore conditions
-        stoch_trend = True
+        #stoch_trend = True
 
         signal = None
         if (stoch_trend and
@@ -74,8 +75,10 @@ class QuantStrategy:
             price_above_d_60ma and
             price_above_d_5ma and
             price_above_w_60ma and
-            disparity_ratio_uner_115 and
-            price_above_w_5ma):
+            price_above_w_5ma and
+            #disparity_ratio_5ma_under_110 and
+            disparity_ratio_60ma_under_120 and
+            True):
             signal = "BUY"
 
         # 디버깅 출력 추가

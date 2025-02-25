@@ -97,7 +97,7 @@ class JjalJjalE:
 
         self.ls_openapi = ls_api.LSSecurityOpenAPI() # 매매 시작 전에 토큰 발급
         end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
-        start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=200)).strftime("%Y%m%d")
+        start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=450)).strftime("%Y%m%d")
         db = StockDB()
         stock_data = db.get_stock_data(all_tickers, start_date, end_date)
         stock_df = db.convert_db_data_to_df(stock_data)
@@ -155,14 +155,17 @@ class JjalJjalE:
 
             for ticker, name in all_tickers_and_names:
                 sleep(1)
+                # 매시 정각이 되면 텔레그램으로 heartbeat 메시지 전송
+                if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 3:
+                    await self._send_telegram_message(f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
                 # 9시부터 3시 15분까지는 보유주식이 있으면 매도 신호 체크
-                if __is_sell_time__() and ticker not in holdings:
+                if __is_sell_time__() and (not holdings or ticker not in holdings):
                     continue
                 # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
                 if __is_buy_time__() and ticker in holdings:
                     continue
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
-                if len(ticker_daily_data) < 60:
+                if len(ticker_daily_data) < 320: # 60주 이동평균을 계산하기 위해 320일 이상의 데이터가 필요
                     continue
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:
@@ -171,10 +174,6 @@ class JjalJjalE:
                     await self._send_telegram_message(f"ERROR: {name} 주가 데이터 조회 중 오류 발생하여 10초 대기")
                     sleep(10)
                     continue
-
-                # 매시 정각이 되면 텔레그램으로 heartbeat 메시지 전송
-                if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 5:
-                    await self._send_telegram_message(f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
                 quant = QuantStrategy(ticker, name, ticker_daily_data)
                 strategy1_signal = quant.strategy1()

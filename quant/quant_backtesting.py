@@ -31,7 +31,7 @@ class QuantBacktesting:
 
     def run(self):
         ''' Execute backtesting '''
-        print(f"Final account profit: {self._backtest():.1f}%")
+        self._backtest()
 
     # internal methods
 
@@ -80,6 +80,10 @@ class QuantBacktesting:
 
         dates = test_stock_df.index.unique()
         date = None
+
+        num_loss_stocks = 0
+        num_gain_stocks = 0
+        num_buy_stocks = 0
         for i in range(1, len(dates)):
             date = dates[i]
             if date < datetime.strptime(self.start_date, "%Y%m%d"):
@@ -87,9 +91,6 @@ class QuantBacktesting:
             prev_date = dates[i-1]
 
             print(f"date: {date}")
-
-            num_loss_stocks = 0
-            num_gain_stocks = 0
 
             for ticker in test_stock_tickers:
                 try:
@@ -118,27 +119,26 @@ class QuantBacktesting:
                             elif reason == 2:
                                 curr_price = prev_close * 0.96 # 3% 급락 + 1% 수수료
                             profit = (curr_price - buy_price) / buy_price * 100
-                            profit_amount = (curr_price - buy_price) * quantity
                             total_profit_amount += (curr_price - buy_price) * quantity
                             del holdings[ticker]
                             color_profit = "\033[91m" if profit > 0 else "\033[94m"
-                            result_text = "수익금" if profit > 0 else "손실금"
-                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m {result_text}: {profit_amount:,.0f}원 보유: {len(holdings)}")
-                            if profit > 0:
+                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m 매도가: {curr_price:,.0f}원 보유: {len(holdings)}")
+                            if profit <= 0:
                                 num_loss_stocks += 1
+                            else:
+                                num_gain_stocks += 1
                     else:
                         if len(holdings) < self.max_buy_stocks:
                             prev_close = prev_data['close']
                             buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
                             if strategy_signal == "BUY" and buy_signal:
-                                curr_price = curr_price * 1.01 # adding 1% to the price
                                 quantity = int(self.max_buy_amount / curr_price)
                                 holdings[ticker] = {
                                     'buy_price': curr_price,
                                     'quantity': quantity
                                 }
-                                buy_amount = curr_price * quantity
-                                print(f"\033[91m[BUY]\033[0m {ticker} 매수 금액: {buy_amount:,.0f}원 Holdings: {len(holdings)}")
+                                num_buy_stocks += 1
+                                print(f"\033[91m[BUY]\033[0m {ticker} 매수가: {curr_price:,.0f}원 Holdings: {len(holdings)}")
                 except KeyError:
                     self.logger.error(f"KeyError: {ticker} not found in data")
                     continue
@@ -149,15 +149,19 @@ class QuantBacktesting:
                 color = "\033[94m"  # Blue color for negative profit
             print(f"오늘 총 수익금: {color}{total_profit_amount:,.0f}원\033[0m\n")
 
-        self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount)
-
         # 투자금 대비 수익률 계산
         investment_amount = self.max_buy_amount * self.max_buy_stocks
         total_profit_rate = (total_profit_amount / investment_amount) * 100
-        print(f"\n투자금: {investment_amount:,.0f}원, 총 수익금: {total_profit_amount:,.0f}원, 최종 수익률: {total_profit_rate:.1f}%")
+        print(f"\n투자금: {investment_amount:,.0f}원")
+        print(f"총 수익금: {total_profit_amount:,.0f}원")
+        print(f"최종 수익률: {total_profit_rate:.1f}%")
+        gain_loss_rate = round(num_gain_stocks / num_loss_stocks, 2) if num_loss_stocks > 0 else 0.0
+        print(f"손익비: {gain_loss_rate}")
+
+        self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount, gain_loss_rate)
         return total_profit_rate
 
-    def _plot_daily_profits2(self, start_date, end_date, daily_profits: List[Tuple[datetime, float, int, int]]):
+    def _plot_daily_profits2(self, start_date, end_date, daily_profits: List[Tuple[datetime, float, int, int]], gain_loss_rate: float):
         """
         Function to plot daily profit amount as a graph.
         - Y-axis: Total profit amount (blue line)
@@ -193,7 +197,7 @@ class QuantBacktesting:
             ax1.axhline(y, color='gray', linestyle='--', linewidth=0.5, alpha=0.7)
         # 수익금의 마지막 값 텍스트로 추가
         last_profit = profits[-1]
-        ax1.text(dates[-1], last_profit + 100000, f"{last_profit:,.0f}원", fontsize=9, verticalalignment='bottom')
+        ax1.text(dates[-1], last_profit + 100000, f"{last_profit:,.0f}원 / 손익비: {gain_loss_rate}", fontsize=10, verticalalignment='bottom')
 
         # KOSPI 지수 (빨간 선)
         ax2 = ax1.twinx()
