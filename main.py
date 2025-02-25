@@ -57,8 +57,9 @@ class JjalJjalE:
         print(f"◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
         if not holdings:
-            print("보유 종목조회에 실패 했습니다.")
+            print("보유 종목조회이 없습니다.")
             return
+
         for ticker, details in holdings.items():
             profit_rate = float(details['profit_rate'])
             print(f"    {ticker} {details['name']} 수익률: {profit_rate:.1f}%")
@@ -167,6 +168,7 @@ class JjalJjalE:
                 if ticker_daily_data is None:
                     print(f"{func_name} {ticker} {name} ERROR: 주가 데이터 조회 중 오류 발생하여 10초 대기")
                     self.logger.error(f"{func_name} {ticker} {name} ERROR: 주가 데이터 조회 중 오류 발생하여 10초 대기")
+                    await self._send_telegram_message(f"ERROR: {name} 주가 데이터 조회 중 오류 발생하여 10초 대기")
                     sleep(10)
                     continue
 
@@ -199,8 +201,10 @@ class JjalJjalE:
                             profit_amount, profit_rate = result
                             daily_total_profit_amount += profit_amount
                             num_sell_stocks += 1
+                            self.logger.info(f"{func_name} SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                             await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
                         else:
+                            self.logger.error(f"{func_name} SELL {name} ERROR 매도 실패!!")
                             await self._send_telegram_message(f"SELL {name} ERROR 매도 실패!!")
 
                 # 매수 시작히기 전에 보유 종목 업데이트
@@ -217,8 +221,10 @@ class JjalJjalE:
                             result = self._execute_buy(ticker, name, curr_price, holdings)
                             if result is not None:
                                 buy_price, buy_quantity = result
+                                self.logger.info(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
                                 await self._send_telegram_message(f"BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
                             else:
+                                self.logger.error(f"{func_name} BUY {name} ERROR 매수 실패!!")
                                 await self._send_telegram_message(f"BUY {name} ERROR 매수 실패!!")
 
         print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
