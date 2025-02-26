@@ -157,7 +157,9 @@ class JjalJjalE:
                 sleep(1)
                 # 매시 정각이 되면 텔레그램으로 heartbeat 메시지 전송
                 if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 3:
-                    await self._send_telegram_message(f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+                    msg = f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+                    msg += f"보유종목 수: {len(holdings)}개"
+                    await self._send_telegram_message(msg)
                 # 9시부터 3시 15분까지는 보유주식이 있으면 매도 신호 체크
                 if __is_sell_time__() and (not holdings or ticker not in holdings):
                     continue
