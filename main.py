@@ -101,6 +101,7 @@ class JjalJjalE:
         db = StockDB()
         stock_data = db.get_stock_data(all_tickers, start_date, end_date)
         stock_df = db.convert_db_data_to_df(stock_data)
+
         # 날짜가 차이나는 만큼 데이터를 업데이트
         last_date = stock_df.index.max().strftime("%Y%m%d")
         if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
@@ -134,6 +135,7 @@ class JjalJjalE:
 
         def __is_sell_time__() -> bool:
             return datetime.now().hour < 15 or (datetime.now().hour >= 15 and datetime.now().minute < 15)
+
         def __is_buy_time__() -> bool:
             return datetime.now().hour >= 15 and datetime.now().minute >= 15
 
@@ -145,6 +147,7 @@ class JjalJjalE:
                 continue
             else:
                 break
+
         is_update_holdings_at_buy_time = False
         num_sell_stocks = 0
         await self._send_telegram_message(f"Strategy1 Start!")
@@ -161,14 +164,14 @@ class JjalJjalE:
                     msg += f"보유종목 수: {len(holdings)}개"
                     await self._send_telegram_message(msg)
                 # 9시부터 3시 15분까지는 보유주식이 있으면 매도 신호 체크
-                if __is_sell_time__() and (not holdings or ticker not in holdings):
-                    continue
+            
                 # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
-                if __is_buy_time__() and ticker in holdings:
-                    continue
+            
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
-                if len(ticker_daily_data) < 320: # 60주 이동평균을 계산하기 위해 320일 이상의 데이터가 필요
-                    continue
+                if len(ticker_daily_data) < 32: # 60주 이동평균을 계산하기 위해 320일 이상의 데이터가 필요
+                    print(f"{func_name} {ticker} {name} ERROR: 주가 데이터가 320일 이상이 필요합니다.")
+                    self.logger.error(f"{func_name} {ticker} {name} ERROR: 주가 데이터가 320일 이상이 필요합니다.")
+                    
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:
                     print(f"{func_name} {ticker} {name} ERROR: 주가 데이터 조회 중 오류 발생하여 10초 대기")
@@ -227,6 +230,8 @@ class JjalJjalE:
                             else:
                                 self.logger.error(f"{func_name} BUY {name} ERROR 매수 실패!!")
                                 await self._send_telegram_message(f"BUY {name} ERROR 매수 실패!!")
+                    else:
+                        self.logger.info(f"{func_name} {ticker} {name} 매수 신호 없음")
 
         print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
         self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
@@ -366,7 +371,6 @@ class JjalJjalE:
         # curr_data가 {} 빈 딕셔너리일 경우 None으로 반환
         if not curr_data:
             return None
-        self.logger.info(f"{func_name} {ticker} {name} update current stock data: {curr_data}")
         
         # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
         curr_data['ticker'] = ticker
@@ -386,6 +390,8 @@ class JjalJjalE:
         new_row = pd.DataFrame([curr_data])
         new_row.set_index('date', inplace=True)
         ticker_daily_data = pd.concat([ticker_daily_data, new_row])
+        print(f"{func_name} {ticker} {name} update current stock data")
+        self.logger.info(f"{func_name} {ticker} {name} update current stock data: {curr_data}")
         return ticker_daily_data
 
 async def main_menu():

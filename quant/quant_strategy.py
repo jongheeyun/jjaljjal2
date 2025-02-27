@@ -56,7 +56,6 @@ class QuantStrategy:
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
         price_above_w_60ma = self._is_last_close_above_weekly_60ma()
-        disparity_ratio_5ma_under_110 = self._check_disparity_ratio(5) < 110
         disparity_ratio_60ma_under_120 = self._check_disparity_ratio(60) < 120
 
         '''
@@ -464,7 +463,6 @@ class QuantStrategy:
         self.daily_data["d_10_ma"] = self.daily_data["close"].rolling(window=10).mean()
         self.daily_data["d_20_ma"] = self.daily_data["close"].rolling(window=20).mean()
         self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
-        self.daily_data["d_120_ma"] = self.daily_data["close"].rolling(window=120).mean()
         return self.daily_data
     
     def _create_weekly_data(self) -> pd.DataFrame:
