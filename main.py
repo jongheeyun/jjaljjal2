@@ -26,8 +26,8 @@ class JjalJjalE:
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.all_tickers = self.kospi_tickers + self.kosdaq_tickers
-        self.amount_per_stock = 4_000_000
-        self.max_num_buy_stocks = 10
+        self.amount_per_stock = 2_000_000
+        self.max_num_buy_stocks = 15
 
     ######################################################
     # Public Methods
@@ -116,8 +116,8 @@ class JjalJjalE:
         # 보유 종목 조회
         daily_total_profit_amount = 0
         holdings = self.ls_openapi.get_holding_stocks()
-        print(f"{func_name} Holding Stocks")
-        self.logger.info(f"{func_name} Holding Stocks")
+        print(f"{func_name} Holding Stocks: {holdings}")
+        self.logger.info(f"{func_name} Holding Stocks: {holdings}")
         # holding가 {}라면 보유 종목이 없다는 메시지 출력
         if not holdings:
             print(f"{func_name} 보유 종목이 없습니다.")
@@ -161,11 +161,15 @@ class JjalJjalE:
                 # 매시 정각이 되면 텔레그램으로 heartbeat 메시지 전송
                 if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 3:
                     msg = f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-                    msg += f"보유종목 수: {len(holdings)}개"
                     await self._send_telegram_message(msg)
-                # 9시부터 3시 15분까지는 보유주식이 있으면 매도 신호 체크
-            
-                # 3시 15분부터 보유주식이 아니라면 매수 신호 체크
+
+                # 3시 15분까지: 보유 종목이 아니면 다음 종목으로 넘어감
+                if __is_sell_time__() and (len(holdings) == 0 or ticker not in holdings):
+                    continue
+
+                # 3시 15분부터: 보유주식이라면 다음 종목으로 넘어감
+                if __is_buy_time__() and (len(holdings) > 0 and ticker in holdings):
+                    continue
             
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
                 if len(ticker_daily_data) < 32: # 60주 이동평균을 계산하기 위해 320일 이상의 데이터가 필요
@@ -222,12 +226,16 @@ class JjalJjalE:
                     buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
                     if strategy1_signal == "BUY" and buy_signal:
                         if len(holdings) < self.max_num_buy_stocks:
-                            result = self._execute_buy(ticker, name, curr_price, holdings)
-                            if result is not None:
-                                buy_price, buy_quantity = result
+                            result = self._execute_buy(ticker, name, curr_price)
+                            if result:
+                                holdings = self.ls_openapi.get_holding_stocks()
+                                buy_price = holdings[ticker]['price']
+                                buy_quantity = holdings[ticker]['quantity']
+                                print(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
                                 self.logger.info(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
                                 await self._send_telegram_message(f"BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
                             else:
+                                print(f"{func_name} BUY {name} ERROR 매수 실패!!")
                                 self.logger.error(f"{func_name} BUY {name} ERROR 매수 실패!!")
                                 await self._send_telegram_message(f"BUY {name} ERROR 매수 실패!!")
                     else:
@@ -309,7 +317,7 @@ class JjalJjalE:
         self.logger.info(f"{func_name} SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
         return profit_amount, profit_rate
 
-    def _execute_buy(self, ticker: str, name: str, curr_price: float, holdings: dict) -> tuple:
+    def _execute_buy(self, ticker: str, name: str, curr_price: float) -> bool:
         """
         매수 로직을 처리하는 메서드
         Args:
@@ -319,13 +327,15 @@ class JjalJjalE:
             holdings (dict): 보유 주식 정보
         """
         func_name = inspect.currentframe().f_code.co_name
+
         # ls_openapi로 매수 체결을 요청
         quantity = int(self.amount_per_stock / curr_price)
         buy_result = self.ls_openapi.order_stock(ticker, curr_price, quantity, "2", "03")
         if not buy_result:
             print(f"{func_name} ERROR {ticker} {name} buy_result is invalid: {buy_result}")
             self.logger.error(f"{func_name} {ticker} {name} buy_result is invalid: {buy_result}")
-            return None # Exit the function if buy_result is invalid
+            return False
+
         print(f"{func_name} {ticker} {name} buy_result: {buy_result}")
         self.logger.info(f"{func_name} {ticker} {name} buy_result: {buy_result}")
 
@@ -338,22 +348,7 @@ class JjalJjalE:
             if buy_order_status['ordrem'] == 0:
                 break
 
-        sleep(1)
-        holdings = self.ls_openapi.get_holding_stocks()
-        '''
-        holdings[ticker] = {
-            'name': name,
-            'price': account_holdings[ticker]['price'],
-            'quantity': account_holdings[ticker]['quantity']
-        }
-        '''
-        # Print buy information
-        buy_price = holdings[ticker]['price']
-        buy_quantity = holdings[ticker]['quantity']
-        holdings_count = len(holdings)
-        print(f"{func_name} \033[92m[BUY]\033[0m {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주 보유종목 수: {holdings_count}")
-        self.logger.info(f"{func_name} BUY {ticker} {name} 평단가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주 보유종목 수: {holdings_count}")
-        return buy_price, buy_quantity
+        return True
         
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame):
         """
