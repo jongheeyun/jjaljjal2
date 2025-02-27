@@ -27,7 +27,7 @@ class JjalJjalE:
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.all_tickers = self.kospi_tickers + self.kosdaq_tickers
         self.amount_per_stock = 2_000_000
-        self.max_num_buy_stocks = 15
+        self.max_num_buy_stocks = 10
 
     ######################################################
     # Public Methods
@@ -341,10 +341,11 @@ class JjalJjalE:
 
         # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
-            sleep(2)
+            sleep(1)
             buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="2", sortgb="1", ord_no=buy_result['ord_no'])
             print(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
+            sleep(1)
             if buy_order_status['ordrem'] == 0:
                 break
 
