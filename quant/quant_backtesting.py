@@ -90,7 +90,7 @@ class QuantBacktesting:
                 continue
             prev_date = dates[i - 1]
 
-            print(f"date: {date}")
+            print(f"\n{date}")
 
             for ticker in test_stock_tickers:
                 try:
@@ -145,14 +145,16 @@ class QuantBacktesting:
                 color = "\033[91m"  # Red color for positive profit
             else:
                 color = "\033[94m"  # Blue color for negative profit
-            print(f"오늘 총 수익금: {color}{total_profit_amount:,.0f}원\033[0m\n")
+            investment_amount = self.max_buy_amount * self.max_buy_stocks
+            total_profit_rate = (total_profit_amount / investment_amount) * 100
+            print(f"오늘까지 수익률: {color}{total_profit_rate:,.2f}%\033[0m")
 
         # 투자금 대비 수익률 계산
         investment_amount = self.max_buy_amount * self.max_buy_stocks
         total_profit_rate = (total_profit_amount / investment_amount) * 100
         print(f"\n투자금: {investment_amount:,.0f}원")
-        print(f"총 수익금: {total_profit_amount:,.0f}원")
-        print(f"최종 수익률: {total_profit_rate:.1f}%")
+        print(f"최총 수익금: {total_profit_amount:,.0f}원")
+        print(f"최종 수익률: {total_profit_rate:.2f}%")
         gain_loss_rate = round(num_gain_stocks / num_loss_stocks, 2) if num_loss_stocks > 0 else 0.0
         print(f"손익비: {gain_loss_rate}")
 
@@ -197,7 +199,7 @@ class QuantBacktesting:
             ax1.axhline(y, color='gray', linestyle='--', linewidth=0.5, alpha=0.7)
         # 수익금의 마지막 값 텍스트로 추가
         last_profit = profits[-1]
-        result_text = f"수익률: {total_profit_rate}% / 손익비: {gain_loss_rate}"
+        result_text = f"수익률: {total_profit_rate:.2f}% / 손익비: {gain_loss_rate}"
         ax1.text(dates[-1], last_profit + 100000, result_text, fontsize=10, verticalalignment='bottom')
 
         # KOSPI 지수 (빨간 선)
