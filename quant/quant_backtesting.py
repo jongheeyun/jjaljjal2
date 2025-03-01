@@ -66,9 +66,9 @@ class QuantBacktesting:
         screener = StockScreener()
         kosdaq150_tickers = screener.get_n_kosdaq150_tickers(80)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
-        kospi200_tickers = screener.get_n_kospi200_tickers(2)
+        kospi200_tickers = screener.get_n_kospi200_tickers(50)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
-        test_stock_tickers = kospi200_tickers + kosdaq150_tickers
+        test_stock_tickers = kosdaq150_tickers + kospi200_tickers
         # kospi200 종목 수와 kosdaq150 종목 수 출력
         print(f"[종목 후보 수] kospi: {len(kospi200_tickers)}, kosdaq: {len(kosdaq150_tickers)}")
 
@@ -88,7 +88,7 @@ class QuantBacktesting:
             date = dates[i]
             if date < datetime.strptime(self.start_date, "%Y%m%d"):
                 continue
-            prev_date = dates[i-1]
+            prev_date = dates[i - 1]
 
             print(f"date: {date}")
 
@@ -156,10 +156,10 @@ class QuantBacktesting:
         gain_loss_rate = round(num_gain_stocks / num_loss_stocks, 2) if num_loss_stocks > 0 else 0.0
         print(f"손익비: {gain_loss_rate}")
 
-        self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount, gain_loss_rate)
+        self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount, total_profit_rate, gain_loss_rate)
         return total_profit_rate
 
-    def _plot_daily_profits2(self, start_date, end_date, daily_profits: List[Tuple[datetime, float, int, int]], gain_loss_rate: float):
+    def _plot_daily_profits2(self, start_date, end_date, daily_profits, total_profit_rate, gain_loss_rate):
         """
         Function to plot daily profit amount as a graph.
         - Y-axis: Total profit amount (blue line)
@@ -169,6 +169,8 @@ class QuantBacktesting:
             start_date (str): Start date of the backtesting period in "YYYYMMDD" format.
             end_date (str): End date of the backtesting period in "YYYYMMDD" format.
             daily_profits (List[Tuple[datetime, float, int, int]]): List of tuples (date, profit amount, num_loss_stocks, num_gain_stocks).
+            total_profit_rate (float): Total profit rate (%).
+            gain_loss_rate (float): Gain-loss rate.
         """
         if not daily_profits:
             self.logger.warning("No profit data to plot")
@@ -195,7 +197,8 @@ class QuantBacktesting:
             ax1.axhline(y, color='gray', linestyle='--', linewidth=0.5, alpha=0.7)
         # 수익금의 마지막 값 텍스트로 추가
         last_profit = profits[-1]
-        ax1.text(dates[-1], last_profit + 100000, f"{last_profit:,.0f}원 / 손익비: {gain_loss_rate}", fontsize=10, verticalalignment='bottom')
+        result_text = f"수익률: {total_profit_rate}% / 손익비: {gain_loss_rate}"
+        ax1.text(dates[-1], last_profit + 100000, result_text, fontsize=10, verticalalignment='bottom')
 
         # KOSPI 지수 (빨간 선)
         ax2 = ax1.twinx()

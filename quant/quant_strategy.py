@@ -45,17 +45,30 @@ class QuantStrategy:
         stoch_sell_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "SELL").any()
         stoch_trend = not stoch_sell_signal and stoch_slow["Stoch_K"].iloc[-1] < 90
 
-        # MACD Osillilator 상승 추세 확인
+        # RSI 추세: 3일 연속 RSI가 상승하고, 70 이하인지 확인
+        rsi_trend = False
+        rsi = self._cal_rsi(14)
+        rsi_values = rsi.iloc[-3:].values
+        all_below_70 = all(rsi_values[i] < 70 for i in range(len(rsi_values)))
+        all_rise = all(rsi_values[i] > rsi_values[i-1] for i in range(1, len(rsi_values)))
+        if all_below_70 and all_rise:
+            rsi_trend = True
+
+        # MACD Osillilator 추세: 3일 연속 상승 확인
         macd_osc = self._cal_macd_oscillator(12, 26, 9)
         macd_osc_values = np.round(macd_osc.iloc[-3:].values, 1)
         macd_osc_trend = False
         if macd_osc_values[-1] >= 0:
             macd_osc_trend = all(macd_osc_values[i] > macd_osc_values[i-1] for i in range(1, len(macd_osc_values)))
         
+        # 이동평균선 추세 확인
         price_above_d_60ma = self._is_last_close_above_daily_60ma()
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
         price_above_w_60ma = self._is_last_close_above_weekly_60ma()
+
+        # 이격도 확인
+        disparity_ratio_5ma_under_105 = self._check_disparity_ratio(5) < 105
         disparity_ratio_60ma_under_120 = self._check_disparity_ratio(60) < 120
 
         '''
@@ -65,17 +78,15 @@ class QuantStrategy:
             min_close_last_30days = False
         '''
 
-        # Ignore conditions
-        #stoch_trend = True
-
         signal = None
-        if (stoch_trend and
-            macd_osc_trend and
+        if (macd_osc_trend and
+            rsi_trend and
+            #stoch_trend and
             price_above_d_60ma and
             price_above_d_5ma and
             price_above_w_60ma and
             price_above_w_5ma and
-            #disparity_ratio_5ma_under_110 and
+            #disparity_ratio_5ma_under_105 and
             disparity_ratio_60ma_under_120 and
             True):
             signal = "BUY"
@@ -336,6 +347,13 @@ class QuantStrategy:
         
         return self.daily_data
 
+    def _cal_rsi(self, period=14) -> pd.Series:
+        """
+        ta-lib을 사용하여 RSI 지표를 계산하는 함수
+        """
+        self.daily_data["RSI"] = ta.RSI(self.daily_data["close"], timeperiod=period)
+        return self.daily_data["RSI"]
+
 
     def _cal_macd_oscillator(self, short_span = 10, long_span = 20, signal_span = 9) -> pd.Series:
         """
@@ -367,10 +385,10 @@ class QuantStrategy:
             int: 이동평균선과 현재가격 간의 이격도. 계산할 수 없는 경우 999 반환
         """
         curr_price = self.daily_data["close"].iloc[-1]
-        d_5ma = self.daily_data[f"d_{days}_ma"].iloc[-1]
-        if pd.isna(curr_price) or pd.isna(d_5ma) or d_5ma == 0:
+        days_ma = self.daily_data[f"d_{days}_ma"].iloc[-1]
+        if pd.isna(curr_price) or pd.isna(days_ma) or days_ma== 0:
             return 999
-        return int(curr_price / d_5ma * 100)
+        return int(curr_price / days_ma * 100)
 
     def _is_last_close_above_weekly_60ma(self) -> bool:
         '''
