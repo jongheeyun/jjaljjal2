@@ -95,8 +95,6 @@ class QuantBacktesting:
             for ticker in test_stock_tickers:
                 try:
                     daily_data = test_stock_df[test_stock_df['ticker'] == ticker]
-                    if len(daily_data) < 60:
-                        continue
                     curr_data = daily_data.loc[date]
                     prev_data = daily_data.loc[prev_date]
                     curr_price = curr_data['close']

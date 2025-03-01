@@ -25,15 +25,15 @@ class JjalJjalE:
         self.t_bot = Bot(token=self.T_BOT_TOKEN)
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
-        self.all_tickers = self.kospi_tickers + self.kosdaq_tickers
-        self.amount_per_stock = 2_000_000
+        self.all_tickers = self.kosdaq_tickers + self.kospi_tickers
+        self.amount_per_stock = 1_000_000
         self.max_num_buy_stocks = 10
 
     ######################################################
     # Public Methods
     ######################################################
 
-    def update_recent_stock_data(self, recent_days: int=1):
+    def update_recent_all_stock_data(self, recent_days: int=1):
         """
         최근 주가 데이터를 DB에 저장하는 메서드
         Args:
@@ -79,10 +79,10 @@ class JjalJjalE:
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
+        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
         kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(80)
-        kospi_tickers = self.screener.get_n_kospi200_tickers(2)
-        all_tickers_and_names = kospi_tickers + kosdaq_tickers
-        all_tickers = [ticker for ticker, name in all_tickers_and_names]
+        sel_tickers_and_names = kosdaq_tickers + kospi_tickers 
+        sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
         print(f"{func_name} Start!")
         self.logger.info(f"{func_name} Start!")
 
@@ -96,10 +96,10 @@ class JjalJjalE:
             sleep(60)
 
         self.ls_openapi = ls_api.LSSecurityOpenAPI() # 매매 시작 전에 토큰 발급
+        start_date = (datetime.now() - timedelta(weeks=65)).strftime("%Y%m%d") # 60주이평선 고려
         end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
-        start_date = (datetime.strptime(end_date, "%Y%m%d") - timedelta(days=450)).strftime("%Y%m%d")
         db = StockDB()
-        stock_data = db.get_stock_data(all_tickers, start_date, end_date)
+        stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
         stock_df = db.convert_db_data_to_df(stock_data)
 
         # 날짜가 차이나는 만큼 데이터를 업데이트
@@ -107,8 +107,8 @@ class JjalJjalE:
         if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
             print(f"{func_name} 데이터가 최신이 아닙니다. 데이터를 업데이트합니다.")
             days_diff = (datetime.now() - datetime.strptime(last_date, "%Y%m%d")).days - 1
-            self.update_recent_stock_data(days_diff)
-            stock_data = db.get_stock_data(all_tickers, start_date, end_date)
+            self.update_recent_all_stock_data(days_diff)
+            stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
             stock_df = db.convert_db_data_to_df(stock_data)
         db.close()
         await self._send_telegram_message(f"종목 데이터 업데이트 완료")
@@ -116,9 +116,6 @@ class JjalJjalE:
         # 보유 종목 조회
         daily_total_profit_amount = 0
         holdings = self.ls_openapi.get_holding_stocks()
-        print(f"{func_name} Holding Stocks: {holdings}")
-        self.logger.info(f"{func_name} Holding Stocks: {holdings}")
-        # holding가 {}라면 보유 종목이 없다는 메시지 출력
         if not holdings:
             print(f"{func_name} 보유 종목이 없습니다.")
             self.logger.info(f"{func_name} 보유 종목이 없습니다.")
@@ -126,12 +123,12 @@ class JjalJjalE:
         else:
             for ticker, details in holdings.items():
                 profit_rate = float(details['profit_rate'])
-                print(f"{func_name} Name: {details['name']}, "
-                    f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']:,.0f}주, "
-                    f"Profit Rate: {profit_rate:.1f}%")
-                self.logger.info(f"{func_name} Name: {details['name']}, "
-                    f"Price: {details['price']:,.0f}원, Quantity: {details['quantity']:,.0f}주, "
-                    f"Profit Rate: {profit_rate:.1f}%")
+                print(f"{func_name} Name: {details['name']} / "
+                    f"{details['price']:,.0f}원 / {details['quantity']:,.0f}주, "
+                    f"{profit_rate:.1f}%")
+                self.logger.info(f"{func_name} {details['name']} / "
+                    f"{details['price']:,.0f}원 / {details['quantity']:,.0f}주, "
+                    f"{profit_rate:.1f}%")
 
         def __is_sell_time__() -> bool:
             return datetime.now().hour < 15 or (datetime.now().hour >= 15 and datetime.now().minute < 15)
@@ -150,21 +147,28 @@ class JjalJjalE:
 
         is_update_holdings_at_buy_time = False
         num_sell_stocks = 0
+        sell_cnt_log = 0
         await self._send_telegram_message(f"Strategy1 Start!")
         while True:
             # 3시 20분에 매매 종료
             if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute > 20):
                 break
 
-            for ticker, name in all_tickers_and_names:
+            for ticker, name in sel_tickers_and_names:
                 sleep(1)
-                # 매시 정각이 되면 텔레그램으로 heartbeat 메시지 전송
+                # 매시 정각이 되면 보유종목 정보를 업데이트하고 heartbeat 메시지 전송
                 if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 3:
+                    holdings = self.ls_openapi.get_holding_stocks()
                     msg = f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
                     await self._send_telegram_message(msg)
 
                 # 3시 15분까지: 보유 종목이 아니면 다음 종목으로 넘어감
                 if __is_sell_time__() and (len(holdings) == 0 or ticker not in holdings):
+                    sell_cnt_log += 1
+                    if sell_cnt_log % 1000 == 0:
+                        print(f"{func_name} 매도할 종목이 없습니다.")
+                        self.logger.info(f"{func_name} 매도할 종목이 없습니다.")
+                        sell_cnt_log = 0
                     continue
 
                 # 3시 15분부터: 보유주식이라면 다음 종목으로 넘어감
@@ -172,9 +176,10 @@ class JjalJjalE:
                     continue
             
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
-                if len(ticker_daily_data) < 32: # 60주 이동평균을 계산하기 위해 320일 이상의 데이터가 필요
-                    print(f"{func_name} {ticker} {name} ERROR: 주가 데이터가 320일 이상이 필요합니다.")
-                    self.logger.error(f"{func_name} {ticker} {name} ERROR: 주가 데이터가 320일 이상이 필요합니다.")
+                if len(ticker_daily_data) < 300: # 60주 이평선을 고려하여 300일 이상 데이터가 필요
+                    print(f"{func_name} {ticker} {name} 주가 데이터가 300일 미만입니다.")
+                    self.logger.info(f"{func_name} {ticker} {name} 주가 데이터가 300일 미만입니다.")
+                    continue
                     
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:

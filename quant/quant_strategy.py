@@ -380,6 +380,10 @@ class QuantStrategy:
         '''
         last_week = self.weekly_data.iloc[-1]
         last_close = self.daily_data["close"].iloc[-1]
+
+        # 60주 이동평균선이 NaN인지 확인
+        if pd.isna(last_week["w_60_ma"]):
+            return False
         return last_close > last_week["w_60_ma"]
 
 
@@ -391,6 +395,9 @@ class QuantStrategy:
         """
         close_last_day = self.daily_data["close"].iloc[-1]
         daily_5ma = self.daily_data["close"].rolling(window=5).mean().iloc[-1]  # 5일 이동평균
+        # 5일 이동평균선이 NaN인 경우 False 반환
+        if pd.isna(daily_5ma):
+            return False
         return close_last_day < daily_5ma * 0.98  # 2% 더 낮은지 확인
 
 

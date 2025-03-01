@@ -271,7 +271,6 @@ class LSSecurityOpenAPI:
                         'quantity': holding["janqty"],
                         'profit_rate': holding["sunikrt"]
                     }
-                print(f"{func_name} 보유종목 조회: {holdings}")
                 self.logger.info(f"{func_name} 보유종목 조회: {holdings}")
                 return holdings
             else:
