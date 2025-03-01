@@ -46,7 +46,7 @@ class QuantStrategy:
         stoch_trend = not stoch_sell_signal and stoch_slow["Stoch_K"].iloc[-1] < 90
 
         # MACD Osillilator 상승 추세 확인
-        macd_osc = self._cal_macd_oscillator(10, 20, 9)
+        macd_osc = self._cal_macd_oscillator(12, 26, 9)
         macd_osc_values = np.round(macd_osc.iloc[-3:].values, 1)
         macd_osc_trend = False
         if macd_osc_values[-1] >= 0:
