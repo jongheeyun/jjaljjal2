@@ -40,10 +40,8 @@ class JjalJjalE:
             recent_days (int): 최근 몇 일간의 데이터를 조회할지 결정하는 인자
         """
         for (ticker, name) in self.all_tickers:
-            print(f"{ticker} - {name}")
             price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
             self.db.store_stock_data(price_data)
-            print(price_data)
         self.db.close()
         print("최근 주식 정보가 업데이트되었습니다.")
 
@@ -74,27 +72,24 @@ class JjalJjalE:
         print("외국인 현물 순매수 확인 완료")
         await self._send_telegram_image(market_trend.future_index_trend())
         print("외국인 선물 순매수 확인 완료")
-
         print("시장 추세 확인 완료")
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
-        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
         kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(80)
+        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
         sel_tickers_and_names = kosdaq_tickers + kospi_tickers 
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
-        print(f"{func_name} Start!")
-        self.logger.info(f"{func_name} Start!")
 
         if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >=31):
             print(f"{func_name} 마감 시간입니다. 종료합니다.")
             return
-        
+
+        await self._print_logger_telegram(f"{func_name} Start!")
+
         # 8시 30분에 데이터 업데이트
         while datetime.now().hour < 8 or (datetime.now().hour == 8 and datetime.now().minute < 30):
-            print(f"{func_name} Waiting for market open: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             sleep(60)
-
         self.ls_openapi = ls_api.LSSecurityOpenAPI() # 매매 시작 전에 토큰 발급
         start_date = (datetime.now() - timedelta(weeks=65)).strftime("%Y%m%d") # 60주이평선 고려
         end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
@@ -105,30 +100,18 @@ class JjalJjalE:
         # 날짜가 차이나는 만큼 데이터를 업데이트
         last_date = stock_df.index.max().strftime("%Y%m%d")
         if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
-            print(f"{func_name} 데이터가 최신이 아닙니다. 데이터를 업데이트합니다.")
             days_diff = (datetime.now() - datetime.strptime(last_date, "%Y%m%d")).days - 1
             self.update_recent_all_stock_data(days_diff)
             stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
             stock_df = db.convert_db_data_to_df(stock_data)
+            await self._print_logger_telegram(f"{func_name} 주가 데이터 업데이트 완료")
         db.close()
-        await self._send_telegram_message(f"종목 데이터 업데이트 완료")
 
         # 보유 종목 조회
         daily_total_profit_amount = 0
         holdings = self.ls_openapi.get_holding_stocks()
         if not holdings:
-            print(f"{func_name} 보유 종목이 없습니다.")
-            self.logger.info(f"{func_name} 보유 종목이 없습니다.")
-            await self._send_telegram_message(f"보유 종목이 없습니다.")
-        else:
-            for ticker, details in holdings.items():
-                profit_rate = float(details['profit_rate'])
-                print(f"{func_name} Name: {details['name']} / "
-                    f"{details['price']:,.0f}원 / {details['quantity']:,.0f}주, "
-                    f"{profit_rate:.1f}%")
-                self.logger.info(f"{func_name} {details['name']} / "
-                    f"{details['price']:,.0f}원 / {details['quantity']:,.0f}주, "
-                    f"{profit_rate:.1f}%")
+            await self._print_logger_telegram(f"{func_name} 보유 종목이 없습니다.")
 
         def __is_sell_time__() -> bool:
             return datetime.now().hour < 15 or (datetime.now().hour >= 15 and datetime.now().minute < 15)
@@ -137,21 +120,18 @@ class JjalJjalE:
             return datetime.now().hour >= 15 and datetime.now().minute >= 15
 
         # 9시부터 매매 시작
-        while True:
-            if datetime.now().hour < 9:
-                print(f"{func_name} Waiting for market open: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-                sleep(60)
-                continue
-            else:
-                break
+        while datetime.now().hour < 9:
+            self._print_logger(f"{func_name} 9시까지 대기")
+            sleep(60)
 
         is_update_holdings_at_buy_time = False
         num_sell_stocks = 0
         sell_cnt_log = 0
-        await self._send_telegram_message(f"Strategy1 Start!")
+        await self._print_logger_telegram(f"{func_name} 트레이딩 시작!!")
         while True:
             # 3시 20분에 매매 종료
             if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute > 20):
+                await self._print_logger_telegram(f"{func_name} 트레이딩 종료!!")
                 break
 
             for ticker, name in sel_tickers_and_names:
@@ -160,14 +140,13 @@ class JjalJjalE:
                 if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 3:
                     holdings = self.ls_openapi.get_holding_stocks()
                     msg = f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-                    await self._send_telegram_message(msg)
+                    await self._print_logger_telegram(msg)
 
                 # 3시 15분까지: 보유 종목이 아니면 다음 종목으로 넘어감
                 if __is_sell_time__() and (len(holdings) == 0 or ticker not in holdings):
                     sell_cnt_log += 1
                     if sell_cnt_log % 1000 == 0:
-                        print(f"{func_name} 매도할 종목이 없습니다.")
-                        self.logger.info(f"{func_name} 매도할 종목이 없습니다.")
+                        self._print_logger(f"{func_name} 매도할 종목이 없습니다.")
                         sell_cnt_log = 0
                     continue
 
@@ -177,22 +156,18 @@ class JjalJjalE:
             
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
                 if len(ticker_daily_data) < 300: # 60주 이평선을 고려하여 300일 이상 데이터가 필요
-                    print(f"{func_name} {ticker} {name} 주가 데이터가 300일 미만입니다.")
-                    self.logger.info(f"{func_name} {ticker} {name} 주가 데이터가 300일 미만입니다.")
+                    self._print_logger(f"{func_name} {name} 주가 데이터가 300일 미만입니다.")
                     continue
                     
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:
-                    print(f"{func_name} {ticker} {name} ERROR: 주가 데이터 조회 중 오류 발생하여 10초 대기")
-                    self.logger.error(f"{func_name} {ticker} {name} ERROR: 주가 데이터 조회 중 오류 발생하여 10초 대기")
-                    await self._send_telegram_message(f"ERROR: {name} 주가 데이터 조회 중 오류 발생하여 10초 대기")
+                    await self._print_logger_telegram(f"{func_name} {name} 주가 데이터 업데이트 실패")
                     sleep(10)
                     continue
 
                 quant = QuantStrategy(ticker, name, ticker_daily_data)
                 strategy1_signal = quant.strategy1()
-                print(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
-                self.logger.info(f"{func_name} {ticker} {name} strategy1 signal: {strategy1_signal}")
+                self._print_logger(f"{func_name} {name} 전략1: {strategy1_signal}")
                 
                 curr_price = ticker_daily_data.iloc[-1]['close']
                 curr_high = ticker_daily_data.iloc[-1]['high']
@@ -214,11 +189,9 @@ class JjalJjalE:
                             profit_amount, profit_rate = result
                             daily_total_profit_amount += profit_amount
                             num_sell_stocks += 1
-                            self.logger.info(f"{func_name} SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
-                            await self._send_telegram_message(f"SELL {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}%")
+                            await self._print_logger_telegram(f"{func_name} 매도 {name} 수익률: {profit_rate:.1f}%")
                         else:
-                            self.logger.error(f"{func_name} SELL {name} ERROR 매도 실패!!")
-                            await self._send_telegram_message(f"SELL {name} ERROR 매도 실패!!")
+                            await self._print_logger_telegram(f"{func_name} 매도 {name} ERROR 매도 실패!")
 
                 # 매수 시작히기 전에 보유 종목 업데이트
                 if __is_buy_time__() and is_update_holdings_at_buy_time == False:
@@ -229,33 +202,22 @@ class JjalJjalE:
                 # 매수 
                 if __is_buy_time__() and ticker not in holdings:
                     buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
-                    if strategy1_signal == "BUY" and buy_signal:
-                        if len(holdings) < self.max_num_buy_stocks:
-                            result = self._execute_buy(ticker, name, curr_price)
-                            if result:
-                                holdings = self.ls_openapi.get_holding_stocks()
-                                buy_price = holdings[ticker]['price']
-                                buy_quantity = holdings[ticker]['quantity']
-                                print(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
-                                self.logger.info(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
-                                await self._send_telegram_message(f"BUY {name} 매수가: {buy_price:,.0f}원 수량: {buy_quantity:,.0f}주")
-                            else:
-                                print(f"{func_name} BUY {name} ERROR 매수 실패!!")
-                                self.logger.error(f"{func_name} BUY {name} ERROR 매수 실패!!")
-                                await self._send_telegram_message(f"BUY {name} ERROR 매수 실패!!")
-                    else:
-                        self.logger.info(f"{func_name} {ticker} {name} 매수 신호 없음")
+                    buy_condition = strategy1_signal == "BUY" and buy_signal and len(holdings) < self.max_num_buy_stocks
+                    if buy_condition:
+                        result = self._execute_buy(ticker, name, curr_price)
+                        if result:
+                            holdings = self.ls_openapi.get_holding_stocks()
+                            buy_price = holdings[ticker]['price']
+                            await self._print_logger_telegram(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원")
+                        else:
+                            await self._print_logger_telegram(f"{func_name} BUY {name} ERROR 매수 실패!!")
 
-        print(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
-        self.logger.info(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
-        await self._send_telegram_message(f"💫 오늘 수익금: {daily_total_profit_amount:,.0f}원 매도 종목 수: {num_sell_stocks}")
+        await self._print_logger_telegram(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
         # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수)
         with open("daily_profit_amount.csv", "a") as f:
             f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks}\n")
         
-        await self.check_market_trend()
-
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
         func_name = inspect.currentframe().f_code.co_name
@@ -394,6 +356,15 @@ class JjalJjalE:
         print(f"{func_name} {ticker} {name} update current stock data")
         self.logger.info(f"{func_name} {ticker} {name} update current stock data: {curr_data}")
         return ticker_daily_data
+
+    async def _print_logger_telegram(self, message: str):
+        print(message)
+        self.logger.info(message)
+        await self._send_telegram_message(message)
+
+    def _print_logger(self, message: str):
+        print(message)
+        self.logger.info(message)
 
 async def main_menu():
     while True:

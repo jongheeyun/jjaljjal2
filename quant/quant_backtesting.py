@@ -37,24 +37,33 @@ class QuantBacktesting:
 
     def _backtest(self) -> float:
         '''
-        Execute backtesting for the strategy
-            Invest in up to max_buy_stocks stocks (1/max_buy_stocks per stock)
-            FOR (from begin_date to end_date):
-                FOR (each ticker):
-                    - If not held and conditions are met, buy
-                        - QuantStrategy.strategy1() returns "BUY"
-                    - If held and conditions are met, sell
-                        - QuantStrategy.strategy1() returns "SELL"
-                        - Sell if current price drops more than 2% from the initial buy price (stop-loss)
-                        - Sell if current price drops more than 3% from the previous day's close
-                        - Calculate profit for sold stocks
-                - Calculate daily account profit
-                - Calculate cumulative profit
-            Plot cumulative profit as a graph and save as a PNG file
-            Return cumulative profit for the period from begin_date to end_date
-        
+        Execute backtesting for a trading strategy by simulating buy/sell decisions on historical stock data.
+        Algorithm:
+            1. Setup initial portfolio with empty holdings
+            2. Get test universe of stocks from KOSDAQ150 and KOSPI200 indices
+            3. Load historical price data for test stocks
+            4. For each trading day:
+                - For each stock in test universe:
+                    a. If stock is in holdings:
+                        - Check sell signals (strategy1 or stop-loss)
+                        - Sell if signals triggered, calculate profit/loss
+                    b. If stock not in holdings and portfolio not full:
+                        - Check buy signals (strategy1 and price conditions)
+                        - Buy if signals triggered
+            5. Track daily portfolio value and profits
+            6. Calculate final performance metrics:
+                - Total profit/loss amount and percentage
+                - Win/loss ratio
+                - Plot equity curve
+                float: Total cumulative profit/loss percentage over the backtest period
+        Key Features:
+            - Implements position sizing (max stocks and amount per position)
+            - Stop-loss triggers (2% per position, 3% on daily gap down)
+            - Transaction costs factored in (1%)
+            - Tracks both winning and losing trades
+            - Visualizes performance with equity curve
         Returns:
-            float: Cumulative profit (%)
+            - float: Cumulative profit (%)
         '''
         # Initial setup
         holdings = {}  # {ticker: {'buy_price': price, 'quantity': qty}}
