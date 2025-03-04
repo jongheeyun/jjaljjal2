@@ -207,6 +207,7 @@ class MarketTrend:
         2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
         '''
         fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
+        fundamentals = fundamentals[fundamentals['PBR'] > 0] 
 
         data = ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
         data.reset_index(inplace=True)
@@ -215,22 +216,29 @@ class MarketTrend:
         plt.figure(figsize=(12, 5))  # 그래프 크기 조정
 
         fig, ax1 = plt.subplots(figsize=(14, 5))
-        ax1.set_ylabel('PBR', color='green', fontsize=8)
-        ax1.tick_params(axis='y', labelcolor='green', labelsize=8)
+        ax1.set_ylabel('PBR', color='green', fontsize=9)
+        ax1.tick_params(axis='y', labelcolor='green', labelsize=9)
 
         # PBR 그래프 (왼쪽 y축)
         ax1.plot(data['날짜'], data['PBR'], label='PBR', color='green')
+        # 마지막 그래프 끝에 PBR 값 표시
+        ax1.text(data['날짜'].iloc[-1], data['PBR'].iloc[-1], f"{data['PBR'].iloc[-1]:.2f}", 
+                fontsize=9, color='green', ha='left', va='center')
 
         # data 종가 그래프 (오른쪽 y축)
         ax2 = ax1.twinx()
         ax2.plot(data['날짜'], data['종가'], label='Close', color='red')
-        ax2.set_ylabel(f'{market_type} Close', color='red', fontsize=8)
-        ax2.tick_params(axis='y', labelcolor='red', labelsize=8)
+        ax2.set_ylabel(f'{market_type} Close', color='red', fontsize=9)
+        ax2.tick_params(axis='y', labelcolor='red', labelsize=9)
+        # 마지막 그래프 끝에 종가 값 표시
+        ax2.text(data['날짜'].iloc[-1], data['종가'].iloc[-1], f"{int(data['종가'].iloc[-1])}",
+                fontsize=9, color='red', ha='left', va='center')
 
         fig.tight_layout()
 
-        plt.title(f'{market_type} PBR Trends', fontsize=10)
-        plt.xlabel('Date', fontsize=8)
+        title = f'{market_type} PBR Trends ({data["날짜"].iloc[0].strftime("%Y.%m.%d")} - {data["날짜"].iloc[-1].strftime("%Y.%m.%d")})'
+        plt.title(title, fontsize=9)
+        plt.xlabel('Date', fontsize=9)
         plt.grid(True)
 
         # 타이틀이 짤리지 않도록 여백 조정
@@ -316,7 +324,7 @@ class MarketTrend:
         """
         image_path = "future_index_trend.png"
 
-        future_index_data = self.ls_openapi.get_investor_trade_trends("futures", "amnt", "day", 120)
+        future_index_data = self.ls_openapi.get_investor_trade_trends("futures", "amnt", "day", 90)
 
         data = pd.DataFrame.from_dict(future_index_data, orient='index')
         data.index = pd.to_datetime(data.index, format='%Y%m%d')
@@ -335,24 +343,28 @@ class MarketTrend:
         end = data.index[-1].strftime('%Y%m%d')
         kospi200 = stock.get_index_ohlcv_by_date(start, end, market_code)
 
-        # 막대 그래프 그리기
+        # KOSPI200 그래프 그리기
         fig, ax1 = plt.subplots(figsize=(15, 6))
         data['foreign_net_buy'] = data['foreign_net_buy'].astype(int)
-        ax1.plot(kospi200.index, kospi200['종가'], label='KOSPI200 종가', color='green')
-        ax1.set_ylabel('KOSPI200 종가', color='green')
+        ax1.plot(kospi200.index, kospi200['종가'], label='KOSPI200', color='green')
+        ax1.set_ylabel('KOSPI200', color='green')
         ax1.tick_params(axis='y', labelcolor='green')
         ax1.legend(loc='upper left')
         ax1.grid(True)
 
-        # 외국인 순매수 금액 막대 그래프 추가 (오른쪽 Y축)
+        # 외국인 순매수 금액과 누적 금액 (오른쪽 Y축)
         ax2 = ax1.twinx()
+        # 순매수 금액 막대 그래프
         ax2.bar(data.index, data['foreign_net_buy'], label='외국인 순매수', 
-            color=['red' if x > 0 else 'blue' for x in data['foreign_net_buy']], alpha=0.5)
-        ax2.set_ylabel('외국인 순매수 금액(억)', color='blue')
+            color=['red' if x > 0 else 'blue' for x in data['foreign_net_buy']], alpha=0.2)
+        # 순매수 누적 금액 선 그래프
+        ax2.plot(data.index, data['foreign_net_buy'].cumsum(), label='외국인 선물 순매수 누적', color='purple')
+        
+        ax2.set_ylabel('외국인 순매수/누적 금액(억)', color='blue')
         ax2.tick_params(axis='y', labelcolor='blue')
         ax2.axhline(0, color='black', linestyle='-', linewidth=2)  # 0원에 굵은 가로줄 추가
         ax2.legend(loc='upper right')
-
+    
         # '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다'를 노트로 남겨줘
         plt.text(0.5, 1.05, 
             '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다', 
