@@ -101,10 +101,11 @@ class JjalJjalE:
         last_date = stock_df.index.max().strftime("%Y%m%d")
         if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
             days_diff = (datetime.now() - datetime.strptime(last_date, "%Y%m%d")).days - 1
-            self.update_recent_all_stock_data(days_diff)
-            stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
-            stock_df = db.convert_db_data_to_df(stock_data)
-            await self._print_logger_telegram(f"{func_name} 주가 데이터 업데이트 완료")
+            if days_diff > 0:
+                self.update_recent_all_stock_data(days_diff)
+                stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
+                stock_df = db.convert_db_data_to_df(stock_data)
+                await self._print_logger_telegram(f"{func_name} 주가 데이터 업데이트 완료")
         db.close()
 
         # 보유 종목 조회
@@ -155,14 +156,13 @@ class JjalJjalE:
                     continue
             
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
-                if len(ticker_daily_data) < 300: # 60주 이평선을 고려하여 300일 이상 데이터가 필요
-                    self._print_logger(f"{func_name} {name} 주가 데이터가 300일 미만입니다.")
-                    continue
-                    
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:
                     await self._print_logger_telegram(f"{func_name} {name} 주가 데이터 업데이트 실패")
                     sleep(10)
+                    continue
+                if len(ticker_daily_data) < 300: # 60주 이평선을 고려하여 300일 이상 데이터가 필요
+                    await self._print_logger_telegram(f"{func_name} {name} 주가 데이터 부족 (300일)")
                     continue
 
                 quant = QuantStrategy(ticker, name, ticker_daily_data)
@@ -193,7 +193,7 @@ class JjalJjalE:
                         else:
                             await self._print_logger_telegram(f"{func_name} 매도 {name} ERROR 매도 실패!")
 
-                # 매수 시작히기 전에 보유 종목 업데이트
+                # 매수 시작하기 전에 보유 종목 업데이트
                 if __is_buy_time__() and is_update_holdings_at_buy_time == False:
                     holdings = self.ls_openapi.get_holding_stocks()
                     is_update_holdings_at_buy_time = True
@@ -353,8 +353,7 @@ class JjalJjalE:
         new_row = pd.DataFrame([curr_data])
         new_row.set_index('date', inplace=True)
         ticker_daily_data = pd.concat([ticker_daily_data, new_row])
-        print(f"{func_name} {ticker} {name} update current stock data")
-        self.logger.info(f"{func_name} {ticker} {name} update current stock data: {curr_data}")
+        self._print_logger(f"{name}: 현재 주가 정보 업데이트")
         return ticker_daily_data
 
     async def _print_logger_telegram(self, message: str):
