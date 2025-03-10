@@ -21,8 +21,8 @@ class JjalJjalE:
         self.logger = logging_config.get_logger("jjaljjal2")
         self.db = StockDB()
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
-        self.screener = StockScreener()
         self.t_bot = Bot(token=self.T_BOT_TOKEN)
+        self.screener = StockScreener()
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.all_tickers = self.kosdaq_tickers + self.kospi_tickers
@@ -64,14 +64,21 @@ class JjalJjalE:
 
     async def check_market_trend(self):
         market_trend = MarketTrend(self.ls_openapi)
-        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
+        #await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
         print("KOSPI 시장 추세 확인 완료")
-        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
+        #await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
         print("KOSDAQ 시장 추세 확인 완료")
-        await self._send_telegram_image(market_trend.foreign_net_buying_amount())
+        #await self._send_telegram_image(market_trend.foreign_net_buying_amount())
         print("외국인 현물 순매수 확인 완료")
-        await self._send_telegram_image(market_trend.future_index_trend())
+        #await self._send_telegram_image(market_trend.future_index_trend())
         print("외국인 선물 순매수 확인 완료")
+        tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
+        today_high_vulume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
+        for stock in today_high_vulume_stocks:
+            _, name, url = stock
+            tele_msg += f"{name} {url}\n"
+        await self._send_telegram_message(tele_msg)
+        print("고거래량 종목 확인 완료")
         print("시장 추세 확인 완료")
 
     async def execute_strategy1(self):

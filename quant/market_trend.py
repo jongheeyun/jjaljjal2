@@ -248,6 +248,35 @@ class MarketTrend:
         plt.close()
         return image_path
 
+    def high_volume_today_stocks(self, tickers) -> str:
+        """
+        거래량이 높은 종목 조회
+        Args:
+            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+        Returns:
+            (str, str, str): 종목코드, 종목명, 네이버증권의 종목 페이지 URL
+        """
+        ticker_list = []
+        for (ticker, _) in tickers:
+            ticker_list.append(ticker)
+
+        db = StockDB()
+        end_date = datetime.now().date()
+        start_date = (end_date - timedelta(days=30)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+        data_df = self._convert_db_to_df(stock_data)
+
+        high_volume_stocks = []
+        # 지난 20일 평균 거래량 보다 오늘의 거래량이 5배 이상인 경우
+        for ticker, name in tickers:
+            # 마지막 날은 제외하고 평균 거래량 계산
+            volume_mean = data_df[data_df['ticker'] == ticker].iloc[:-1]['volume'].mean()
+            today_volume = data_df[data_df['ticker'] == ticker].iloc[-1]['volume']
+            if today_volume > volume_mean * 5:
+                high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+        return high_volume_stocks
+
 
     # 그래프 저장 함수
     def foreign_net_buying_amount(self) -> str:
