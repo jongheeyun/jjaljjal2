@@ -64,13 +64,13 @@ class JjalJjalE:
 
     async def check_market_trend(self):
         market_trend = MarketTrend(self.ls_openapi)
-        #await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
+        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
         print("KOSPI 시장 추세 확인 완료")
-        #await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
+        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
         print("KOSDAQ 시장 추세 확인 완료")
-        #await self._send_telegram_image(market_trend.foreign_net_buying_amount())
+        await self._send_telegram_image(market_trend.foreign_net_buying_amount())
         print("외국인 현물 순매수 확인 완료")
-        #await self._send_telegram_image(market_trend.future_index_trend())
+        await self._send_telegram_image(market_trend.future_index_trend())
         print("외국인 선물 순매수 확인 완료")
         tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
         today_high_vulume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
