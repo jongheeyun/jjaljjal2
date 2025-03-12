@@ -64,22 +64,59 @@ class JjalJjalE:
 
     async def check_market_trend(self):
         market_trend = MarketTrend(self.ls_openapi)
-        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
-        print("KOSPI 시장 추세 확인 완료")
-        await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
-        print("KOSDAQ 시장 추세 확인 완료")
-        await self._send_telegram_image(market_trend.foreign_net_buying_amount())
-        print("외국인 현물 순매수 확인 완료")
-        await self._send_telegram_image(market_trend.future_index_trend())
-        print("외국인 선물 순매수 확인 완료")
-        tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
-        today_high_vulume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
-        for stock in today_high_vulume_stocks:
-            _, name, url = stock
-            tele_msg += f"{name} {url}\n"
-        await self._send_telegram_message(tele_msg)
-        print("고거래량 종목 확인 완료")
-        print("시장 추세 확인 완료")
+        while True:
+            print("\n시장 추세 확인 옵션:")
+            print("1. KOSPI 시장 추세 확인")
+            print("2. KOSDAQ 시장 추세 확인")
+            print("3. 외국인 현물 순매수 확인")
+            print("4. 외국인 선물 순매수 확인")
+            print("5. 오늘의 고거래량 종목 확인")
+            print("6. 모두 확인하기")
+            print("99. 종료")
+            option = input("옵션 숫자를 입력하세요: ").strip()
+
+            if option == '1':
+                await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
+                print("KOSPI 시장 추세 확인 완료")
+            elif option == '2':
+                await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
+                print("KOSDAQ 시장 추세 확인 완료")
+            elif option == '3':
+                await self._send_telegram_image(market_trend.foreign_net_buying_amount())
+                print("외국인 현물 순매수 확인 완료")
+            elif option == '4':
+                await self._send_telegram_image(market_trend.future_index_trend())
+                print("외국인 선물 순매수 확인 완료")
+            elif option == '5':
+                tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
+                today_high_vulume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
+                for stock in today_high_vulume_stocks:
+                    _, name, url = stock
+                    tele_msg += f"{name} {url}\n"
+                await self._send_telegram_message(tele_msg)
+                print("고거래량 종목 확인 완료")
+            elif option == '6':
+                await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
+                print("KOSPI 시장 추세 확인 완료")
+                await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
+                print("KOSDAQ 시장 추세 확인 완료")
+                await self._send_telegram_image(market_trend.foreign_net_buying_amount())
+                print("외국인 현물 순매수 확인 완료")
+                await self._send_telegram_image(market_trend.future_index_trend())
+                print("외국인 선물 순매수 확인 완료")
+                tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
+                today_high_vulume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
+                for stock in today_high_vulume_stocks:
+                    _, name, url = stock
+                    tele_msg += f"{name} {url}\n"
+                await self._send_telegram_message(tele_msg)
+                print("고거래량 종목 확인 완료")
+                print("모든 시장 추세 확인 완료")
+            elif option == '99':
+                print("시장 추세 확인 종료.")
+                break
+            else:
+                print("잘못된 입력입니다. 다시 시도하세요.")
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
