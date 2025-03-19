@@ -262,6 +262,15 @@ class JjalJjalE:
         with open("daily_profit_amount.csv", "a") as f:
             f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks}\n")
         
+        # 보유 종목이 있다면 보유 종목의 네이버 증권 페이지 링크 전송
+        if len(holdings) > 0:
+            tele_msg = "💰 보유 종목\n"
+            for ticker, details in holdings.items():
+                name = details['name']
+                url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
+                tele_msg += f"{name} {url}\n"
+            await self._send_telegram_message(tele_msg)
+        
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
         func_name = inspect.currentframe().f_code.co_name
