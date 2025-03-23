@@ -248,6 +248,95 @@ class MarketTrend:
         plt.close()
         return image_path
 
+    def rs_trend(self, kospi_tickers, kosdaq_tickers):
+        """
+        상대강도(RS)를 계산하고 csv 파일로 저장 (PyKRX 사용)
+            KOSPI, KOSDAQ 종목별로 상대강도를 계산.
+            1주, 1개월, 3개월, 6개월, 1년 상대강도 추세를 계산.
+            csv 파일 컬럼은 종목명, 1주, 1개월, 3개월, 6개월, 1년 상대강도.
+        Args:
+            kospi_tickers (List[Tuple[str, str]]): KOSPI 종목코드와 종목명 리스트
+            kosdaq_tickers (List[Tuple[str, str]]): KOSDAQ 종목코드와 종목명 리스트
+        """
+        '''
+        ohlvc is DataFrame:
+                    시가      고가       저가      종가      거래량        거래대금
+        날짜
+        2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
+        2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
+        2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
+        '''
+
+        rs_all = [('종목명', 'ticker', '1개월', '3개월', '6개월', '1년')]
+
+        # KOSPI/KOSDAQ 종목별 상대강도 계산
+        KOSPI_MARKET_CODE = "1001"
+        KOSDAQ_MARKET_CODE = "2001"
+        today = datetime.now().strftime("%Y%m%d")
+        # today가 주말인 경우 오늘 날짜를 금요일로 변경
+        if datetime.today().weekday() == 5:  # 토요일
+            today = (datetime.today() - timedelta(days=1)).strftime("%Y%m%d")
+        elif datetime.today().weekday() == 6:  # 일요일
+            today = (datetime.today() - timedelta(days=2)).strftime("%Y%m%d")
+        kospi_today= stock.get_index_ohlcv(today, today, KOSPI_MARKET_CODE)['종가'].iloc[-1]
+        kosdaq_today= stock.get_index_ohlcv(today, today, KOSDAQ_MARKET_CODE)['종가'].iloc[-1]
+        for i in range(2):
+            market_code = KOSPI_MARKET_CODE if i == 0 else KOSDAQ_MARKET_CODE
+            tickers = kospi_tickers if i == 0 else kosdaq_tickers
+            index_today = kospi_today if i == 0 else kosdaq_today
+            for (ticker, name) in tickers:
+                # ticker의 종가 데이터 가져오기
+                ticker_today = stock.get_market_ohlcv_by_date(today, today, ticker)['종가'].iloc[-1]
+
+                def calculate_rs_score(period_days):
+                    period_ago = (datetime.now() - timedelta(days=period_days)).strftime("%Y%m%d")
+                    # period_ago가 주말인 경우 금요일로 변경
+                    period_ago_date = datetime.strptime(period_ago, "%Y%m%d")
+                    if period_ago_date.weekday() == 5:  # 토요일
+                        period_ago = (period_ago_date - timedelta(days=1)).strftime("%Y%m%d")
+                    elif period_ago_date.weekday() == 6:  # 일요일
+                        period_ago = (period_ago_date - timedelta(days=2)).strftime("%Y%m%d")
+                    index_period_ago = stock.get_index_ohlcv(period_ago, period_ago, market_code)['종가'].iloc[-1]
+                    ticker_period_ago = stock.get_market_ohlcv_by_date(period_ago, period_ago, ticker)['종가'].iloc[-1]
+                    ticker_return = ((ticker_today - ticker_period_ago) / ticker_period_ago) * 100
+                    index_return = ((index_today - index_period_ago) / index_period_ago) * 100
+                    rs = round(ticker_return / index_return, 2) if index_return != 0 else None
+                    if rs == None:
+                        return 0
+                    score = 0
+                    if ticker_return > 0 and index_return > 0:
+                        if period_days == 30:
+                            rs = rs * 1.4
+                        elif period_days == 90:
+                            rs = rs * 1.3
+                        elif period_days == 180:
+                            rs = rs * 1.2
+                        elif period_days == 365:
+                            rs = rs * 1.1
+                        score = 30 + rs
+                    elif ticker_return > 0 and index_return < 0:
+                        if period_days == 30:
+                            score = 80 + ticker_return + abs(index_return)
+                        elif period_days == 90:
+                            score = 75 + ticker_return + abs(index_return)
+                        elif period_days == 180:
+                            score = 70 + ticker_return + abs(index_return)
+                        elif period_days == 365:
+                            score = 65 + ticker_return + abs(index_return)
+                    return round(score, 2)
+
+                rs_1month = calculate_rs_score(30)
+                rs_3month = calculate_rs_score(90)
+                rs_6month = calculate_rs_score(180)
+                rs_1year = calculate_rs_score(365)
+
+                rs_all.append((name, ticker, rs_1month, rs_3month, rs_6month, rs_1year))
+
+        # csv 파일로 저장 (Excel에서 한글이 깨지지 않도록 utf-8-sig로 인코딩)
+        with open('rs_trend.csv', 'w', encoding='utf-8-sig') as f:
+            for rs in rs_all:
+                f.write(','.join(map(str, rs)) + '\n')
+
     def high_volume_today_stocks(self, tickers) -> str:
         """
         거래량이 높은 종목 조회

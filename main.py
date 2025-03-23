@@ -71,7 +71,8 @@ class JjalJjalE:
             print("3. 외국인 현물 순매수 확인")
             print("4. 외국인 선물 순매수 확인")
             print("5. 오늘의 고거래량 종목 확인")
-            print("6. 모두 확인하기")
+            print("6. RS 추세 확인")
+            print("9. 모두 확인하기")
             print("99. 종료")
             option = input("옵션 숫자를 입력하세요: ").strip()
 
@@ -96,6 +97,9 @@ class JjalJjalE:
                 await self._send_telegram_message(tele_msg)
                 print("고거래량 종목 확인 완료")
             elif option == '6':
+                market_trend.rs_trend(self.kospi_tickers, self.kosdaq_tickers)
+                print("RS 추세 확인 완료")
+            elif option == '9':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
                 print("KOSPI 시장 추세 확인 완료")
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
@@ -270,7 +274,7 @@ class JjalJjalE:
                 url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
                 tele_msg += f"{name} {url}\n"
             await self._send_telegram_message(tele_msg)
-        
+
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
         func_name = inspect.currentframe().f_code.co_name
