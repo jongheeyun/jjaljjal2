@@ -442,7 +442,7 @@ async def main_menu():
             days = input("업데이트 할 일수를 입력하세요 (0: DB를 새로 업데이트): ")
             days = int(days) if days else 1
             jje = JjalJjalE()
-            jje.update_recent_stock_data(days)
+            jje.update_recent_all_stock_data(days)
         elif choice == '3':
             jje = JjalJjalE()
             await jje.check_market_trend()

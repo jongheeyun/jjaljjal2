@@ -252,8 +252,8 @@ class MarketTrend:
         """
         상대강도(RS)를 계산하고 csv 파일로 저장 (PyKRX 사용)
             KOSPI, KOSDAQ 종목별로 상대강도를 계산.
-            1주, 1개월, 3개월, 6개월, 1년 상대강도 추세를 계산.
-            csv 파일 컬럼은 종목명, 1주, 1개월, 3개월, 6개월, 1년 상대강도.
+            1개월, 3개월, 6개월, 1년 상대강도 추세를 계산.
+            csv 파일 컬럼은 종목명, 1개월, 3개월, 6개월, 1년 상대강도.
         Args:
             kospi_tickers (List[Tuple[str, str]]): KOSPI 종목코드와 종목명 리스트
             kosdaq_tickers (List[Tuple[str, str]]): KOSDAQ 종목코드와 종목명 리스트
@@ -278,8 +278,8 @@ class MarketTrend:
             today = (datetime.today() - timedelta(days=1)).strftime("%Y%m%d")
         elif datetime.today().weekday() == 6:  # 일요일
             today = (datetime.today() - timedelta(days=2)).strftime("%Y%m%d")
-        kospi_today= stock.get_index_ohlcv(today, today, KOSPI_MARKET_CODE)['종가'].iloc[-1]
-        kosdaq_today= stock.get_index_ohlcv(today, today, KOSDAQ_MARKET_CODE)['종가'].iloc[-1]
+        kospi_today = stock.get_index_ohlcv(today, today, KOSPI_MARKET_CODE)['종가'].iloc[-1]
+        kosdaq_today = stock.get_index_ohlcv(today, today, KOSDAQ_MARKET_CODE)['종가'].iloc[-1]
         for i in range(2):
             market_code = KOSPI_MARKET_CODE if i == 0 else KOSDAQ_MARKET_CODE
             tickers = kospi_tickers if i == 0 else kosdaq_tickers
@@ -298,32 +298,26 @@ class MarketTrend:
                         period_ago = (period_ago_date - timedelta(days=2)).strftime("%Y%m%d")
                     index_period_ago = stock.get_index_ohlcv(period_ago, period_ago, market_code)['종가'].iloc[-1]
                     ticker_period_ago = stock.get_market_ohlcv_by_date(period_ago, period_ago, ticker)['종가'].iloc[-1]
+
+                    # ticker의 상승률
                     ticker_return = ((ticker_today - ticker_period_ago) / ticker_period_ago) * 100
+                    # index의 상승률
                     index_return = ((index_today - index_period_ago) / index_period_ago) * 100
-                    rs = round(ticker_return / index_return, 2) if index_return != 0 else None
-                    if rs == None:
-                        return 0
-                    score = 0
-                    if ticker_return > 0 and index_return > 0:
-                        if period_days == 30:
-                            rs = rs * 1.4
-                        elif period_days == 90:
-                            rs = rs * 1.3
-                        elif period_days == 180:
-                            rs = rs * 1.2
-                        elif period_days == 365:
-                            rs = rs * 1.1
-                        score = 30 + rs
-                    elif ticker_return > 0 and index_return < 0:
-                        if period_days == 30:
-                            score = 80 + ticker_return + abs(index_return)
-                        elif period_days == 90:
-                            score = 75 + ticker_return + abs(index_return)
-                        elif period_days == 180:
-                            score = 70 + ticker_return + abs(index_return)
-                        elif period_days == 365:
-                            score = 65 + ticker_return + abs(index_return)
-                    return round(score, 2)
+
+                    # rs는 ticker의 종가가 index 보다 얼마나 강한지 상대 강도를 나타낸다.
+                    rs = 0
+                    if ticker_return > 0:
+                        rs = ticker_return - index_return
+                    # 기간별로 rs에 가중치를 부여한다.
+                    if period_days == 30:
+                        rs = rs * 1.4
+                    elif period_days == 90:
+                        rs = rs * 1.3
+                    elif period_days == 180:
+                        rs = rs * 1.2
+                    elif period_days == 365:
+                        rs = rs * 1.1
+                    return round(rs, 1)
 
                 rs_1month = calculate_rs_score(30)
                 rs_3month = calculate_rs_score(90)
