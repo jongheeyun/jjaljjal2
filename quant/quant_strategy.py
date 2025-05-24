@@ -26,11 +26,10 @@ class QuantStrategy:
         '''
         전략1을 적용하는 함수
         Buy condition:
-            - Stochastic slow 매수 신호
-            - MACD Oscillator 상승 추세
-            - 종가가 60일 이동평균선 보다 위에 있고
-            - 종가가 5일 이동평균선 보다 위에 있음
-            - 종가가 주봉 5주 이동평균선 보다 위에 있음
+            - 현재가가 5주 이평선 이상이고 60주 이평선 돌파
+            - MACD OSC가 3일간 음수 영역에서 상승하고 2일간 양수 영역으로 전환하여 상승 
+            - 60일 이동평균선 이격도가 20% 이하
+            - 3일 연속 RSI가 상승하고, 70 이하
         Sell condition:
             - 종가가 5일 이동평균선 아래에 있음
             - 3일 연속 종가가 하락
@@ -38,12 +37,6 @@ class QuantStrategy:
             str: "BUY" or "SELL"
         '''
         #print(f"\n[ST1] ticker: {self.ticker} {self.daily_data.index[-1]}")
-
-        # FixMe: Stocastic slow 매수 신호 확인
-        stoch_slow = self._cal_stochastic_slow(P=15, K=5, D=3)
-        #stoch_buy_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "BUY").any()
-        stoch_sell_signal = (stoch_slow["Stoch_Signal"].iloc[-3:-1] == "SELL").any()
-        stoch_trend = not stoch_sell_signal and stoch_slow["Stoch_K"].iloc[-1] < 90
 
         # RSI 추세: 3일 연속 RSI가 상승하고, 70 이하인지 확인
         rsi_trend = False
@@ -54,39 +47,38 @@ class QuantStrategy:
         if all_below_70 and all_rise:
             rsi_trend = True
 
-        # MACD Osillilator 추세: 3일 연속 상승 확인
+        # MACD Osillilator: 3일간 음수 영역에서 상승하고 2일간 양수 영역으로 전환하여 상승 
         macd_osc = self._cal_macd_oscillator(12, 26, 9)
-        macd_osc_values = np.round(macd_osc.iloc[-3:].values, 1)
+        macd_osc_values = np.round(macd_osc.iloc[-5:].values, 1)
         macd_osc_trend = False
-        if macd_osc_values[-1] >= 0:
-            macd_osc_trend = all(macd_osc_values[i] > macd_osc_values[i-1] for i in range(1, len(macd_osc_values)))
+        if (macd_osc_values[-1] > 0 and macd_osc_values[-2] > 0) and \
+           (macd_osc_values[-1] > macd_osc_values[-2]) and \
+           (macd_osc_values[-3] < 0 and macd_osc_values[-4] < 0 and macd_osc_values[-5] < 0) and \
+           (macd_osc_values[-3] > macd_osc_values[-4] and macd_osc_values[-4] > macd_osc_values[-5]):
+            macd_osc_trend = True
         
         # 이동평균선 추세 확인
-        price_above_d_60ma = self._is_last_close_above_daily_60ma()
         price_above_d_5ma = self._is_last_close_above_daily_5ma()
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
         price_above_w_60ma = self._is_last_close_above_weekly_60ma()
 
-        # 이격도 확인
-        disparity_ratio_5ma_under_105 = self._check_disparity_ratio(5) < 105
-        disparity_ratio_60ma_under_120 = self._check_disparity_ratio(60) < 120
+        # 오늘의 일봉 60일 이평선 값
+        today_d_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-1]
+        # 30일전 일봉 60일 이평선 값
+        thirty_days_ago_d_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-30]
+        # 오늘의 일봉 60일 이평선이 30일전 일봉 60일 이평선보다 높다면 True
+        d_60ma_trend = today_d_60ma > thirty_days_ago_d_60ma
 
-        '''
-        # 최근 30일 종가 중 최저가가 오늘 종가보다 20% 이상 낮다면 False -> 실패
-        min_close_last_30days = True
-        if self._min_close_last_30days() < self.daily_data['close'].iloc[-1] * 0.8:
-            min_close_last_30days = False
-        '''
+        # 이격도 확인
+        disparity_ratio_60ma_under_120 = self._check_disparity_ratio(60) < 120
 
         signal = None
         if (macd_osc_trend and
             rsi_trend and
-            #stoch_trend and
-            price_above_d_60ma and
             price_above_d_5ma and
-            price_above_w_60ma and
+            d_60ma_trend and
             price_above_w_5ma and
-            #disparity_ratio_5ma_under_105 and
+            price_above_w_60ma and
             disparity_ratio_60ma_under_120 and
             True):
             signal = "BUY"
@@ -95,11 +87,12 @@ class QuantStrategy:
         def strategy1_condition():
             func_name = inspect.currentframe().f_code.co_name
             conditions = [
-                f"Stoch: {stoch_trend}",
                 f"MacdOsc: {macd_osc_trend}",
-                f"d_60ma: {price_above_d_60ma}",
+                f"RSI: {rsi_trend}",
                 f"d_5ma: {price_above_d_5ma}",
                 f"w_5ma: {price_above_w_5ma}",
+                f"w_60ma: {price_above_w_60ma}",
+                f"disparity_ratio_60ma_under_120: {disparity_ratio_60ma_under_120}",
             ]
             print(f"{func_name} " + " | ".join(conditions))
             self.logger.info(f"{func_name} " + " | ".join(conditions))
@@ -109,22 +102,14 @@ class QuantStrategy:
             print(f"\n{func_name} Conditions {self.ticker} {self.name}")
             self.logger.info(f"{func_name} Conditions {self.ticker} {self.name}")
             strategy1_condition()
-            print(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
-            self.logger.info(f"{func_name} current price: {self.daily_data['close'].iloc[-1]}")
+            print(f"{func_name} current price: {self.daily_data['close'].iloc[-1].round(1)}")
+            self.logger.info(f"{func_name} current price: {self.daily_data['close'].iloc[-1].round(1)}")
             print(f"{func_name} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
             self.logger.info(f"{func_name} 5MA: {self.daily_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
-            print(f"{func_name} 60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
-            self.logger.info(f"{func_name} 60MA: {self.daily_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
             print(f"{func_name} W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
             self.logger.info(f"{func_name} W_5MA: {self.weekly_data['close'].rolling(window=5).mean().iloc[-1].round(1)}")
-            print(f"{func_name} MACD OSC values: {macd_osc_values[0:].round(1)}")
-            self.logger.info(f"{func_name} MACD OSC values: {macd_osc_values[0:].round(1)}")
-            print(f"{func_name} Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
-            self.logger.info(f"{func_name} Stoch_K: {self.daily_data['Stoch_K'].iloc[-3:].round(1)}")
-            print(f"{func_name} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
-            self.logger.info(f"{func_name} Stoch_D: {self.daily_data['Stoch_D'].iloc[-3:].round(1)}")
-            print(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}")
-            self.logger.info(f"{func_name} Stochastic signals: {stoch_slow['Stoch_Signal'].iloc[-3:]}\n")
+            print(f"{func_name} W_60MA: {self.weekly_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
+            self.logger.info(f"{func_name} W_60MA: {self.weekly_data['close'].rolling(window=60).mean().iloc[-1].round(1)}")
         if signal == "BUY" or signal == "SELL":
             #strategy1_debug_info()
             pass
@@ -179,29 +164,62 @@ class QuantStrategy:
             curr_price (float): 현재 주가
             buy_price (float): 매입가
             prev_close (float): 이전 종가
+        매도 조건:
+            손절가에 도달
+            60주 이평선 하회
+            20일 이평선 하회
+            3일 연속 하락하면서 5일 이평선 하회
+            5% 급락
         Returns:
             bool: 매도 신호 여부
         """
         func_name = inspect.currentframe().f_code.co_name
         sell_signal = False
-        is_under_daily_10ma = self.is_last_close_under_daily_10ma()
+        is_under_daily_10ma = self.is_last_close_under_daily_10ma(0.99)
+        is_under_weekly_60ma = self._is_last_close_under_weekly_60ma(0.99)
         reason = 0
 
-        if curr_price <= buy_price * 0.98:  # 2% stop-loss
+        # 손절가에 도달
+        if curr_price <= buy_price * 0.97:
             sell_signal = True
-            print(f"{func_name} {ticker} {name} 2% 손절 매도 신호")
-            self.logger.info(f"{func_name} {ticker} {name} 2% 손절 매도 신호")
+            print(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
             reason = 1
-        elif curr_price <= prev_close * 0.97:  # 3% drop from previous day's close
+        # 5% 급락
+        elif curr_price <= prev_close * 0.95:
             sell_signal = True
-            print(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
-            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 3% 하락 매도 신호")
+            print(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
             reason = 2
+        # 10일 이평선 1% 하회
         elif is_under_daily_10ma:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
             reason = 3
+        # 3일 연속 하락
+        elif self.daily_data["close"].iloc[-3] < self.daily_data["close"].iloc[-4] and \
+             self.daily_data["close"].iloc[-2] < self.daily_data["close"].iloc[-3] and \
+             self.daily_data["close"].iloc[-1] < self.daily_data["close"].iloc[-2]:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 3일 연속 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 3일 연속 하락 매도 신호")
+            reason = 4
+        # 2일 연속 일봉 5일 이동평균선 하회
+        elif self.daily_data["close"].iloc[-2] < self.daily_data["close"].rolling(window=5).mean().iloc[-2] and \
+             self.daily_data["close"].iloc[-1] < self.daily_data["close"].rolling(window=5).mean().iloc[-1]:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 2일 연속 일봉 5일 이동평균선 하회 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 2일 연속 일봉 5일 이동평균선 하회 매도 신호")
+            reason = 5
+        # 60주 이평선 1% 하회
+        '''
+        elif is_under_weekly_60ma:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
+            reason = 6
+        '''
         return (sell_signal, reason)
 
     def is_today_close_over_60ma(self) -> bool:
@@ -404,6 +422,17 @@ class QuantStrategy:
             return False
         return last_close > last_week["w_60_ma"]
 
+    def _is_last_close_under_weekly_60ma(self, offset=1.0) -> bool:
+        '''
+        마지막날 종가가 60주 이동평균선보다 아래에 있는지 확인하는 함수
+        Returns:
+            bool: 종가가 60주 이동평균선보다 높으면 True, 아니면 False
+        '''
+        last_week = self.weekly_data.iloc[-1]
+        last_close = self.daily_data["close"].iloc[-1]
+        if pd.isna(last_week["w_60_ma"]):
+            return False
+        return last_close < last_week["w_60_ma"] * offset
 
     def _is_last_close_below_daily_5ma(self) -> bool:
         """
@@ -429,7 +458,7 @@ class QuantStrategy:
         daily_5ma = self.daily_data["close"].rolling(window=5).mean().iloc[-1]  # 5일 이동평균
         return close_last_day >= daily_5ma
     
-    def is_last_close_under_daily_10ma(self) -> bool:
+    def is_last_close_under_daily_10ma(self, offset=1.0) -> bool:
         """
         마지막날 종가가 10일 이동평균선보다 위에 있는지 확인하는 함수
         Returns:
@@ -437,9 +466,19 @@ class QuantStrategy:
         """
         close_last_day = self.daily_data["close"].iloc[-1]
         daily_10ma = self.daily_data["close"].rolling(window=10).mean().iloc[-1]
-        return close_last_day < daily_10ma
+        return close_last_day < daily_10ma * offset
 
-    def _is_last_close_above_daily_10ma(self) -> bool:
+    def is_last_close_under_daily_20ma(self, offset=1.0) -> bool:
+        """
+        마지막날 종가가 20일 이동평균선보다 위에 있는지 확인하는 함수
+        Returns:
+            bool: 종가가 20일 이동평균선보다 높으면 True, 아니면 False
+        """
+        close_last_day = self.daily_data["close"].iloc[-1]
+        daily_20ma = self.daily_data["close"].rolling(window=20).mean().iloc[-1]
+        return close_last_day < daily_20ma * offset
+
+    def _is_last_close_above_daily_10ma(self, offset=1.0) -> bool:
         """
         마지막날 종가가 10일 이동평균선보다 위에 있는지 확인하는 함수
         Returns:
@@ -447,7 +486,7 @@ class QuantStrategy:
         """
         close_last_day = self.daily_data["close"].iloc[-1]
         daily_10ma = self.daily_data["close"].rolling(window=10).mean().iloc[-1]
-        return close_last_day >= daily_10ma
+        return close_last_day >= daily_10ma * offset
 
     def _is_last_close_above_daily_60ma(self) -> bool:
         '''

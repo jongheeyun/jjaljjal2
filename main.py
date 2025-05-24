@@ -175,6 +175,7 @@ class JjalJjalE:
 
         is_update_holdings_at_buy_time = False
         num_sell_stocks = 0
+        num_profit_stocks = 0
         sell_cnt_log = 0
         await self._print_logger_telegram(f"{func_name} 트레이딩 시작!!")
         while True:
@@ -225,18 +226,15 @@ class JjalJjalE:
                 # 매도
                 if __is_sell_time__() and ticker in holdings:
                     buy_price = holdings[ticker]['price']
-                    sell_signal, _ = quant.check_sell_signal(
-                        ticker,
-                        name,
-                        curr_price,
-                        buy_price,
-                        prev_close)
+                    sell_signal, _ = quant.check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
                     if sell_signal:
                         result = self._execute_sell(ticker, holdings)
                         if result is not None:
                             profit_amount, profit_rate = result
                             daily_total_profit_amount += profit_amount
                             num_sell_stocks += 1
+                            if profit_rate > 0:
+                                num_profit_stocks += 1
                             await self._print_logger_telegram(f"{func_name} 매도 {name} 수익률: {profit_rate:.1f}%")
                         else:
                             await self._print_logger_telegram(f"{func_name} 매도 {name} ERROR 매도 실패!")
@@ -255,6 +253,7 @@ class JjalJjalE:
                         result = self._execute_buy(ticker, name, curr_price)
                         if result:
                             holdings = self.ls_openapi.get_holding_stocks()
+                            num_buy_stocks += 1
                             buy_price = holdings[ticker]['price']
                             await self._print_logger_telegram(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원")
                         else:
@@ -262,9 +261,9 @@ class JjalJjalE:
 
         await self._print_logger_telegram(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
-        # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수)
+        # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수, 수익 종목 수)
         with open("daily_profit_amount.csv", "a") as f:
-            f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks}\n")
+            f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks},{num_profit_stocks}\n")
         
         # 보유 종목이 있다면 보유 종목의 네이버 증권 페이지 링크 전송
         if len(holdings) > 0:

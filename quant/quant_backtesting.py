@@ -73,10 +73,10 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(80)
-        kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
-        kospi200_tickers = screener.get_n_kospi200_tickers(50)
+        kospi200_tickers = screener.get_n_kospi200_tickers(150)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
+        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(100)
+        kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kosdaq150_tickers + kospi200_tickers
         # kospi200 종목 수와 kosdaq150 종목 수 출력
         print(f"[종목 후보 수] kospi: {len(kospi200_tickers)}, kosdaq: {len(kosdaq150_tickers)}")
@@ -90,9 +90,8 @@ class QuantBacktesting:
         dates = test_stock_df.index.unique()
         date = None
 
-        num_loss_stocks = 0
-        num_gain_stocks = 0
-        num_buy_stocks = 0
+        num_sell_stocks = 0
+        num_profit_stocks = 0
         for i in range(1, len(dates)):
             date = dates[i]
             if date < datetime.strptime(self.start_date, "%Y%m%d"):
@@ -121,19 +120,14 @@ class QuantBacktesting:
                         sell_signal, reason = quant.check_sell_signal(ticker, "", curr_price, buy_price, prev_close)
                         if strategy_signal == "SELL" or sell_signal:
                             quantity = holdings[ticker]['quantity']
-                            if reason == 1:
-                                curr_price = buy_price * 0.97 # 2% 손절 + 1% 수수료
-                            elif reason == 2:
-                                curr_price = prev_close * 0.96 # 3% 급락 + 1% 수수료
                             profit = (curr_price - buy_price) / buy_price * 100
                             total_profit_amount += (curr_price - buy_price) * quantity
                             del holdings[ticker]
                             color_profit = "\033[91m" if profit > 0 else "\033[94m"
-                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m 매도가: {curr_price:,.0f}원 보유: {len(holdings)}")
-                            if profit <= 0:
-                                num_loss_stocks += 1
-                            else:
-                                num_gain_stocks += 1
+                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m 보유: {len(holdings)}, 이유: {reason}")
+                            num_sell_stocks += 1
+                            if profit > 0:
+                                num_profit_stocks += 1
                     else:
                         if len(holdings) < self.max_buy_stocks:
                             prev_close = prev_data['close']
@@ -144,33 +138,30 @@ class QuantBacktesting:
                                     'buy_price': curr_price,
                                     'quantity': quantity
                                 }
-                                num_buy_stocks += 1
-                                print(f"\033[91m[BUY]\033[0m {ticker} 매수가: {curr_price:,.0f}원 Holdings: {len(holdings)}")
+                                print(f"\033[91m[BUY]\033[0m {ticker} 매수가: {curr_price:,.0f}원, 보유: {len(holdings)}")
                 except KeyError:
                     self.logger.error(f"KeyError: {ticker} not found in data")
                     continue
-            daily_profits_amount.append((date, total_profit_amount, num_loss_stocks, num_gain_stocks))
             if total_profit_amount > 0:
                 color = "\033[91m"  # Red color for positive profit
             else:
                 color = "\033[94m"  # Blue color for negative profit
             investment_amount = self.max_buy_amount * self.max_buy_stocks
             total_profit_rate = (total_profit_amount / investment_amount) * 100
-            print(f"오늘까지 수익률: {color}{total_profit_rate:,.2f}%\033[0m")
+            daily_profits_amount.append((date, total_profit_rate, num_sell_stocks, num_profit_stocks))
+            print(f"오늘까지 수익률: {color}{total_profit_rate:,.1f}%\033[0m")
 
         # 투자금 대비 수익률 계산
         investment_amount = self.max_buy_amount * self.max_buy_stocks
         total_profit_rate = (total_profit_amount / investment_amount) * 100
-        print(f"\n투자금: {investment_amount:,.0f}원")
-        print(f"최총 수익금: {total_profit_amount:,.0f}원")
-        print(f"최종 수익률: {total_profit_rate:.2f}%")
-        gain_loss_rate = round(num_gain_stocks / num_loss_stocks, 2) if num_loss_stocks > 0 else 0.0
-        print(f"손익비: {gain_loss_rate}")
+        # 승률: 이익이 난 종목 수의 합계(num_profit_stocks) / 매도한 종목 수의 합계(num_sell_stocks)
+        win_rate = num_profit_stocks / num_sell_stocks * 100 if num_sell_stocks > 0 else 0
+        print(f"최종 수익률: {total_profit_rate:.1f}% / 승률: {win_rate:.1f}%")
 
-        self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount, total_profit_rate, gain_loss_rate)
+        self._plot_daily_profits2(self.start_date, self.end_date, daily_profits_amount, total_profit_rate, win_rate)
         return total_profit_rate
 
-    def _plot_daily_profits2(self, start_date, end_date, daily_profits, total_profit_rate, gain_loss_rate):
+    def _plot_daily_profits2(self, start_date, end_date, daily_profits, total_profit_rate, win_rate):
         """
         Function to plot daily profit amount as a graph.
         - Y-axis: Total profit amount (blue line)
@@ -181,7 +172,7 @@ class QuantBacktesting:
             end_date (str): End date of the backtesting period in "YYYYMMDD" format.
             daily_profits (List[Tuple[datetime, float, int, int]]): List of tuples (date, profit amount, num_loss_stocks, num_gain_stocks).
             total_profit_rate (float): Total profit rate (%).
-            gain_loss_rate (float): Gain-loss rate.
+            win_rate (float): Win rate (%).
         """
         if not daily_profits:
             self.logger.warning("No profit data to plot")
@@ -192,24 +183,24 @@ class QuantBacktesting:
         index_ticker = "1001"
         df = stock.get_index_ohlcv(start_date, end_date, index_ticker)
 
-        # daily_profits 데이터를 날짜와 수익금으로 분리
+        # daily_profits 데이터를 날짜와 수익률으로 분리
         dates, profits, _, _ = zip(*daily_profits)
 
         # Figure 및 축 생성
         fig, ax1 = plt.subplots(figsize=(20, 6), dpi=300)
 
-        # 수익금 (파란 선)
-        ax1.plot(dates, profits, label='누적 수익금', color='blue')
-        ax1.set_ylabel("수익금", color='blue')
+        # 수익률 (파란 선)
+        ax1.plot(dates, profits, label='누적 수익률', color='blue')
+        ax1.set_ylabel("수익률", color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
         # Y축 가로 점선 추가
         ax1.axhline(0, color='black', linestyle='-', linewidth=1)
         for y in range(int(min(profits)), int(max(profits)), 1000000):  # 1000000 단위로 점선 추가
             ax1.axhline(y, color='gray', linestyle='--', linewidth=0.5, alpha=0.7)
-        # 수익금의 마지막 값 텍스트로 추가
+        # 수익률의 마지막 값 텍스트로 추가, 왼쪽으로 50픽셀 이동
         last_profit = profits[-1]
-        result_text = f"수익률: {total_profit_rate:.2f}% / 손익비: {gain_loss_rate}"
-        ax1.text(dates[-1], last_profit + 100000, result_text, fontsize=10, verticalalignment='bottom')
+        result_text = f"수익률: {total_profit_rate:.1f}% / 승률: {win_rate:.1f}%"
+        ax1.text(dates[-1], last_profit + 1, result_text, fontsize=10, verticalalignment='bottom', ha='right')
 
         # KOSPI 지수 (빨간 선)
         ax2 = ax1.twinx()
@@ -218,7 +209,7 @@ class QuantBacktesting:
         ax2.tick_params(axis='y', labelcolor='red')
 
         # x축 레이블, 제목, 회전 등 설정
-        plt.title("누적 수익금 및 KOSPI 지수 ({} ~ {})".format(start_date, end_date))
+        plt.title("누적 수익률 및 KOSPI 지수 ({} ~ {})".format(start_date, end_date))
         plt.xticks(rotation=45)
         fig.tight_layout()
         plt.savefig(f"backtesting_profit_{start_date[:4]}.png", dpi=300)
