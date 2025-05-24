@@ -73,7 +73,7 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(100)
+        kospi200_tickers = screener.get_n_kospi200_tickers(200)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
         kosdaq150_tickers = screener.get_n_kosdaq150_tickers(1)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
@@ -112,19 +112,21 @@ class QuantBacktesting:
                     today_data = daily_data.loc[:date]
 
                     quant = QuantStrategy(ticker, "test", today_data)
-                    strategy_signal = quant.strategy1()
+                    #strategy_signal = quant.strategy1()
+                    strategy_signal = quant.strategy2()
                     if ticker in holdings:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
                         
                         # 매도
-                        sell_signal, reason = quant.check_sell_signal(ticker, "", curr_price, buy_price, prev_close)
+                        #sell_signal, reason = quant.check_sell_signal(ticker, "", curr_price, buy_price, prev_close)
+                        sell_signal, reason = quant.check_sell_signal2(ticker, "", curr_price, buy_price, prev_close)
                         if sell_signal:
                             if reason == "손절":
                                 curr_price = buy_price * 0.97
                                 self.logger.info(f"손절 매도: {ticker} {reason} {curr_price} {buy_price}")
                             elif reason == "급락":
-                                curr_price = buy_price * 0.95
+                                curr_price = buy_price * 0.90
                                 self.logger.info(f"급락 매도: {ticker} {reason} {curr_price} {buy_price}")
                             elif reason == "10일 이평선 하회":
                                 self.logger.info(f"10일 이평선 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
@@ -132,6 +134,11 @@ class QuantBacktesting:
                                 self.logger.info(f"연속 하락 매도: {ticker} {reason} {curr_price} {buy_price}")
                             elif reason == "5일 이평선 하회":
                                 self.logger.info(f"5일 이평선 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
+                            elif reason == "5주 이평선 2% 하회":
+                                self.logger.info(f"5주 이평선 2% 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
+                            elif reason == "60주 이평선 1% 하회":
+                                self.logger.info(f"60주 이평선 1% 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
+
                             quantity = holdings[ticker]['quantity']
                             profit = (curr_price - buy_price) / buy_price * 100
                             total_profit_amount += (curr_price - buy_price) * quantity

@@ -28,7 +28,7 @@ class StockScreener:
         Returns:
             List[Tuple[str, str]]: [(ticker, name)]
         """
-        file_path = 'screener/kospi200.csv'
+        file_path = 'screener/kospi200_2025.csv'
         df = pd.read_csv(file_path)
         df['ticker'] = df['ticker'].astype(str).str.zfill(6) # + '.KS'
         return df[['ticker', 'name']].values.tolist() 

@@ -130,16 +130,17 @@ class QuantStrategy:
 
     def strategy2(self) -> str:
         '''
-        TODO
-        전략2: 일봉 이동평균선 정배열이면서 오늘 종가가 10일선 위에 있으면 매수
+        전략2: 주봉 5주 이평선이 60주 이평선 위에 있으면서 오늘 종가가 5주 이평선 위에 있으면 매수
         Returns:
             str: "BUY" or "SELL"
         '''
-        is_bullish = self.is_daily_bullish_alignment()
-        is_above_10ma = self.daily_data["close"].iloc[-1] > self.daily_data["close"].rolling(window=10).mean().iloc[-1]
-        if is_bullish and is_above_10ma:
+        # 주봉 5주 이평선이 60주 이평선 위에 있는지 확인
+        is_above_60ma = self._is_last_close_above_weekly_60ma()
+        # 오늘 종가가 5주 이평선 위에 있는지 확인
+        is_above_5ma = self._is_last_close_above_weekly_5ma()
+        if is_above_60ma and is_above_5ma:
             return "BUY"
-        return "SELL" 
+        return "SELL"
 
 
     def check_buy_signal(self, curr_price, prev_close, curr_high) -> bool:
@@ -165,6 +166,55 @@ class QuantStrategy:
         if limit_up_down_rate and gap_curr_high:
             buy_signal = True
         return buy_signal
+
+    def check_sell_signal2(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
+        """
+        매도 신호를 체크하는 메서드 2
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            buy_price (float): 매입가
+            prev_close (float): 이전 종가
+        매도 조건:
+            손절가에 도달
+            주봉 5주 이평선을 2% 하회
+            주봉 60주 이평선을 1% 하회
+        Returns:
+            bool: 매도 신호 여부
+        """
+
+        func_name = inspect.currentframe().f_code.co_name
+        sell_signal = False
+        reason = 0
+        
+        # 손절가에 도달
+        if curr_price <= buy_price * 0.97:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
+            reason = "손절"
+        # 10% 급락
+        elif curr_price <= prev_close * 0.90:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
+            reason = "10% 급락"
+        # 주봉 5주 이평선을 2% 하회
+        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["close"].rolling(window=5).mean().iloc[-1] * 0.98:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
+            reason = "5주 이평선 2% 하회"
+        # 주봉 60주 이평선을 1% 하회
+        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["close"].rolling(window=60).mean().iloc[-1] * 0.99:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
+            reason = "60주 이평선 1% 하회"
+        
+        return (sell_signal, reason)
+        
 
     def check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
         """
