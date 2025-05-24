@@ -36,11 +36,15 @@ class QuantStrategy:
         Returns:
             str: "BUY" or "SELL"
         '''
-        #print(f"\n[ST1] ticker: {self.ticker} {self.daily_data.index[-1]}")
+        # 데이터가 충분한지 확인
+        if len(self.daily_data) < 60:
+            return "SELL"  # 데이터가 부족하면 매수 신호를 보내지 않음
 
         # RSI 추세: 3일 연속 RSI가 상승하고, 70 이하인지 확인
         rsi_trend = False
         rsi = self._cal_rsi(14)
+        if len(rsi.dropna()) < 3:  # RSI 계산에 필요한 데이터가 부족한 경우
+            return "SELL"
         rsi_values = rsi.iloc[-3:].values
         all_below_70 = all(rsi_values[i] < 70 for i in range(len(rsi_values)))
         all_rise = all(rsi_values[i] > rsi_values[i-1] for i in range(1, len(rsi_values)))
@@ -49,6 +53,8 @@ class QuantStrategy:
 
         # MACD Osillilator: 3일간 음수 영역에서 상승하고 2일간 양수 영역으로 전환하여 상승 
         macd_osc = self._cal_macd_oscillator(12, 26, 9)
+        if len(macd_osc.dropna()) < 5:  # MACD 계산에 필요한 데이터가 부족한 경우
+            return "SELL"
         macd_osc_values = np.round(macd_osc.iloc[-5:].values, 1)
         macd_osc_trend = False
         if (macd_osc_values[-1] > 0 and macd_osc_values[-2] > 0) and \
@@ -62,10 +68,15 @@ class QuantStrategy:
         price_above_w_5ma = self._is_last_close_above_weekly_5ma()
         price_above_w_60ma = self._is_last_close_above_weekly_60ma()
 
+        # 60일 이동평균선 계산
+        d_60ma = self.daily_data["close"].rolling(window=60).mean()
+        if len(d_60ma.dropna()) < 30:  # 60일 이동평균선 계산에 필요한 데이터가 부족한 경우
+            return "SELL"
+            
         # 오늘의 일봉 60일 이평선 값
-        today_d_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-1]
+        today_d_60ma = d_60ma.iloc[-1]
         # 30일전 일봉 60일 이평선 값
-        thirty_days_ago_d_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-30]
+        thirty_days_ago_d_60ma = d_60ma.iloc[-30]
         # 오늘의 일봉 60일 이평선이 30일전 일봉 60일 이평선보다 높다면 True
         d_60ma_trend = today_d_60ma > thirty_days_ago_d_60ma
 
@@ -114,7 +125,7 @@ class QuantStrategy:
             #strategy1_debug_info()
             pass
 
-        return signal
+        return signal if signal else "SELL"
 
 
     def strategy2(self) -> str:
@@ -184,19 +195,19 @@ class QuantStrategy:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
-            reason = 1
+            reason = "손절"
         # 5% 급락
         elif curr_price <= prev_close * 0.95:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
-            reason = 2
+            reason = "급락"
         # 10일 이평선 1% 하회
         elif is_under_daily_10ma:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 10일 이동평균선 아래로 떨어져 매도 신호")
-            reason = 3
+            reason = "10일 이평선 하회"
         # 3일 연속 하락
         elif self.daily_data["close"].iloc[-3] < self.daily_data["close"].iloc[-4] and \
              self.daily_data["close"].iloc[-2] < self.daily_data["close"].iloc[-3] and \
@@ -204,14 +215,14 @@ class QuantStrategy:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 3일 연속 하락 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 3일 연속 하락 매도 신호")
-            reason = 4
+            reason = "연속 하락"
         # 2일 연속 일봉 5일 이동평균선 하회
         elif self.daily_data["close"].iloc[-2] < self.daily_data["close"].rolling(window=5).mean().iloc[-2] and \
              self.daily_data["close"].iloc[-1] < self.daily_data["close"].rolling(window=5).mean().iloc[-1]:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 2일 연속 일봉 5일 이동평균선 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 2일 연속 일봉 5일 이동평균선 하회 매도 신호")
-            reason = 5
+            reason = "5일 이평선 하회"
         # 60주 이평선 1% 하회
         '''
         elif is_under_weekly_60ma:

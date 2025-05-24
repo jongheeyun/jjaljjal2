@@ -73,9 +73,9 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(150)
+        kospi200_tickers = screener.get_n_kospi200_tickers(100)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
-        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(100)
+        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(1)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kosdaq150_tickers + kospi200_tickers
         # kospi200 종목 수와 kosdaq150 종목 수 출력
@@ -117,8 +117,21 @@ class QuantBacktesting:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
                         
+                        # 매도
                         sell_signal, reason = quant.check_sell_signal(ticker, "", curr_price, buy_price, prev_close)
-                        if strategy_signal == "SELL" or sell_signal:
+                        if sell_signal:
+                            if reason == "손절":
+                                curr_price = buy_price * 0.97
+                                self.logger.info(f"손절 매도: {ticker} {reason} {curr_price} {buy_price}")
+                            elif reason == "급락":
+                                curr_price = buy_price * 0.95
+                                self.logger.info(f"급락 매도: {ticker} {reason} {curr_price} {buy_price}")
+                            elif reason == "10일 이평선 하회":
+                                self.logger.info(f"10일 이평선 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
+                            elif reason == "연속 하락":
+                                self.logger.info(f"연속 하락 매도: {ticker} {reason} {curr_price} {buy_price}")
+                            elif reason == "5일 이평선 하회":
+                                self.logger.info(f"5일 이평선 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
                             quantity = holdings[ticker]['quantity']
                             profit = (curr_price - buy_price) / buy_price * 100
                             total_profit_amount += (curr_price - buy_price) * quantity
@@ -129,6 +142,7 @@ class QuantBacktesting:
                             if profit > 0:
                                 num_profit_stocks += 1
                     else:
+                        # 매수
                         if len(holdings) < self.max_buy_stocks:
                             prev_close = prev_data['close']
                             buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)

@@ -124,9 +124,9 @@ class JjalJjalE:
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
-        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(80)
-        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
-        sel_tickers_and_names = kosdaq_tickers + kospi_tickers 
+        kospi_tickers = self.screener.get_n_kospi200_tickers(100)
+        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(1)
+        sel_tickers_and_names = kospi_tickers + kosdaq_tickers 
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
         if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >=31):
