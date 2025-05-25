@@ -126,7 +126,7 @@ class QuantBacktesting:
                                 curr_price = buy_price * 0.97
                                 self.logger.info(f"손절 매도: {ticker} {reason} {curr_price} {buy_price}")
                             elif reason == "급락":
-                                curr_price = buy_price * 0.90
+                                curr_price = prev_close * 0.90
                                 self.logger.info(f"급락 매도: {ticker} {reason} {curr_price} {buy_price}")
                             elif reason == "10일 이평선 하회":
                                 self.logger.info(f"10일 이평선 하회 매도: {ticker} {reason} {curr_price} {buy_price}")

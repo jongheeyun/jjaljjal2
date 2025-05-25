@@ -215,8 +215,10 @@ class JjalJjalE:
                     continue
 
                 quant = QuantStrategy(ticker, name, ticker_daily_data)
-                strategy1_signal = quant.strategy1()
-                self._print_logger(f"{func_name} {name} 전략1: {strategy1_signal}")
+                #strategy1_signal = quant.strategy1()
+                #self._print_logger(f"{func_name} {name} 전략1: {strategy1_signal}")
+                strategy2_signal = quant.strategy2()
+                self._print_logger(f"{func_name} {name} 전략2: {strategy2_signal}")
                 
                 curr_price = ticker_daily_data.iloc[-1]['close']
                 curr_high = ticker_daily_data.iloc[-1]['high']
@@ -226,7 +228,8 @@ class JjalJjalE:
                 # 매도
                 if __is_sell_time__() and ticker in holdings:
                     buy_price = holdings[ticker]['price']
-                    sell_signal, _ = quant.check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
+                    #sell_signal, _ = quant.check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
+                    sell_signal, _ = quant.check_sell_signal2(ticker, name, curr_price, buy_price, prev_close)
                     if sell_signal:
                         result = self._execute_sell(ticker, holdings)
                         if result is not None:
@@ -248,7 +251,8 @@ class JjalJjalE:
                 # 매수 
                 if __is_buy_time__() and ticker not in holdings:
                     buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
-                    buy_condition = strategy1_signal == "BUY" and buy_signal and len(holdings) < self.max_num_buy_stocks
+                    #buy_condition = strategy1_signal == "BUY" and buy_signal and len(holdings) < self.max_num_buy_stocks
+                    buy_condition = strategy2_signal == "BUY" and buy_signal and len(holdings) < self.max_num_buy_stocks
                     if buy_condition:
                         result = self._execute_buy(ticker, name, curr_price)
                         if result:
