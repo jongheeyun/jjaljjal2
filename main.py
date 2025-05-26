@@ -176,6 +176,7 @@ class JjalJjalE:
         is_update_holdings_at_buy_time = False
         num_sell_stocks = 0
         num_profit_stocks = 0
+        num_buy_stocks = 0
         sell_cnt_log = 0
         await self._print_logger_telegram(f"{func_name} 트레이딩 시작!!")
         while True:
