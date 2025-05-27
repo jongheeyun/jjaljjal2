@@ -72,6 +72,8 @@ class JjalJjalE:
             print("4. 외국인 선물 순매수 확인")
             print("5. 오늘의 고거래량 종목 확인")
             print("6. RS 추세 확인")
+            print("7. 52주 최저가 반등 종목 확인")
+            print("8. 외국인과 기관의 3일 연속 순매수 종목 확인")
             print("9. 모두 확인하기")
             print("99. 종료")
             option = input("옵션 숫자를 입력하세요: ").strip()
@@ -99,6 +101,26 @@ class JjalJjalE:
             elif option == '6':
                 market_trend.rs_trend(self.kospi_tickers, self.kosdaq_tickers)
                 print("RS 추세 확인 완료")
+            elif option == '7':
+                tele_msg = "📈 52주 최저가 대비 30~40% 반등 종목 📈\n"
+                rebounding_stocks = market_trend.find_rebounding_stocks_from_52_week_low(self.kospi_tickers)
+                if rebounding_stocks:
+                    for stock_info in rebounding_stocks:
+                        tele_msg += f"{stock_info}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await self._send_telegram_message(tele_msg)
+                print("52주 최저가 반등 종목 확인 완료")
+            elif option == '8':
+                tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
+                foreign_institution_net_flow = market_trend.get_foreign_institution_net_flow(self.kospi_tickers)
+                if foreign_institution_net_flow:
+                    for stock_info in foreign_institution_net_flow:
+                        tele_msg += f"{stock_info}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await self._send_telegram_message(tele_msg)
+                print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
             elif option == '9':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
                 print("KOSPI 시장 추세 확인 완료")
@@ -115,6 +137,24 @@ class JjalJjalE:
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
                 print("고거래량 종목 확인 완료")
+                tele_msg = "📈 52주 최저가 대비 30~40% 반등 종목 📈\n"
+                rebounding_stocks = market_trend.find_rebounding_stocks_from_52_week_low(self.kospi_tickers)
+                if rebounding_stocks:
+                    for stock_info in rebounding_stocks:
+                        tele_msg += f"{stock_info}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await self._send_telegram_message(tele_msg)
+                print("52주 최저가 반등 종목 확인 완료")
+                tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
+                foreign_institution_net_flow = market_trend.get_foreign_institution_net_flow(self.kospi_tickers)
+                if foreign_institution_net_flow:
+                    for stock_info in foreign_institution_net_flow:
+                        tele_msg += f"{stock_info}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await self._send_telegram_message(tele_msg)
+                print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
                 print("모든 시장 추세 확인 완료")
             elif option == '99':
                 print("시장 추세 확인 종료.")

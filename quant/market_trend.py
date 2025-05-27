@@ -353,13 +353,110 @@ class MarketTrend:
         high_volume_stocks = []
         # 지난 20일 평균 거래량 보다 오늘의 거래량이 5배 이상인 경우
         for ticker, name in tickers:
+            ticker_data = data_df[data_df['ticker'] == ticker]
+            # 데이터가 충분히 있는지 확인 (최소 2일 이상)
+            if len(ticker_data) < 2:
+                continue
             # 마지막 날은 제외하고 평균 거래량 계산
-            volume_mean = data_df[data_df['ticker'] == ticker].iloc[:-1]['volume'].mean()
-            today_volume = data_df[data_df['ticker'] == ticker].iloc[-1]['volume']
+            volume_mean = ticker_data.iloc[:-1]['volume'].mean()
+            today_volume = ticker_data.iloc[-1]['volume']
             if today_volume > volume_mean * 5:
                 high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
         return high_volume_stocks
 
+    def get_foreign_institution_net_flow(self, tickers: List[Tuple[str, str]]) -> List[str]:
+        """
+        외국인과 기관의 3일 연속 순매수 종목 찾기
+            'foreign_investor_volume' 외국인 거래량
+            'institution_volume' 기관 거래량
+        Args:
+            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+        Returns:
+            List[str]: "종목명: 네이버 증권 URL" 형식의 문자열 리스트
+        """
+        foreign_institution_net_flow_messages = []
+
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date_dt = datetime.now().date()
+        start_date_dt = end_date_dt - timedelta(days=20)
+        
+        stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
+        db.close()
+        if not stock_data:
+            return []
+        data_df = self._convert_db_to_df(stock_data)
+
+        for ticker, name in tickers:
+            ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
+            # 3일치 데이터가 있는지 확인
+            if ticker_specific_data.empty or len(ticker_specific_data) < 3: 
+                continue
+            
+            # 최근 3일간 외국인과 기관의 순매수 데이터 추출
+            last_3_days_data = ticker_specific_data.iloc[-3:]
+            
+            # 3일 연속 외국인 순매수 확인
+            foreign_net_buy_3_days = (last_3_days_data['foreign_investor_volume'] > 0).all()
+            
+            # 3일 연속 기관 순매수 확인
+            institution_net_buy_3_days = (last_3_days_data['institution_volume'] > 0).all()
+            
+            if foreign_net_buy_3_days and institution_net_buy_3_days:
+                naver_url = self._get_naver_finance_url(ticker)
+                foreign_institution_net_flow_messages.append(f"{name}: {naver_url}")
+        return foreign_institution_net_flow_messages
+
+
+    def find_rebounding_stocks_from_52_week_low(self, tickers: List[Tuple[str, str]]) -> List[str]:
+        """
+        52주 최저가에서 30% ~ 40% 반등한 종목을 찾아 반환합니다.
+        Args:
+            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트 (코스피200)
+        Returns:
+            List[str]: "종목명: 네이버 증권 URL" 형식의 문자열 리스트
+        """
+        rebounding_stocks_messages = []
+        
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date_dt = datetime.now().date()
+        # 52주 전 데이터 (거래일 기준이 아니므로 365일로 설정)
+        start_date_dt = end_date_dt - timedelta(days=365)
+        
+        stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
+        db.close()
+
+        if not stock_data:
+            return []
+
+        data_df = self._convert_db_to_df(stock_data)
+
+        for ticker, name in tickers:
+            ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
+            
+            if ticker_specific_data.empty or len(ticker_specific_data) < 20: # 최소한의 데이터 존재 여부 확인
+                continue
+
+            # 종가 중에서 52주 최저가 계산
+            low_52wk = ticker_specific_data['close'].dropna().min()
+            if pd.isna(low_52wk): # 모든 'close' 값이 NaN인 경우
+                continue
+
+            # 현재가
+            current_price = ticker_specific_data['close'].iloc[-1]
+
+            # 반등률 계산
+            rebound_percentage = 0  
+            if low_52wk > 0: # 0으로 나누는 것 방지
+                rebound_percentage = ((current_price - low_52wk) / low_52wk) * 100
+            if 30 <= rebound_percentage <= 40:
+                naver_url = self._get_naver_finance_url(ticker)
+                rebounding_stocks_messages.append(f"{name}: {naver_url}")
+                
+        return rebounding_stocks_messages
 
     # 그래프 저장 함수
     def foreign_net_buying_amount(self) -> str:

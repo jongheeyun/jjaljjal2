@@ -407,6 +407,7 @@ class LSSecurityOpenAPI:
             self.logger.error(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", str(e))
             raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.") from e
 
+
     def get_investor_trade_trends(self, market, qty_amnt, time_day, cnt) -> dict:
         """
         투자자별 매매 (주식, 선물, 옵션) 데이터 조회
