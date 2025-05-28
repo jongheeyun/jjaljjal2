@@ -197,7 +197,6 @@ class JjalJjalE:
         db.close()
 
         # 보유 종목 조회
-        daily_total_profit_amount = 0
         holdings = self.ls_openapi.get_holding_stocks()
         if not holdings:
             await self._print_logger_telegram(f"{func_name} 보유 종목이 없습니다.")
@@ -213,6 +212,7 @@ class JjalJjalE:
             self._print_logger(f"{func_name} 9시까지 대기")
             sleep(60)
 
+        daily_total_profit_amount = 0
         is_update_holdings_at_buy_time = False
         num_sell_stocks = 0
         num_profit_stocks = 0
