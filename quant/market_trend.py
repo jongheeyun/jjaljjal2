@@ -402,6 +402,9 @@ class MarketTrend:
             
             # 3일 연속 기관 순매수 확인
             institution_net_buy_3_days = (last_3_days_data['institution_volume'] > 0).all()
+
+            if ticker == "373220":
+                print(last_3_days_data)
             
             if foreign_net_buy_3_days and institution_net_buy_3_days:
                 naver_url = self._get_naver_finance_url(ticker)
@@ -678,9 +681,9 @@ class MarketTrend:
         return f"{naver_finance_url}{ticker[0:6]}"
 
     def _convert_db_to_df(self, stock_data) -> pd.DataFrame:
-        columns = ['ticker', 'name', 'date', 'open', 'high', 'low', 'close', 'volume', 'value',
-                   'diff_volume', 'market_cap', 'foreign_investor_volume', 
-                   'institution_volume', 'individual_volume', 'sign', 'diff']
+        columns = ['ticker', 'name', 'date', 'close', 'open', 'high', 'low', 'volume',
+                   'diff_volume', 'value', 'diff', 'market_cap', 'foreign_investor_volume', 
+                   'institution_volume', 'individual_volume', 'sign']
         data_df = pd.DataFrame(stock_data, columns=columns)
         data_df['date'] = pd.to_datetime(data_df['date'], format='%Y%m%d')
         data_df.set_index('date', inplace=True)
