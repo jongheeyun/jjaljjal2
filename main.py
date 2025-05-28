@@ -164,7 +164,7 @@ class JjalJjalE:
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
-        kospi_tickers = self.screener.get_n_kospi200_tickers(100)
+        kospi_tickers = self.screener.get_n_kospi200_tickers(200)
         kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(1)
         sel_tickers_and_names = kospi_tickers + kosdaq_tickers 
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
