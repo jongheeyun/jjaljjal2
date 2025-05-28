@@ -424,7 +424,7 @@ class MarketTrend:
         db = StockDB()
         end_date_dt = datetime.now().date()
         # 52주 전 데이터 (거래일 기준이 아니므로 365일로 설정)
-        start_date_dt = end_date_dt - timedelta(days=365)
+        start_date_dt = end_date_dt - timedelta(days=465)
         
         stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
         db.close()
@@ -437,7 +437,7 @@ class MarketTrend:
         for ticker, name in tickers:
             ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
             
-            if ticker_specific_data.empty or len(ticker_specific_data) < 365:
+            if ticker_specific_data.empty or len(ticker_specific_data) < 200:
                 continue
 
             # 종가 중에서 52주 최저가 계산
