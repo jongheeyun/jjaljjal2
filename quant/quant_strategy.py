@@ -134,12 +134,18 @@ class QuantStrategy:
         Returns:
             str: "BUY" or "SELL"
         '''
-        # 주봉 5주 이평선이 60주 이평선 위에 있는지 확인
+        # 현재 주봉 5주 이평선이 60주 이평선 위에 있는지 확인
         is_above_60ma = self._is_last_close_above_weekly_60ma()
-        # 오늘 종가가 5주 이평선 위에 있는지 확인
+        # 현재가가 5주 이평선 위에 있는지 확인
         is_above_5ma = self._is_last_close_above_weekly_5ma()
-        if is_above_60ma and is_above_5ma:
+        # 과거 4주 동안의 가장 낮은 종가보다 현재가가 50% 이하로 상승한 경우
+        is_below_50_percent_rise = self._is_last_close_below_50_percent_rise()
+
+        if is_above_60ma and \
+           is_above_5ma and \
+           is_below_50_percent_rise:
             return "BUY"
+
         return "SELL"
 
 
@@ -559,13 +565,26 @@ class QuantStrategy:
         daily_60ma = self.daily_data["close"].rolling(window=60).mean().iloc[-1]  # 60일 이동평균
         return close_last_day >= daily_60ma
 
-    def _min_close_last_30days(self) -> float:
+    def _min_close_last_4weeks(self) -> float:
         '''
-        최근 30일 종가 중 최저가를 반환하는 함수
+        최근 4주 종가 중 최저가를 반환하는 함수
         Returns:
-            최근 30일 중 최저가
+            최근 4주 중 최저가
         '''
-        return self.daily_data['close'].iloc[-30:].min()
+        return self.daily_data['close'].iloc[-28:].min()
+
+
+    def _is_last_close_below_50_percent_rise(self) -> bool:
+        '''
+        과거 4주 동안의 가장 낮은 종가보다 현재가가 50% 이하로 상승한 경우 True
+        Returns:
+            bool: 종가가 50% 이하로 상승한 경우 True, 아니면 False
+        '''
+        min_close_last_4weeks = self._min_close_last_4weeks()
+        last_close = self.daily_data['close'].iloc[-1]
+        # 예를들어, 최근 4주 중 최저가가 10000원이고, 현재가가 15000원이면 50% 상승한 것임
+        return last_close < min_close_last_4weeks * 1.5
+
 
     def _is_last_close_above_weekly_5ma(self) -> bool:
         """
