@@ -437,7 +437,7 @@ class MarketTrend:
         for ticker, name in tickers:
             ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
             
-            if ticker_specific_data.empty or len(ticker_specific_data) < 20: # 최소한의 데이터 존재 여부 확인
+            if ticker_specific_data.empty or len(ticker_specific_data) < 365:
                 continue
 
             # 종가 중에서 52주 최저가 계산

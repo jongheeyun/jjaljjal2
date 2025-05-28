@@ -58,9 +58,9 @@ class StockDB:
         # 데이터 삽입을 위한 SQL 쿼리
         insert_query = """
         INSERT OR REPLACE INTO stock_price (
-            ticker, name, date, open, high, low, close, volume, value,
-            diff_volume, market_cap, foreign_investor_volume,
-            institution_volume, individual_volume, sign, diff
+            ticker, name, date, close, open, high, low, volume,
+            diff_volume, value, diff, market_cap, foreign_investor_volume,
+            institution_volume, individual_volume, sign
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) 
         """
         # 데이터 변환 및 삽입
@@ -69,19 +69,19 @@ class StockDB:
                 ticker,
                 name,
                 item['date'],
+                item['close'],
                 item['open'],
                 item['high'],
                 item['low'],
-                item['close'],
                 item['volume'],
-                item['value'],
                 item['diff_volume'],
+                item['value'],
+                item['diff'],
                 item['market_cap'],
                 item['foreign_investor_volume'],
                 item['institution_volume'],
                 item['individual_volume'],
-                item['sign'],
-                item['diff']
+                item['sign']
             )
             for item in data_list
         ]
@@ -95,8 +95,7 @@ class StockDB:
             start_date (str): 시작일 (YYYYMMDD)
             end_date (str): 종료일 (YYYYMMDD)
         Returns:
-            List[Tuple[str, str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float]]: 
-            예: [('005930', '삼성전자', '20241118', 50500, 50500, 50500, 50500, 1000, 100000000, 0.0, 1000000000000, 0, 0, 0, 0, 0.0)]
+            List[Tuple[str, str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float]]: DB data
         """
         query = "SELECT * FROM stock_price WHERE ticker IN ({}) AND date BETWEEN ? AND ?".format(', '.join(['?'] * len(tickers)))
         self.cursor.execute(query, tuple(tickers) + (start_date, end_date))
@@ -111,15 +110,14 @@ class StockDB:
         ''' 
         Convert DB data to DataFrame
         Args:
-            db_data (List[Tuple[str, str, str, float, float, float, float, int, int, float, float, int, int, int, int, int, float]]): DB data
+            db_data: DB data
         Returns:
             pd.DataFrame: DataFrame
         '''
-        df = pd.DataFrame(db_data, columns=[
-            'ticker', 'name', 'date', 'close', 'open', 'high', 'low', 
-            'volume', 'value', 'diff_volume', 'market_cap', 
-            'foreign_investor_volume', 'institution_volume', 
-            'individual_volume', 'sign', 'diff'
+        df = pd.DataFrame(db_data, columns=[ 'ticker', 'name', 'date', 'close', 'open', 'high', 'low',
+                                             'volume', 'diff_volume', 'value', 'diff', 'market_cap',
+                                             'foreign_investor_volume', 'institution_volume',
+                                             'individual_volume', 'sign'
         ])
         # Convert date format from YYYYMMDD to datetime
         df['date'] = pd.to_datetime(df['date'], format='%Y%m%d')
