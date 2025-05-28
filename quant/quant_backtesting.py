@@ -66,7 +66,7 @@ class QuantBacktesting:
             - float: Cumulative profit (%)
         '''
         # Initial setup
-        holdings = {}  # {ticker: {'buy_price': price, 'quantity': qty}}
+        holdings = {}  # {ticker: {'buy_price': price, 'quantity': qty, 'buy_date': date}}
         daily_profits_amount = []
         investment_amount = 0
         total_profit_amount = 0
@@ -140,11 +140,13 @@ class QuantBacktesting:
                                 self.logger.info(f"60주 이평선 1% 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
 
                             quantity = holdings[ticker]['quantity']
+                            buy_date = holdings[ticker]['buy_date']
+                            hold_period = (date - buy_date).days
                             profit = (curr_price - buy_price) / buy_price * 100
                             total_profit_amount += (curr_price - buy_price) * quantity
                             del holdings[ticker]
                             color_profit = "\033[91m" if profit > 0 else "\033[94m"
-                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m 보유: {len(holdings)}, 이유: {reason}")
+                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m 보유: {len(holdings)}, 이유: {reason}, 보유일: {hold_period}일")
                             num_sell_stocks += 1
                             if profit > 0:
                                 num_profit_stocks += 1
@@ -157,7 +159,8 @@ class QuantBacktesting:
                                 quantity = int(self.max_buy_amount / curr_price)
                                 holdings[ticker] = {
                                     'buy_price': curr_price,
-                                    'quantity': quantity
+                                    'quantity': quantity,
+                                    'buy_date': date
                                 }
                                 print(f"\033[91m[BUY]\033[0m {ticker} 매수가: {curr_price:,.0f}원, 보유: {len(holdings)}")
                 except KeyError:

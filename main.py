@@ -259,6 +259,7 @@ class JjalJjalE:
                 #strategy1_signal = quant.strategy1()
                 #self._print_logger(f"{func_name} {name} 전략1: {strategy1_signal}")
                 strategy2_signal = quant.strategy2()
+
                 current_time = datetime.now().strftime("%H:%M:%S")
                 self._print_logger(f"{func_name} [{current_time}] {name} 전략2: {strategy2_signal}")
                 
