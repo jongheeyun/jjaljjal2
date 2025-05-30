@@ -207,13 +207,13 @@ class QuantStrategy:
             self.logger.info(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
             reason = "10% 급락"
         # 주봉 5주 이평선을 2% 하회
-        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["close"].rolling(window=5).mean().iloc[-1] * 0.98:
+        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["w_5_ma"].iloc[-1] * 0.98:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
             reason = "5주 이평선 2% 하회"
         # 주봉 60주 이평선을 1% 하회
-        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["close"].rolling(window=60).mean().iloc[-1] * 0.99:
+        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["w_60_ma"].iloc[-1] * 0.99:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
@@ -545,7 +545,7 @@ class QuantStrategy:
         daily_20ma = self.daily_data["close"].rolling(window=20).mean().iloc[-1]
         return close_last_day < daily_20ma * offset
 
-    def _is_last_close_above_daily_10ma(self, offset=1.0) -> bool:
+    def _is_last_close_above_daily_10ma(self) -> bool:
         """
         마지막날 종가가 10일 이동평균선보다 위에 있는지 확인하는 함수
         Returns:
