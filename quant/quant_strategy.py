@@ -134,15 +134,15 @@ class QuantStrategy:
         Returns:
             str: "BUY" or "SELL"
         '''
-        # 현재 주봉 5주 이평선이 60주 이평선 위에 있는지 확인
-        is_above_60ma = self._is_last_close_above_weekly_60ma()
-        # 현재가가 5주 이평선 위에 있는지 확인
-        is_above_5ma = self._is_last_close_above_weekly_5ma()
+        # 현재가가 주봉 60주 이평선 5% 이상 위에 있는지 확인
+        is_above_60ma_5_percent = self._is_last_close_above_weekly_60ma(1.05)
+        # 현재가가 주봉 5주 이평선 5% 이상 위에 있는지 확인
+        is_above_5ma_5_percent = self._is_last_close_above_weekly_5ma(1.05)
         # 과거 4주 동안의 가장 낮은 종가보다 현재가가 50% 이하로 상승한 경우
         is_below_50_percent_rise = self._is_last_close_below_50_percent_rise()
 
-        if is_above_60ma and \
-           is_above_5ma and \
+        if is_above_60ma_5_percent and \
+           is_above_5ma_5_percent and \
            is_below_50_percent_rise:
             return "BUY"
 
@@ -475,7 +475,7 @@ class QuantStrategy:
             return 999
         return int(curr_price / days_ma * 100)
 
-    def _is_last_close_above_weekly_60ma(self) -> bool:
+    def _is_last_close_above_weekly_60ma(self, offset=1.0) -> bool:
         '''
         마지막날 종가가 60주 이동평균선 보다 상승했는지 체크
         Returns:
@@ -487,7 +487,7 @@ class QuantStrategy:
         # 60주 이동평균선이 NaN인지 확인
         if pd.isna(last_week["w_60_ma"]):
             return False
-        return last_close > last_week["w_60_ma"]
+        return last_close > last_week["w_60_ma"] * offset
 
     def _is_last_close_under_weekly_60ma(self, offset=1.0) -> bool:
         '''
