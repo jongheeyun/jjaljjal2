@@ -586,15 +586,19 @@ class QuantStrategy:
         return last_close < min_close_last_4weeks * 1.5
 
 
-    def _is_last_close_above_weekly_5ma(self) -> bool:
+    def _is_last_close_above_weekly_5ma(self, offset=1.0) -> bool:
         """
         마지막날 종가가 5주 이동평균선보다 위에 있는지 확인하는 함수
         Returns:
             bool: 종가가 5주 이동평균선보다 높으면 True, 아니면 False
         """
-        close_last_day = self.weekly_data["close"].iloc[-1]  # 이번주 종가
-        weekly_5ma = self.weekly_data["close"].rolling(window=5).mean().iloc[-1]  # 5주 이동평균
-        return close_last_day > weekly_5ma
+        last_week = self.weekly_data.iloc[-1]
+        last_close = self.daily_data["close"].iloc[-1]
+        # 5주 이동평균선이 NaN인지 확인
+        if pd.isna(last_week["w_5_ma"]):
+            return False
+        return last_close > last_week["w_5_ma"] * offset
+
 
     def _create_daily_ma(self) -> pd.DataFrame:
         '''
@@ -609,6 +613,7 @@ class QuantStrategy:
         self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
         return self.daily_data
     
+
     def _create_weekly_data(self) -> pd.DataFrame:
         ''' 
         일봉 데이터를 주봉 데이터로 변환하는 함수
