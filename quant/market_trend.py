@@ -10,6 +10,7 @@ from quant.quant_strategy import QuantStrategy
 from typing import List, Tuple
 from pykrx import stock
 import sys_trading.ls_security_openapi
+import time
 
 class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
@@ -333,7 +334,11 @@ class MarketTrend:
 
     def high_volume_today_stocks(self, tickers) -> str:
         """
-        거래량이 높은 종목 조회
+        거래량이 높은 종목 조회:
+            Volume Surge Ratio (VSR)와 Relative Volume Percent Rank (RVpR)를 사용하여 거래량이 높은 종목을 찾는다.
+            VSR = (오늘의 거래량 / 지난 20일 평균 거래량)이 2 배 이상이고,
+            RVpR = (오늘의 거래량 / 지난 20일 평균 거래량)의 순위가 상위 10% 이하인 종목을 찾는다.
+            VSR과 RVpR 모두 만족하는 종목을 찾는다.
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
         Returns:
@@ -345,24 +350,54 @@ class MarketTrend:
 
         db = StockDB()
         end_date = datetime.now().date()
-        start_date = (end_date - timedelta(days=30)).strftime("%Y%m%d")
+        start_date = (end_date - timedelta(days=40)).strftime("%Y%m%d")
         stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
 
         high_volume_stocks = []
-        # 지난 20일 평균 거래량 보다 오늘의 거래량이 5배 이상인 경우
+
         for ticker, name in tickers:
             ticker_data = data_df[data_df['ticker'] == ticker]
-            # 데이터가 충분히 있는지 확인 (최소 2일 이상)
-            if len(ticker_data) < 2:
+            if len(ticker_data) < 21: # VSR 계산(20일 평균) 및 RVpR 계산(20일 + 오늘)을 위해 최소 21일 데이터 필요
                 continue
-            # 마지막 날은 제외하고 평균 거래량 계산
-            volume_mean = ticker_data.iloc[:-1]['volume'].mean()
-            today_volume = ticker_data.iloc[-1]['volume']
-            if today_volume > volume_mean * 5:
+            time.sleep(1)
+
+            # VSR 계산 지난 20일의 평균 거래량
+            volume_mean_20days = ticker_data.iloc[-20:]['volume'].mean()
+            # 오늘의 거래량은 ls_security_openapi.py의 get_current_stock_data 함수를 사용하여 가져온다.
+            current_stock_data = self.ls_openapi.get_current_stock_data(ticker)
+            if not current_stock_data or 'volume' not in current_stock_data:
+                continue
+            today_volume = current_stock_data['volume']
+
+            vsr = 0
+            if volume_mean_20days > 0: # 0으로 나누는 것을 방지
+                vsr = today_volume / volume_mean_20days
+
+            # RVpR 계산
+            # 지난 20일 거래량과 오늘의 거래량을 합친 리스트 (총 21일)
+            last_21_days_volume = ticker_data.iloc[-21:]['volume'].tolist()
+
+            # 오늘의 거래량이 지난 21일 중 몇 번째로 높은지 백분위로 계산
+            # rankdata는 기본적으로 오름차순 순위이므로, 오늘의 거래량 순위를 전체 개수로 나누어 백분위 계산
+            # 예를 들어, [10, 20, 30, 40, 100] 에서 100의 순위는 5.  5/5 = 1.0 (상위 100%)
+            # [10, 20, 30, 100, 40] 에서 40의 순위는 4. (정렬 후) [10,20,30,40,100] -> 40은 4번째
+            # scipy.stats.rankdata를 사용하면 더 직관적일 수 있으나, numpy로 구현
+            sorted_volumes = np.sort(np.array(last_21_days_volume))
+            # today_volume이 sorted_volumes에서 몇 번째 인덱스에 위치하는지 확인 (0-indexed)
+            # np.searchsorted는 정렬된 배열에서 값이 들어갈 위치를 반환
+            # 같은 값이 여러 개 있을 경우, 가장 오른쪽 위치를 반환하도록 side='right' 사용
+            rank = np.searchsorted(sorted_volumes, today_volume, side='right')
+            rvpr = rank / len(sorted_volumes) # 백분위 (0.0 ~ 1.0)
+
+            # VSR 조건과 RVpR 조건을 모두 만족하는 종목 필터링
+            # VSR >= 2 이고, RVpR이 상위 10% (즉, 0.9 이상)인 경우
+            if vsr >= 2 and rvpr >= 0.90:
                 high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+
         return high_volume_stocks
+
 
     def get_foreign_institution_net_flow(self, tickers: List[Tuple[str, str]]) -> List[str]:
         """

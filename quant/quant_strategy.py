@@ -553,7 +553,7 @@ class QuantStrategy:
         """
         close_last_day = self.daily_data["close"].iloc[-1]
         daily_10ma = self.daily_data["close"].rolling(window=10).mean().iloc[-1]
-        return close_last_day >= daily_10ma * offset
+        return close_last_day >= daily_10ma
 
     def _is_last_close_above_daily_60ma(self) -> bool:
         '''

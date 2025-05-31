@@ -74,8 +74,8 @@ class JjalJjalE:
             print("6. RS 추세 확인")
             print("7. 52주 최저가 반등 종목 확인")
             print("8. 외국인과 기관의 3일 연속 순매수 종목 확인")
-            print("9. 모두 확인하기")
-            print("99. 종료")
+            print("A. 모두 확인하기")
+            print("X. 종료")
             option = input("옵션 숫자를 입력하세요: ").strip()
 
             if option == '1':
@@ -121,7 +121,7 @@ class JjalJjalE:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await self._send_telegram_message(tele_msg)
                 print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
-            elif option == '9':
+            elif option == 'A':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
                 print("KOSPI 시장 추세 확인 완료")
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
@@ -156,7 +156,7 @@ class JjalJjalE:
                 await self._send_telegram_message(tele_msg)
                 print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
                 print("모든 시장 추세 확인 완료")
-            elif option == '99':
+            elif option == 'X':
                 print("시장 추세 확인 종료.")
                 break
             else:
