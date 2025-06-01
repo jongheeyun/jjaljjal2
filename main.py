@@ -71,11 +71,10 @@ class JjalJjalE:
             print("3. 외국인 현물 순매수 확인")
             print("4. 외국인 선물 순매수 확인")
             print("5. 오늘의 고거래량 종목 확인")
-            print("6. RS 추세 확인")
             print("7. 52주 최저가 반등 종목 확인")
             print("8. 외국인과 기관의 3일 연속 순매수 종목 확인")
-            print("A. 모두 확인하기")
-            print("X. 종료")
+            print("a. 모두 확인하기")
+            print("q. 종료")
             option = input("옵션 숫자를 입력하세요: ").strip()
 
             if option == '1':
@@ -98,9 +97,6 @@ class JjalJjalE:
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
                 print("고거래량 종목 확인 완료")
-            elif option == '6':
-                market_trend.rs_trend(self.kospi_tickers, self.kosdaq_tickers)
-                print("RS 추세 확인 완료")
             elif option == '7':
                 tele_msg = "📈 52주 최저가 대비 30~40% 반등 종목 📈\n"
                 rebounding_stocks = market_trend.find_rebounding_stocks_from_52_week_low(self.kospi_tickers)
@@ -121,7 +117,7 @@ class JjalJjalE:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await self._send_telegram_message(tele_msg)
                 print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
-            elif option == 'A':
+            elif option == 'a':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
                 print("KOSPI 시장 추세 확인 완료")
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
@@ -156,7 +152,7 @@ class JjalJjalE:
                 await self._send_telegram_message(tele_msg)
                 print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
                 print("모든 시장 추세 확인 완료")
-            elif option == 'X':
+            elif option == 'q':
                 print("시장 추세 확인 종료.")
                 break
             else:
@@ -477,7 +473,7 @@ async def main_menu():
         print("4. 전략1 실행")
         print("9. 백테스트 실행")
         print("10. 전체 매도")
-        print("99. 종료")
+        print("q. 종료")
         
         choice = input("원하는 메뉴의 숫자를 입력하세요: ")
         if choice == '1':
@@ -507,7 +503,7 @@ async def main_menu():
         elif choice == '10':
             jje = JjalJjalE()
             jje.execute_sell_all()
-        elif choice == '99':
+        elif choice == 'q':
             print("프로그램을 종료합니다.")
             break
         else:

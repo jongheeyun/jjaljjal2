@@ -357,14 +357,14 @@ class MarketTrend:
 
         high_volume_stocks = []
 
-        for ticker, name in tickers:
+        for i, (ticker, name) in enumerate(tickers):
             ticker_data = data_df[data_df['ticker'] == ticker]
             if len(ticker_data) < 21: # VSR 계산(20일 평균) 및 RVpR 계산(20일 + 오늘)을 위해 최소 21일 데이터 필요
                 continue
-            time.sleep(1)
+            time.sleep(0.5)
 
             # VSR 계산 지난 20일의 평균 거래량
-            volume_mean_20days = ticker_data.iloc[-20:]['volume'].mean()
+            volume_mean_10days = ticker_data.iloc[-10:]['volume'].mean()
             # 오늘의 거래량은 ls_security_openapi.py의 get_current_stock_data 함수를 사용하여 가져온다.
             current_stock_data = self.ls_openapi.get_current_stock_data(ticker)
             if not current_stock_data or 'volume' not in current_stock_data:
@@ -372,19 +372,19 @@ class MarketTrend:
             today_volume = current_stock_data['volume']
 
             vsr = 0
-            if volume_mean_20days > 0: # 0으로 나누는 것을 방지
-                vsr = today_volume / volume_mean_20days
+            if volume_mean_10days > 0: # 0으로 나누는 것을 방지
+                vsr = today_volume / volume_mean_10days
 
             # RVpR 계산
-            # 지난 20일 거래량과 오늘의 거래량을 합친 리스트 (총 21일)
-            last_21_days_volume = ticker_data.iloc[-21:]['volume'].tolist()
+            # 지난 10일 거래량과 오늘의 거래량을 합친 리스트 (총 11일)
+            last_10_days_volume = ticker_data.iloc[-10:]['volume'].tolist()
 
-            # 오늘의 거래량이 지난 21일 중 몇 번째로 높은지 백분위로 계산
+            # 오늘의 거래량이 지난 10일 중 몇 번째로 높은지 백분위로 계산
             # rankdata는 기본적으로 오름차순 순위이므로, 오늘의 거래량 순위를 전체 개수로 나누어 백분위 계산
             # 예를 들어, [10, 20, 30, 40, 100] 에서 100의 순위는 5.  5/5 = 1.0 (상위 100%)
             # [10, 20, 30, 100, 40] 에서 40의 순위는 4. (정렬 후) [10,20,30,40,100] -> 40은 4번째
             # scipy.stats.rankdata를 사용하면 더 직관적일 수 있으나, numpy로 구현
-            sorted_volumes = np.sort(np.array(last_21_days_volume))
+            sorted_volumes = np.sort(np.array(last_10_days_volume))
             # today_volume이 sorted_volumes에서 몇 번째 인덱스에 위치하는지 확인 (0-indexed)
             # np.searchsorted는 정렬된 배열에서 값이 들어갈 위치를 반환
             # 같은 값이 여러 개 있을 경우, 가장 오른쪽 위치를 반환하도록 side='right' 사용
@@ -392,10 +392,15 @@ class MarketTrend:
             rvpr = rank / len(sorted_volumes) # 백분위 (0.0 ~ 1.0)
 
             # VSR 조건과 RVpR 조건을 모두 만족하는 종목 필터링
-            # VSR >= 2 이고, RVpR이 상위 10% (즉, 0.9 이상)인 경우
-            if vsr >= 2 and rvpr >= 0.90:
+            if vsr >= 2.5 and rvpr >= 0.95:
                 high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
 
+            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r진행 상황: {progress:.2f}%", end="")
+        
+        if tickers: # tickers 리스트가 비어있지 않은 경우에만 print 실행
+            print() # 루프 완료 후 줄바꿈
         return high_volume_stocks
 
 
@@ -469,7 +474,7 @@ class MarketTrend:
 
         data_df = self._convert_db_to_df(stock_data)
 
-        for ticker, name in tickers:
+        for i, (ticker, name) in enumerate(tickers):
             ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
             
             if ticker_specific_data.empty or len(ticker_specific_data) < 200:
@@ -481,7 +486,12 @@ class MarketTrend:
                 continue
 
             # 현재가
-            current_price = ticker_specific_data['close'].iloc[-1]
+            current_stock_data = self.ls_openapi.get_current_stock_data(ticker)
+            time.sleep(0.5)
+            if not current_stock_data or 'price' not in current_stock_data:
+                print(f"Warning: {name}({ticker}) 현재 주가 정보를 가져올 수 없습니다.")
+                continue
+            current_price = current_stock_data['price']
 
             # 반등률 계산
             rebound_percentage = 0  
@@ -490,7 +500,11 @@ class MarketTrend:
             if 30 <= rebound_percentage <= 40:
                 naver_url = self._get_naver_finance_url(ticker)
                 rebounding_stocks_messages.append(f"{name}: {naver_url}")
-                
+
+            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r진행 상황: {progress:.1f}%", end="")
+
         return rebounding_stocks_messages
 
     # 그래프 저장 함수
