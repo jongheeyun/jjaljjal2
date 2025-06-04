@@ -91,8 +91,8 @@ class JjalJjalE:
                 print("외국인 선물 순매수 확인 완료")
             elif option == '5':
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
-                today_high_vulume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
-                for stock in today_high_vulume_stocks:
+                today_high_volume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
+                for stock in today_high_volume_stocks:
                     _, name, url = stock
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
@@ -127,8 +127,8 @@ class JjalJjalE:
                 await self._send_telegram_image(market_trend.future_index_trend())
                 print("외국인 선물 순매수 확인 완료")
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
-                today_high_vulume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
-                for stock in today_high_vulume_stocks:
+                today_high_volume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
+                for stock in today_high_volume_stocks:
                     _, name, url = stock
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
