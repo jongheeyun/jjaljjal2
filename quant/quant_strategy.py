@@ -527,9 +527,9 @@ class QuantStrategy:
     
     def is_last_close_under_daily_10ma(self, offset=1.0) -> bool:
         """
-        마지막날 종가가 10일 이동평균선보다 위에 있는지 확인하는 함수
+        마지막날 종가가 10일 이동평균선보다 아래에 있는지 확인하는 함수
         Returns:
-            bool: 종가가 10일 이동평균선보다 높으면 True, 아니면 False
+            bool: 종가가 10일 이동평균선보다 낮으면 True, 아니면 False
         """
         close_last_day = self.daily_data["close"].iloc[-1]
         daily_10ma = self.daily_data["close"].rolling(window=10).mean().iloc[-1]
