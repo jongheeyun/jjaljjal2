@@ -674,7 +674,7 @@ def test_is_last_close_above_daily_5ma():
     
     # 각 케이스 테스트
     for i, data in enumerate([data1, data2, data3], 1):
-        strategy = QuantStrategy('TEST', data)
+        strategy = QuantStrategy('TEST', 'dummy', data)
         result = strategy._is_last_close_above_daily_5ma()
         last_close = data['close'].iloc[-1]
         ma5 = data['close'].rolling(window=5).mean().iloc[-1]
@@ -698,7 +698,7 @@ def test_create_weekly_data():
     }, index=dates)
 
     # QuantStrategy 인스턴스 생성
-    strategy = QuantStrategy('TEST', daily_data)
+    strategy = QuantStrategy('TEST', 'dummy', daily_data)
     weekly_data = strategy.weekly_data
 
     # 테스트 결과 출력
@@ -748,7 +748,7 @@ def test_cal_stochastic_slow():
         'volume': [18000, 14000, 8000, 15000, 13000, 9000, 11000, 14000, 16000, 12000, 10000, 9000, 11000, 13000, 14000, 15000, 16000, 17000, 18000, 19000]
     }, index=dates)
 
-    strategy = QuantStrategy('TEST', daily_data)
+    strategy = QuantStrategy('TEST', 'dummy', daily_data)
     stoch_slow = strategy._cal_stochastic_slow(P=7, K=5, D=3)
 
     # daily_data로 slow 계산.  strategy._cal_stochastic_slow()을 사용하지 않고 테스트 함수에서 직접 계산하고 비교
