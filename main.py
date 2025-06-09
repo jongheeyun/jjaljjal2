@@ -71,6 +71,7 @@ class JjalJjalE:
             print("3. 외국인 현물 순매수 확인")
             print("4. 외국인 선물 순매수 확인")
             print("5. 오늘의 고거래량 종목 확인")
+            print("6. 주봉 이평선 정배열 종목 확인")
             print("7. 52주 최저가 반등 종목 확인")
             print("8. 외국인과 기관의 3일 연속 순매수 종목 확인")
             print("a. 모두 확인하기")
@@ -97,8 +98,18 @@ class JjalJjalE:
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
                 print("고거래량 종목 확인 완료")
+            elif option == '6':
+                tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
+                bullish_alignment_stocks = market_trend.find_weekly_bullish_alignment(self.kospi_tickers)
+                if bullish_alignment_stocks:
+                    for stock_info in bullish_alignment_stocks:
+                        tele_msg += f"{stock_info}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await self._send_telegram_message(tele_msg)
+                print("\n주봉 이평선 정배열 종목 확인 완료")
             elif option == '7':
-                tele_msg = "📈 52주 최저가 대비 30~40% 반등 종목 📈\n"
+                tele_msg = "📈 52주 최저가 대비 25~35% 반등 종목 📈\n"
                 rebounding_stocks = market_trend.find_rebounding_stocks_from_52_week_low(self.kospi_tickers)
                 if rebounding_stocks:
                     for stock_info in rebounding_stocks:
@@ -106,7 +117,7 @@ class JjalJjalE:
                 else:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await self._send_telegram_message(tele_msg)
-                print("52주 최저가 반등 종목 확인 완료")
+                print("\n52주 최저가 반등 종목 확인 완료")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 foreign_institution_net_flow = market_trend.get_foreign_institution_net_flow(self.kospi_tickers)
@@ -116,16 +127,20 @@ class JjalJjalE:
                 else:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await self._send_telegram_message(tele_msg)
-                print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
+                print("\n외국인과 기관의 3일 연속 순매수 종목 확인 완료")
             elif option == 'a':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
                 print("KOSPI 시장 추세 확인 완료")
+
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
                 print("KOSDAQ 시장 추세 확인 완료")
+
                 await self._send_telegram_image(market_trend.foreign_net_buying_amount())
                 print("외국인 현물 순매수 확인 완료")
+
                 await self._send_telegram_image(market_trend.future_index_trend())
                 print("외국인 선물 순매수 확인 완료")
+
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
                 today_high_volume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
                 for stock in today_high_volume_stocks:
@@ -133,7 +148,8 @@ class JjalJjalE:
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
                 print("고거래량 종목 확인 완료")
-                tele_msg = "📈 52주 최저가 대비 30~40% 반등 종목 📈\n"
+
+                tele_msg = "📈 52주 최저가 대비 25~35% 반등 종목 📈\n"
                 rebounding_stocks = market_trend.find_rebounding_stocks_from_52_week_low(self.kospi_tickers)
                 if rebounding_stocks:
                     for stock_info in rebounding_stocks:
@@ -142,6 +158,16 @@ class JjalJjalE:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await self._send_telegram_message(tele_msg)
                 print("52주 최저가 반등 종목 확인 완료")
+
+                tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
+                bullish_alignment_stocks = market_trend.find_weekly_bullish_alignment(self.kospi_tickers)
+                if bullish_alignment_stocks:
+                    for stock_info in bullish_alignment_stocks:
+                        tele_msg += f"{stock_info}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await self._send_telegram_message(tele_msg)
+
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 foreign_institution_net_flow = market_trend.get_foreign_institution_net_flow(self.kospi_tickers)
                 if foreign_institution_net_flow:
@@ -152,6 +178,7 @@ class JjalJjalE:
                 await self._send_telegram_message(tele_msg)
                 print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
                 print("모든 시장 추세 확인 완료")
+
             elif option == 'q':
                 print("시장 추세 확인 종료.")
                 break

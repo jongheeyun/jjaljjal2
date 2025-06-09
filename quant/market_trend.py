@@ -49,22 +49,32 @@ class MarketTrend:
         Returns:
             List[Tuple[str, str, str]]: 종목코드, 종목명, 종목 페이지 URL 리스트
         """
+        weekly_bullish_stocks = []
         ticker_list = []
         for (ticker, _) in tickers:
             ticker_list.append(ticker)
 
         db = StockDB()
         end_date = datetime.now().date()
-        start_date = (end_date - timedelta(days=350)).strftime("%Y%m%d")
+        start_date = (end_date - timedelta(days=450)).strftime("%Y%m%d")
         stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
 
-        weekly_bullish_stocks = []
-        for ticker, name in tickers:
-            quant = QuantStrategy(ticker, name, data_df[data_df['ticker'] == ticker])
+        for i, (ticker, name) in enumerate(tickers):
+            time.sleep(0.5)
+            # 주봉 데이터가 60주 보다 적다. (데이터 불충분)
+            if len(data_df[data_df['ticker'] == ticker]) < 60:
+                continue
+            # 현재 가격 데이터를 구하고 data_df에 추가
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_weekly_bullish_alignment():
                 weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r진행 상황: {progress:.1f}%", end="")
         return weekly_bullish_stocks
 
 
@@ -397,7 +407,7 @@ class MarketTrend:
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
-            print(f"\r진행 상황: {progress:.2f}%", end="")
+            print(f"\r진행 상황: {progress:.1f}%", end="")
         
         if tickers: # tickers 리스트가 비어있지 않은 경우에만 print 실행
             print() # 루프 완료 후 줄바꿈
@@ -428,7 +438,7 @@ class MarketTrend:
             return []
         data_df = self._convert_db_to_df(stock_data)
 
-        for ticker, name in tickers:
+        for i, (ticker, name) in enumerate(tickers):
             ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
             # 3일치 데이터가 있는지 확인
             if ticker_specific_data.empty or len(ticker_specific_data) < 3: 
@@ -446,12 +456,15 @@ class MarketTrend:
             if foreign_net_buy_3_days and institution_net_buy_3_days:
                 naver_url = self._get_naver_finance_url(ticker)
                 foreign_institution_net_flow_messages.append(f"{name}: {naver_url}")
+            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r진행 상황: {progress:.1f}%", end="")
         return foreign_institution_net_flow_messages
 
 
     def find_rebounding_stocks_from_52_week_low(self, tickers: List[Tuple[str, str]]) -> List[str]:
         """
-        52주 최저가에서 30% ~ 40% 반등한 종목을 찾아 반환합니다.
+        52주 최저가에서 25% ~ 35% 반등한 종목을 찾아 반환합니다.
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트 (코스피200)
         Returns:
@@ -497,7 +510,7 @@ class MarketTrend:
             rebound_percentage = 0  
             if low_52wk > 0: # 0으로 나누는 것 방지
                 rebound_percentage = ((current_price - low_52wk) / low_52wk) * 100
-            if 30 <= rebound_percentage <= 40:
+            if 25 <= rebound_percentage <= 35:
                 naver_url = self._get_naver_finance_url(ticker)
                 rebounding_stocks_messages.append(f"{name}: {naver_url}")
 
@@ -506,6 +519,7 @@ class MarketTrend:
             print(f"\r진행 상황: {progress:.1f}%", end="")
 
         return rebounding_stocks_messages
+
 
     # 그래프 저장 함수
     def foreign_net_buying_amount(self) -> str:
@@ -734,3 +748,39 @@ class MarketTrend:
         data_df['date'] = pd.to_datetime(data_df['date'], format='%Y%m%d')
         data_df.set_index('date', inplace=True)
         return data_df
+
+    def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame):
+        """
+        현재 주가 정보를 구하고 ticker_daily_data에 추가하는 메서드
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            ticker_daily_data (DataFrame): 기존의 주식 데이터
+        Returns:
+            DataFrame: 업데이트된 ticker_daily_data
+        """
+        # 현재의 주가 정보를 구함
+        curr_data = self.ls_openapi.get_current_stock_data(ticker)
+        # curr_data가 {} 빈 딕셔너리일 경우 None으로 반환
+        if not curr_data:
+            return None
+        
+        # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
+        curr_data['ticker'] = ticker
+        curr_data['name'] = name
+        curr_data['date'] = datetime.now().strftime("%Y%m%d")
+        curr_data['close'] = curr_data['price']
+        del curr_data['price']
+        curr_data['diff_volume'] = 0
+        curr_data['market_cap'] = 0
+        curr_data['foreign_investor_volume'] = 0
+        curr_data['institution_volume'] = 0
+        curr_data['individual_volume'] = 0
+        curr_data['sign'] = '0'
+        curr_data['diff'] = 0
+        del curr_data['change']
+
+        new_row = pd.DataFrame([curr_data])
+        new_row.set_index('date', inplace=True)
+        ticker_daily_data = pd.concat([ticker_daily_data, new_row])
+        return ticker_daily_data
