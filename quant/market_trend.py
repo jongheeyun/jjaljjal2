@@ -71,7 +71,7 @@ class MarketTrend:
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_weekly_bullish_alignment():
-                weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                weekly_bullish_stocks.append((name, self._get_naver_finance_url(ticker)))
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
@@ -84,7 +84,7 @@ class MarketTrend:
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
         Returns:
-            List[Tuple[str, str, str]]: 종목코드, 종목명, 종목 페이지 URL 리스트
+            List[Tuple[str, str]]: 종목명, 종목 페이지 URL 리스트
         """
         ticker_list = []
         for (ticker, _) in tickers:
@@ -101,7 +101,7 @@ class MarketTrend:
         for ticker, name in tickers:
             quant = QuantStrategy(ticker, name, data_df[data_df['ticker'] == ticker])
             if quant.is_daily_bullish_alignment():
-                daily_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                daily_bullish_stocks.append((name, self._get_naver_finance_url(ticker)))
         return daily_bullish_stocks
 
 
@@ -403,7 +403,7 @@ class MarketTrend:
 
             # VSR 조건과 RVpR 조건을 모두 만족하는 종목 필터링
             if vsr >= 2.5 and rvpr >= 0.95:
-                high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                high_volume_stocks.append((name, self._get_naver_finance_url(ticker)))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
@@ -455,7 +455,7 @@ class MarketTrend:
 
             if foreign_net_buy_3_days and institution_net_buy_3_days:
                 naver_url = self._get_naver_finance_url(ticker)
-                foreign_institution_net_flow_messages.append(f"{name}: {naver_url}")
+                foreign_institution_net_flow_messages.append((name, naver_url))
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
@@ -512,7 +512,7 @@ class MarketTrend:
                 rebound_percentage = ((current_price - low_52wk) / low_52wk) * 100
             if 25 <= rebound_percentage <= 35:
                 naver_url = self._get_naver_finance_url(ticker)
-                rebounding_stocks_messages.append(f"{name}: {naver_url}")
+                rebounding_stocks_messages.append((name, naver_url))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
