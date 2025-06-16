@@ -342,7 +342,7 @@ class MarketTrend:
             for rs in rs_all:
                 f.write(','.join(map(str, rs)) + '\n')
 
-    def high_volume_today_stocks(self, tickers) -> str:
+    def high_volume_today_stocks(self, tickers) -> List[Tuple[str, str]]:
         """
         거래량이 높은 종목 조회:
             Volume Surge Ratio (VSR)와 Relative Volume Percent Rank (RVpR)를 사용하여 거래량이 높은 종목을 찾는다.
@@ -413,6 +413,71 @@ class MarketTrend:
             print() # 루프 완료 후 줄바꿈
         return high_volume_stocks
 
+    def plot_rebounding_stocks_and_kospi200(self, tickers: List[Tuple[str, str]]) -> str:
+        """
+        오늘 종가가 52주 최저가에서 30% 이상 반등한 종목 수를 막대그래프로 그리고, KOSPI200 지수를 선 그래프로 그린다.
+        그래프는 올해 1월 2일부터 오늘까지 52주 최저가에서 30% 이상 반등한 종목 수와 KOSPI200 지수를 그래프로 그린다.
+        """
+
+        ticker_list = [ticker for ticker, _ in tickers]
+        # 데이터 조회 기간 설정 (작년 1월 1일부터 오늘까지)
+        today = datetime.now()
+        start_of_year = datetime(today.year - 1, 1, 1)
+        db = StockDB()
+        stock_data = db.get_stock_data(ticker_list, start_of_year.strftime("%Y%m%d"), today.strftime("%Y%m%d"))
+        db.close()
+        if not stock_data:
+            return "데이터가 없습니다."
+        data_df = self._convert_db_to_df(stock_data)
+        # KOSPI200 지수 데이터 가져오기
+        kospi200_df = stock.get_index_ohlcv_by_date(start_of_year.strftime("%Y%m%d"), today.strftime("%Y%m%d"), "1028")
+        kospi200_df.index = pd.to_datetime(kospi200_df.index)
+        # 올해 1월 2일부터 오늘까지의 날짜 범위 생성
+        start_of_this_year = datetime(today.year, 1, 2)
+        date_range = pd.date_range(start=start_of_this_year, end=today)
+        rebounding_counts = []
+
+        for date in date_range:
+            count = 0
+            # 해당 날짜의 데이터만 필터링
+            if date not in data_df.index.unique():
+                rebounding_counts.append(0)
+                continue
+            daily_df = data_df.loc[data_df.index <= date]
+            for ticker in ticker_list:
+                ticker_df = daily_df[daily_df['ticker'] == ticker]
+                if ticker_df.empty:
+                    continue
+                # 52주 (365일) 최저가 계산
+                one_year_ago = date - timedelta(days=365)
+                period_df = ticker_df.loc[one_year_ago:date]
+                if period_df.empty:
+                    continue
+                low_52_week = period_df['low'].min()
+                current_close = period_df['close'].iloc[-1]
+                if current_close >= low_52_week * 1.3:
+                    count += 1
+            rebounding_counts.append(count)
+
+        # 그래프 생성
+        image_path = 'rebounding_stocks_from_52_week_low_and_kospi200.png'
+        fig, ax1 = plt.subplots(figsize=(15, 7))
+        # 막대 그래프 (반등 종목 수)
+        ax1.bar(date_range, rebounding_counts, color='blue', alpha=0.6, label='52주 최저가 대비 30% 이상 반등 종목 수')
+        ax1.set_xlabel('날짜')
+        ax1.set_ylabel('종목 수', color='blue')
+        ax1.tick_params(axis='y', labelcolor='blue')
+        # 선 그래프 (KOSPI200 지수)
+        ax2 = ax1.twinx()
+        ax2.plot(kospi200_df.loc[start_of_this_year:today].index, kospi200_df.loc[start_of_this_year:today]['종가'], color='red', label='KOSPI200 지수')
+        ax2.set_ylabel('KOSPI200 지수 종가', color='red')
+        ax2.tick_params(axis='y', labelcolor='red')
+        plt.title('52주 최저가에서 30% 이상 반등한 종목 수와 KOSPI200 지수 확인')
+        fig.tight_layout()
+        plt.savefig(image_path)
+        plt.close()
+
+        return image_path
 
     def get_foreign_institution_net_flow(self, tickers: List[Tuple[str, str]]) -> List[str]:
         """

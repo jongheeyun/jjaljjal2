@@ -74,6 +74,7 @@ class JjalJjalE:
             print("6. 주봉 이평선 정배열 종목 확인")
             print("7. 52주 최저가 반등 종목 확인")
             print("8. 외국인과 기관의 3일 연속 순매수 종목 확인")
+            print("9. KOSPI 종목중에서 52주 최저가에서 25~35% 반등 종목 수와 KOSPI200 지수 확인")
             print("a. 모두 확인하기")
             print("q. 종료")
             option = input("옵션 숫자를 입력하세요: ").strip()
@@ -94,10 +95,10 @@ class JjalJjalE:
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
                 today_high_volume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
                 for stock in today_high_volume_stocks:
-                    _, name, url = stock
+                    ticker, name, url = stock
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
-                print("고거래량 종목 확인 완료")
+                print("\n고거래량 종목 확인 완료")
             elif option == '6':
                 tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
                 bullish_alignment_stocks = market_trend.find_weekly_bullish_alignment(self.kospi_tickers)
@@ -128,6 +129,11 @@ class JjalJjalE:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await self._send_telegram_message(tele_msg)
                 print("\n외국인과 기관의 3일 연속 순매수 종목 확인 완료")
+            elif option == '9':
+                tele_msg = "📈 KOSPI 종목중에서 52주 최저가에서 25~35% 반등 종목 수와 KOSPI200 지수 📈\n"
+                img = market_trend.plot_rebounding_stocks_and_kospi200(self.kospi_tickers)
+                await self._send_telegram_image(img)
+                print("KOSPI 종목중에서 52주 최저가에서 25~35% 반등 종목 수와 KOSPI200 지수 확인 완료")
             elif option == 'a':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
                 print("KOSPI 시장 추세 확인 완료")
@@ -144,7 +150,7 @@ class JjalJjalE:
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
                 today_high_volume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
                 for stock in today_high_volume_stocks:
-                    _, name, url = stock
+                    name, url = stock
                     tele_msg += f"{name} {url}\n"
                 await self._send_telegram_message(tele_msg)
                 print("\n고거래량 종목 확인 완료")
@@ -158,6 +164,10 @@ class JjalJjalE:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await self._send_telegram_message(tele_msg)
                 print("\n52주 최저가 반등 종목 확인 완료")
+
+                img = market_trend.plot_rebounding_stocks_and_kospi200(self.kospi_tickers)
+                await self._send_telegram_image(img)
+                print("\nKOSPI 종목중에서 52주 최저가에서 25~35% 반등 종목 수와 KOSPI200 지수 확인 완료")
 
                 tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
                 bullish_alignment_stocks = market_trend.find_weekly_bullish_alignment(self.kospi_tickers)
