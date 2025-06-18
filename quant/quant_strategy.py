@@ -200,20 +200,23 @@ class QuantStrategy:
             print(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
             reason = "손절"
+
         # 10% 급락
-        elif curr_price <= prev_close * 0.90:
+        if curr_price <= prev_close * 0.90:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
             reason = "10% 급락"
+
         # 주봉 5주 이평선을 2% 하회
-        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["w_5_ma"].iloc[-1] * 0.98:
+        if self.weekly_data["close"].iloc[-1] < self.weekly_data["w_5_ma"].iloc[-1] * 0.98:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
             reason = "5주 이평선 2% 하회"
+
         # 주봉 60주 이평선을 1% 하회
-        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["w_60_ma"].iloc[-1] * 0.99:
+        if self.weekly_data["close"].iloc[-1] < self.weekly_data["w_60_ma"].iloc[-1] * 0.99:
             sell_signal = True
             print(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
