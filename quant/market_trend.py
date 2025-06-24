@@ -11,6 +11,9 @@ from typing import List, Tuple
 from pykrx import stock
 import sys_trading.ls_security_openapi
 import time
+import requests
+from bs4 import BeautifulSoup
+import re
 
 class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
@@ -796,6 +799,170 @@ class MarketTrend:
         else:
             print("데이터가 없습니다. 확인 후 다시 시도해주세요.")
 
+    def calculate_roce_for_stocks(self, tickers: List[Tuple[str, str]]) -> str:
+        """
+        종목 리스트의 ROCE(Return on Capital Employed)를 계산하고 CSV 파일로 저장
+        Args:
+            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+        Returns:
+            str: 생성된 CSV 파일 경로
+        """
+        roce_data = [('종목명', '종목코드', 'ROCE-22', 'ROCE-23', 'ROCE-24')]
+        
+        for i, (ticker, name) in enumerate(tickers):
+            print(f"\r진행 상황: {i+1}/{len(tickers)} - {name}({ticker})", end="")
+            
+            try:
+                roce_values = self._get_roce_from_fnguide(ticker)
+                if roce_values:
+                    roce_data.append((name, ticker, roce_values[0], roce_values[1], roce_values[2]))
+                else:
+                    roce_data.append((name, ticker, 'N/A', 'N/A', 'N/A'))
+                
+                # FnGuide 서버에 과부하를 주지 않기 위해 딜레이
+                time.sleep(1)
+                
+            except Exception as e:
+                print(f"\n오류 발생: {name}({ticker}) - {str(e)}")
+                roce_data.append((name, ticker, 'N/A', 'N/A', 'N/A'))
+        
+        print()  # 줄바꿈
+        
+        # CSV 파일로 저장
+        csv_filename = f"roce_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        with open(csv_filename, 'w', encoding='utf-8-sig') as f:
+            for row in roce_data:
+                f.write(','.join(map(str, row)) + '\n')
+        
+        print(f"ROCE 데이터가 {csv_filename} 파일로 저장되었습니다.")
+        return csv_filename
+
+    def _get_roce_from_fnguide(self, ticker: str) -> List[float]:
+        """
+        FnGuide 웹사이트에서 특정 종목의 ROCE 데이터를 스크래핑 (연간 손익계산서/재무상태표 구조 반영)
+        Args:
+            ticker (str): 종목코드 (예: '005930')
+        Returns:
+            List[float]: 2022, 2023, 2024년 ROCE 값 리스트
+        """
+        url = f"https://comp.fnguide.com/SVO2/ASP/SVD_Finance.asp?pGB=1&gicode=A{ticker}&cID=&MenuYn=Y&ReportGB=&NewMenuID=103&stkGb=701"
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        }
+        try:
+            response = requests.get(url, headers=headers, timeout=10)
+            response.raise_for_status()
+            soup = BeautifulSoup(response.content, 'html.parser')
+
+            # 연간 손익계산서 (영업이익)
+            operating_income = []
+            sonik_div = soup.find('div', id='divSonikY')
+            if sonik_div:
+                table = sonik_div.find('table', class_='us_table_ty1 h_fix zigbg_no')
+                if table:
+                    rows = table.find_all('tr', class_='rwf rowBold')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if th and '영업이익' in th.get_text(strip=True):
+                            tds = row.find_all('td')
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    operating_income.append(value)
+                            break
+
+            # 연간 재무상태표 (유동자산, 비유동자산, 유동부채)
+            current_assets = []
+            non_current_assets = []
+            current_liabilities = []
+            daecha_div = soup.find('div', class_='um_table', id='divDaechaY')
+            if daecha_div:
+                table = daecha_div.find('table', class_='us_table_ty1 h_fix zigbg_no')
+                if table:
+                    rows = table.find_all('tr', id='p_grid2_2')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if not th:
+                            continue
+                        th_text = th.get_text(strip=True)
+                        tds = row.find_all('td')
+                        if '유동자산' in th_text and not current_assets:
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    current_assets.append(value)
+                    rows = table.find_all('tr', id='p_grid2_3')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if not th:
+                            continue
+                        th_text = th.get_text(strip=True)
+                        tds = row.find_all('td')
+                        if '비유동자산' in th_text and not non_current_assets:
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    non_current_assets.append(value)
+                    rows = table.find_all('tr', id='p_grid2_6')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if not th:
+                            continue
+                        th_text = th.get_text(strip=True)
+                        tds = row.find_all('td')
+                        if '유동부채' in th_text and not current_liabilities:
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    current_liabilities.append(value)
+
+            # ROCE 계산
+            if (len(operating_income) == 3 and len(current_assets) == 3 and 
+                len(non_current_assets) == 3 and len(current_liabilities) == 3):
+                roce_values = []
+                for i in range(3):
+                    capital_employed = current_assets[i] + non_current_assets[i] - current_liabilities[i]
+                    if capital_employed > 0:
+                        roce = (operating_income[i] / capital_employed) * 100
+                        roce_values.append(round(roce, 2))
+                    else:
+                        roce_values.append(0.0)
+                return roce_values
+            return None
+        except Exception as e:
+            print(f"\nFnGuide 데이터 가져오기 실패: {ticker} - {str(e)}")
+            return None
+
+    def _extract_number(self, text: str) -> float:
+        """
+        텍스트에서 숫자 추출 (단위: 억원, 백만원 등 처리)
+        Args:
+            text (str): 숫자가 포함된 텍스트
+        Returns:
+            float: 추출된 숫자
+        """
+        if not text or text == '-':
+            return 0.0
+        
+        # 쉼표 제거
+        text = text.replace(',', '')
+        
+        # 숫자 추출
+        number_match = re.search(r'([-]?\d+\.?\d*)', text)
+        if not number_match:
+            return 0.0
+        
+        number = float(number_match.group(1))
+        
+        # 단위 변환
+        if '억' in text:
+            number *= 100000000  # 억원을 원으로 변환
+        elif '백만' in text:
+            number *= 1000000    # 백만원을 원으로 변환
+        elif '천만' in text:
+            number *= 10000000   # 천만원을 원으로 변환
+        
+        return number
 
     ######################################################
     # Private Methods
