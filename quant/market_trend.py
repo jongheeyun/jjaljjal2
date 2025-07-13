@@ -964,6 +964,97 @@ class MarketTrend:
         
         return number
 
+    def plot_kospi200_top50_market_cap(self, start_date: str, end_date: str) -> str:
+        """
+        KOSPI200 구성 종목 중 시가총액 상위 50개 종목의 시가총액 추이를 그래프로 그립니다.
+            일자별 시가 총액 조회 API : get_market_cap(start_date, end_date, ticker)
+            get_market_cap 함수는 특정 종목의 일자별 시가총액을 조회합니다. 거래량/거래대금/상장주식수가 함께 조회됩니다.
+
+            df = stock.get_market_cap("20190101", "20190131", "005930")
+            print(df.head())
+                        시가총액   거래량      거래대금  상장주식수
+            날짜
+            2015-07-20  187806655  128928  165366199000  147299337
+            2015-07-21  186039063  194055  244129106000  147299337
+        Args:
+            start_date (str): 시작 날짜 (YYYYMMDD)
+            end_date (str): 종료 날짜 (YYYYMMDD)
+        Returns:
+            str: 생성된 그래프 이미지 파일 경로
+        """
+        image_path = "kospi200_top50_market_cap.png"
+        from screener.stock_screener import StockScreener
+        kospi200_tickers = [ticker for ticker, _ in StockScreener().get_kospi200_tickers()]
+        # 시가총액 데이터 프레임 생성
+        db = StockDB()
+        stock_data = db.get_stock_data(kospi200_tickers, start_date, end_date)
+        stock_df = db.convert_db_data_to_df(stock_data) # 종목별 데이터 프레임
+        # 시작날짜부터 종료날짜까지 그 날의 시가총액으로 상위 50개 종목을 선정한다. 내림차순 정렬.
+        daily_selected_data = {}
+        for date in pd.date_range(start=start_date, end=end_date):
+            date_str = date.strftime('%Y%m%d')
+            daily_data = stock_df[stock_df.index.strftime('%Y%m%d') == date_str]
+            if not daily_data.empty:
+                # 해당 날짜의 데이터가 있는 경우에만 정렬
+                sorted_tickers = daily_data.sort_values(by='market_cap', ascending=False)
+                if len(sorted_tickers) > 10:
+                    # 11위부터 50위까지 선정
+                    tickers_11_to_50 = sorted_tickers.iloc[10:50]
+                    daily_selected_data[date_str] = tickers_11_to_50
+        if not daily_selected_data:
+            print("데이터가 없습니다.")
+            return None
+        # 날짜별 11위부터 50위까지 종목을 선 그래프로 그린다.
+        plt.figure(figsize=(20, 12))
+        # 시가총액을 추적할 딕셔너리
+        ticker_market_caps = {}
+        # 종목코드로 종목명을 찾기 위한 맵
+        ticker_to_name_map = {}
+        dates = sorted(daily_selected_data.keys())
+        # 각 종목별로 시가총액 데이터 수집
+        for date_str in dates:
+            daily_data = daily_selected_data[date_str]
+            for _, row in daily_data.iterrows():
+                ticker = row['ticker']
+                name = row['name']
+                market_cap = row['market_cap'] / 1e12  # 조 단위로 변환
+                if ticker not in ticker_market_caps:
+                    ticker_market_caps[ticker] = {}
+                    ticker_to_name_map[ticker] = name
+                ticker_market_caps[ticker][date_str] = market_cap
+        # 각 종목별로 선 그래프 그리기
+        num_tickers = len(ticker_market_caps)
+        # 40개 이상의 종목을 구분하기 위해 viridis 컬러맵 사용
+        colors = plt.cm.viridis(np.linspace(0, 1, num_tickers))
+        for i, (ticker, market_cap_data) in enumerate(ticker_market_caps.items()):
+            # 해당 종목의 시가총액 데이터 추출
+            ticker_dates = []
+            ticker_values = []
+            for date_str in dates:
+                if date_str in market_cap_data:
+                    ticker_dates.append(pd.to_datetime(date_str))
+                    ticker_values.append(market_cap_data[date_str])
+            if ticker_values:  # 데이터가 있는 경우만 그래프 그리기
+                name = ticker_to_name_map.get(ticker, ticker)
+                plt.plot(ticker_dates, ticker_values, 
+                        linewidth=1.5, color=colors[i], alpha=0.8, 
+                        label=f'{name}')
+        # 그래프 꾸미기
+        plt.title(f'KOSPI200 시가총액 11~50위 종목 추이\n({start_date} ~ {end_date})', fontsize=14, fontweight='bold')
+        plt.xlabel('날짜', fontsize=12)
+        plt.ylabel('시가총액 (조원)', fontsize=12)
+        plt.grid(True, alpha=0.3)
+        # x축 날짜 포맷 설정
+        plt.gca().xaxis.set_major_locator(plt.matplotlib.dates.MonthLocator(interval=1))
+        plt.gca().xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter('%Y-%m'))
+        plt.xticks(rotation=45)
+        # 범례는 우상단에 표시 (종목이 많으므로 작게)
+        plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=8)
+        plt.tight_layout()
+        plt.savefig(image_path, dpi=300, bbox_inches='tight')
+        plt.close()
+        return image_path
+
     ######################################################
     # Private Methods
     ######################################################

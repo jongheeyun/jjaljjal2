@@ -66,11 +66,10 @@ class JjalJjalE:
         market_trend = MarketTrend(self.ls_openapi)
         while True:
             print("\n시장 추세 확인 옵션:")
-            print("1. KOSPI 시장 추세 확인")
-            print("2. KOSDAQ 시장 추세 확인")
-            print("3. 외국인 현물 순매수 확인")
-            print("4. 외국인 선물 순매수 확인")
-            print("5. 오늘의 고거래량 종목 확인")
+            print("1. KOSPI/KOSDAQ 시장 추세 확인")
+            print("2. 외국인 선물/현물 순매수 확인")
+            print("3. KOSPI200 시가총액 상위 50개 종목 추이 확인")
+            print("4. 오늘의 고거래량 종목 확인")
             print("6. 주봉 이평선 정배열 종목 확인")
             print("7. 52주 최저가 반등 종목 확인")
             print("8. 외국인과 기관의 3일 연속 순매수 종목 확인")
@@ -81,17 +80,18 @@ class JjalJjalE:
 
             if option == '1':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSPI"))
-                print("KOSPI 시장 추세 확인 완료")
-            elif option == '2':
                 await self._send_telegram_image(market_trend.market_index_pbr_trend("KOSDAQ"))
-                print("KOSDAQ 시장 추세 확인 완료")
-            elif option == '3':
+                print("KOSPI/KOSDAQ 시장 추세 확인 완료")
+            elif option == '2':
                 await self._send_telegram_image(market_trend.foreign_net_buying_amount())
-                print("외국인 현물 순매수 확인 완료")
-            elif option == '4':
                 await self._send_telegram_image(market_trend.future_index_trend())
-                print("외국인 선물 순매수 확인 완료")
-            elif option == '5':
+                print("외국인 선현물 순매수 확인 완료")
+            elif option == '3':
+                end_date = datetime.now().strftime("%Y%m%d")
+                start_date = (datetime.now() - timedelta(days=30)).strftime("%Y%m%d")
+                await self._send_telegram_image(market_trend.plot_kospi200_top50_market_cap(start_date, end_date))
+                print("KOSPI200 시가총액 상위 50개 종목 추이 확인 완료")
+            elif option == '4':
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
                 today_high_volume_stocks = market_trend.high_volume_today_stocks(self.all_tickers)
                 for stock in today_high_volume_stocks:
