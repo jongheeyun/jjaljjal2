@@ -7,13 +7,14 @@ from db.stock_db import StockDB
 from datetime import datetime
 import numpy as np
 from quant.quant_strategy import QuantStrategy
-from typing import List, Tuple
+from typing import List, Tuple, Callable
 from pykrx import stock
 import sys_trading.ls_security_openapi
 import time
 import requests
 from bs4 import BeautifulSoup
 import re
+import asyncio
 
 class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
@@ -964,9 +965,9 @@ class MarketTrend:
         
         return number
 
-    def plot_kospi200_top50_market_cap(self, start_date: str, end_date: str) -> str:
+    def plot_kospi200_top50_trend(self, start_date: str, end_date: str) -> str:
         """
-        KOSPI200 구성 종목 중 시가총액 상위 50개 종목의 시가총액 추이를 그래프로 그립니다.
+        KOSPI200 구성 종목 중 시가총액 상위 50개 종목 중 30위부터 50위의 시가총액 추이를 그래프로 그립니다.
             일자별 시가 총액 조회 API : get_market_cap(start_date, end_date, ticker)
             get_market_cap 함수는 특정 종목의 일자별 시가총액을 조회합니다. 거래량/거래대금/상장주식수가 함께 조회됩니다.
 
@@ -982,7 +983,7 @@ class MarketTrend:
         Returns:
             str: 생성된 그래프 이미지 파일 경로
         """
-        image_path = "kospi200_top50_market_cap.png"
+        image_path = "kospi200_top50_trend.png"
         from screener.stock_screener import StockScreener
         kospi200_tickers = [ticker for ticker, _ in StockScreener().get_kospi200_tickers()]
         # 시가총액 데이터 프레임 생성
@@ -998,13 +999,13 @@ class MarketTrend:
                 # 해당 날짜의 데이터가 있는 경우에만 정렬
                 sorted_tickers = daily_data.sort_values(by='market_cap', ascending=False)
                 if len(sorted_tickers) > 10:
-                    # 11위부터 50위까지 선정
-                    tickers_11_to_50 = sorted_tickers.iloc[10:50]
-                    daily_selected_data[date_str] = tickers_11_to_50
+                    # 30위부터 50위까지 선정
+                    tickers_30_to_50 = sorted_tickers.iloc[30:50]
+                    daily_selected_data[date_str] = tickers_30_to_50
         if not daily_selected_data:
             print("데이터가 없습니다.")
             return None
-        # 날짜별 11위부터 50위까지 종목을 선 그래프로 그린다.
+        # 날짜별 30위부터 50위까지 종목을 선 그래프로 그린다.
         plt.figure(figsize=(20, 12))
         # 시가총액을 추적할 딕셔너리
         ticker_market_caps = {}
@@ -1036,11 +1037,15 @@ class MarketTrend:
                     ticker_values.append(market_cap_data[date_str])
             if ticker_values:  # 데이터가 있는 경우만 그래프 그리기
                 name = ticker_to_name_map.get(ticker, ticker)
-                plt.plot(ticker_dates, ticker_values, 
-                        linewidth=1.5, color=colors[i], alpha=0.8, 
-                        label=f'{name}')
+                plt.plot([ticker_dates[0], ticker_dates[-1]], [ticker_values[0], ticker_values[-1]], 
+                        linewidth=1.5, color=colors[i], alpha=0.8)
+
+                # 라인의 시작과 끝에 종목명 표시
+                plt.text(ticker_dates[0], ticker_values[0], name, fontsize=8, color=colors[i], ha='right', va='center')
+                plt.text(ticker_dates[-1], ticker_values[-1], name, fontsize=8, color=colors[i], ha='left', va='center')
+
         # 그래프 꾸미기
-        plt.title(f'KOSPI200 시가총액 11~50위 종목 추이\n({start_date} ~ {end_date})', fontsize=14, fontweight='bold')
+        plt.title(f'KOSPI200 시가총액 30~50위 종목 추이\n({start_date} ~ {end_date})', fontsize=14, fontweight='bold')
         plt.xlabel('날짜', fontsize=12)
         plt.ylabel('시가총액 (조원)', fontsize=12)
         plt.grid(True, alpha=0.3)
@@ -1048,12 +1053,149 @@ class MarketTrend:
         plt.gca().xaxis.set_major_locator(plt.matplotlib.dates.MonthLocator(interval=1))
         plt.gca().xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter('%Y-%m'))
         plt.xticks(rotation=45)
-        # 범례는 우상단에 표시 (종목이 많으므로 작게)
-        plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left', fontsize=8)
         plt.tight_layout()
         plt.savefig(image_path, dpi=300, bbox_inches='tight')
         plt.close()
         return image_path
+
+    async def display_market_trend_menu(self,
+                                        send_message_func: Callable[[str], asyncio.Future],
+                                        send_image_func: Callable[[str], asyncio.Future],
+                                        kospi_tickers: List[Tuple[str, str]],
+                                        kosdaq_tickers: List[Tuple[str, str]],
+                                        all_tickers: List[Tuple[str, str]]):
+        while True:
+            print("\n시장 추세 확인 옵션:")
+            print("1. KOSPI/KOSDAQ 시장 추세")
+            print("2. 외국인 선물/현물 순매수")
+            print("3. KOSPI200 시가총액 추이")
+            print("4. TODO: 오늘의 고거래량 종목")
+            print("5. TODO: ROCE 계산")
+            print("6. 주봉 이평선 정배열 종목")
+            print("7. 52주 최저가 반등 종목")
+            print("8. TODO: 외국인과 기관의 3일 연속 순매수 종목")
+            print("9. KOSPI: 52주 최저가에서 30% 이상 반등 종목")
+            print("a. 모두 확인하기")
+            print("q. 종료")
+            option = input("옵션 숫자를 입력하세요: ").strip()
+
+            if option == '1':
+                await send_image_func(self.market_index_pbr_trend("KOSPI"))
+                await send_image_func(self.market_index_pbr_trend("KOSDAQ"))
+                print("KOSPI/KOSDAQ 시장 추세 확인 완료")
+            elif option == '2':
+                await send_image_func(self.foreign_net_buying_amount())
+                await send_image_func(self.future_index_trend())
+                print("외국인 선현물 순매수 확인 완료")
+            elif option == '3':
+                end_date = datetime.now().strftime("%Y%m%d")
+                start_date = (datetime.now() - timedelta(days=30)).strftime("%Y%m%d")
+                await send_image_func(self.plot_kospi200_top50_trend(start_date, end_date))
+                print("KOSPI200 시가총액 추이 확인 완료")
+            elif option == '4':
+                tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
+                today_high_volume_stocks = self.high_volume_today_stocks(all_tickers)
+                for name, url in today_high_volume_stocks:
+                    tele_msg += f"{name} {url}\n"
+                await send_message_func(tele_msg)
+                print("\n고거래량 종목 확인 완료")
+            elif option == '5':
+                csv_file = self.calculate_roce_for_stocks(kospi_tickers)
+                print(f"ROCE 데이터가 {csv_file}에 저장되었습니다.")
+            elif option == '6':
+                tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
+                bullish_alignment_stocks = self.find_weekly_bullish_alignment(kospi_tickers)
+                if bullish_alignment_stocks:
+                    for name, url in bullish_alignment_stocks:
+                        tele_msg += f"{name} {url}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await send_message_func(tele_msg)
+                print("\n주봉 이평선 정배열 종목 확인 완료")
+            elif option == '7':
+                tele_msg = "📈 52주 최저가 대비 25~35% 반등 종목 📈\n"
+                rebounding_stocks = self.find_rebounding_stocks_from_52_week_low(kospi_tickers)
+                if rebounding_stocks:
+                    for name, url in rebounding_stocks:
+                        tele_msg += f"{name} {url}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await send_message_func(tele_msg)
+                print("\n52주 최저가 반등 종목 확인 완료")
+            elif option == '8':
+                tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
+                foreign_institution_net_flow = self.get_foreign_institution_net_flow(kospi_tickers)
+                if foreign_institution_net_flow:
+                    for name, url in foreign_institution_net_flow:
+                        tele_msg += f"{name} {url}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await send_message_func(tele_msg)
+                print("\n외국인과 기관의 3일 연속 순매수 종목 확인 완료")
+            elif option == '9':
+                img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
+                await send_image_func(img)
+                print("KOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료")
+            elif option == 'a':
+                await send_image_func(self.market_index_pbr_trend("KOSPI"))
+                print("KOSPI 시장 추세 확인 완료")
+
+                await send_image_func(self.market_index_pbr_trend("KOSDAQ"))
+                print("KOSDAQ 시장 추세 확인 완료")
+
+                await send_image_func(self.foreign_net_buying_amount())
+                print("외국인 현물 순매수 확인 완료")
+
+                await send_image_func(self.future_index_trend())
+                print("외국인 선물 순매수 확인 완료")
+
+                tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
+                today_high_volume_stocks = self.high_volume_today_stocks(all_tickers)
+                for name, url in today_high_volume_stocks:
+                    tele_msg += f"{name} {url}\n"
+                await send_message_func(tele_msg)
+                print("\n고거래량 종목 확인 완료")
+
+                tele_msg = "📈 52주 최저가 대비 25~35% 반등 종목 📈\n"
+                rebounding_stocks = self.find_rebounding_stocks_from_52_week_low(kospi_tickers)
+                if rebounding_stocks:
+                    for name, url in rebounding_stocks:
+                        tele_msg += f"{name} {url}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await send_message_func(tele_msg)
+                print("\n52주 최저가 반등 종목 확인 완료")
+
+                img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
+                await send_image_func(img)
+                print("\nKOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료")
+
+                tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
+                bullish_alignment_stocks = self.find_weekly_bullish_alignment(kospi_tickers)
+                if bullish_alignment_stocks:
+                    for name, url in bullish_alignment_stocks:
+                        tele_msg += f"{name} {url}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await send_message_func(tele_msg)
+                print("\n주봉 이평선 정배열 종목 확인 완료")
+
+                tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
+                foreign_institution_net_flow = self.get_foreign_institution_net_flow(kospi_tickers)
+                if foreign_institution_net_flow:
+                    for name, url in foreign_institution_net_flow:
+                        tele_msg += f"{name} {url}\n"
+                else:
+                    tele_msg += "조건에 맞는 종목이 없습니다."
+                await send_message_func(tele_msg)
+                print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
+                print("모든 시장 추세 확인 완료")
+
+            elif option == 'q':
+                print("시장 추세 확인 종료.")
+                break
+            else:
+                print("잘못된 입력입니다. 다시 시도하세요.")
 
     ######################################################
     # Private Methods
