@@ -483,6 +483,69 @@ class MarketTrend:
 
         return image_path
 
+
+    def find_foreign_institution_buy_trend(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+        """
+        주어진 종목 리스트에서 최근 3일간 외국인과 기관이 모두 순매수한 종목을 찾습니다.
+
+        Args:
+            tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
+
+        Returns:
+            List[str]: "종목명: URL" 형식의 문자열 리스트.
+                    조건에 맞는 종목이 없으면 빈 리스트를 반환합니다.
+        """
+        strong_buy_list = []
+
+        for i, (code, name) in enumerate(tickers):
+            try:
+                # 퍼센트로 현재 진행 상태를 표시한다.
+                progress = (i + 1) / len(tickers) * 100
+                print(f"\r진행 상황: {progress:.1f}%", end="")
+
+                # 1. 웹 페이지 요청
+                stock_url = f"https://finance.naver.com/item/main.naver?code={code}"
+                headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36'}
+                response = requests.get(stock_url, headers=headers, timeout=5)
+                response.raise_for_status()
+
+                # 2. HTML 파싱 및 데이터 추출
+                soup = BeautifulSoup(response.text, 'html.parser')
+                trading_trend_table = soup.select_one('div.sub_section.right table.tb_type1')
+
+                if not trading_trend_table:
+                    print(f"{name}: 매매 동향 테이블을 찾을 수 없습니다.")
+                    continue
+
+                rows = trading_trend_table.select('tbody tr')
+
+                daily_data = []
+                data_rows = [row for row in rows if row.find('th') and len(row.find_all('td')) >= 4]
+
+                # 3일치 데이터만 추출
+                for i in range(min(3, len(data_rows))):
+                    row = data_rows[i]
+                    cols = row.find_all('td')
+
+                    foreigner_volume = int(cols[2].get_text(strip=True).replace(',', ''))
+                    institution_volume = int(cols[3].get_text(strip=True).replace(',', ''))
+
+                    daily_data.append({'foreigner': foreigner_volume, 'institution': institution_volume})
+
+                # 3일치 데이터가 있고, 모두 순매수인지 확인
+                if len(daily_data) == 3:
+                    is_strong_buy = all(d['foreigner'] > 0 and d['institution'] > 0 for d in daily_data)
+
+                    if is_strong_buy:
+                        strong_buy_list.append((name, stock_url))
+
+            except requests.exceptions.RequestException as e:
+                print(f"{name} ({code}) 요청 오류: {e}")
+            except Exception as e:
+                print(f"{name} ({code}) 처리 중 오류 발생: {e}")
+        return strong_buy_list
+
+
     def get_foreign_institution_net_flow(self, tickers: List[Tuple[str, str]]) -> List[str]:
         """
         외국인과 기관의 3일 연속 순매수 종목 찾기
@@ -1124,9 +1187,9 @@ class MarketTrend:
                 print("\n52주 최저가 반등 종목 확인 완료")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
-                foreign_institution_net_flow = self.get_foreign_institution_net_flow(kospi_tickers)
-                if foreign_institution_net_flow:
-                    for name, url in foreign_institution_net_flow:
+                strong_buy_list = self.find_foreign_institution_buy_trend(kospi_tickers)
+                if strong_buy_list:
+                    for name, url in strong_buy_list:
                         tele_msg += f"{name} {url}\n"
                 else:
                     tele_msg += "조건에 맞는 종목이 없습니다."
