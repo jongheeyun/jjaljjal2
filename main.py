@@ -12,16 +12,20 @@ import pandas as pd
 from quant.quant_backtesting import QuantBacktesting
 import logging_config
 import inspect
+import configparser
 
 class JjalJjalE:
-    T_BOT_TOKEN = "7395106211:AAFiyE_uKx-X1SiH9WGnM_ndOplV07Le7nc"
-    T_CHAT_ID = "67612254"
-
     def __init__(self):
         self.logger = logging_config.get_logger("jjaljjal2")
         self.db = StockDB()
+ 
+        config = configparser.ConfigParser()
+        config.read('config.ini')
+        t_bot_token = config['telegram']['T_BOT_TOKEN']
+        self.t_chat_id = config['telegram']['T_CHAT_ID']
+
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
-        self.t_bot = Bot(token=self.T_BOT_TOKEN)
+        self.t_bot = Bot(token=t_bot_token)
         self.screener = StockScreener()
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
@@ -249,10 +253,10 @@ class JjalJjalE:
     ######################################################
 
     async def _send_telegram_message(self, message: str):
-        await self.t_bot.send_message(chat_id=self.T_CHAT_ID, text=message)
+        await self.t_bot.send_message(chat_id=self.t_chat_id, text=message)
 
     async def _send_telegram_image(self, image_path: str):
-        await self.t_bot.send_photo(chat_id=self.T_CHAT_ID, photo=open(image_path, 'rb'))
+        await self.t_bot.send_photo(chat_id=self.t_chat_id, photo=open(image_path, 'rb'))
 
     def _execute_sell(self, ticker: str, holdings: dict) -> tuple:
         """
