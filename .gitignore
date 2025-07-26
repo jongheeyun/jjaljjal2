@@ -39,6 +39,13 @@ log/
 # Data files
 data/
 
+# Image files
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+
 # Configuration files
 config.ini
 
