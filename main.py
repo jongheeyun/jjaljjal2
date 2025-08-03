@@ -77,10 +77,10 @@ class JjalJjalE:
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
-        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
-        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(20)
         trend_stock_candidates = self.screener.get_trend_stock_candidates()
-        sel_tickers_and_names = kospi_tickers + trend_stock_candidates + kosdaq_tickers
+        kospi_tickers = self.screener.get_n_kospi200_tickers(50)
+        kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(10)
+        sel_tickers_and_names = trend_stock_candidates + kospi_tickers + kosdaq_tickers
         sel_tickers_and_names = list(set(sel_tickers_and_names)) # 중복 제거
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
