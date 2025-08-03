@@ -23,6 +23,13 @@ class StockScreener:
         """
         return self._get_stock_tickers_with_market("kosdaqMkt")
 
+
+    def get_trend_stock_candidates(self) -> List[Tuple[str, str]]:
+        file_path = 'screener/trend_stock_candidate.csv'
+        df = pd.read_csv(file_path)
+        df['ticker'] = df['ticker'].astype(str).str.zfill(6)
+        return df[['ticker', 'name']].values.tolist()
+
     def get_kospi200_tickers(self) -> List[Tuple[str, str]]:
         """Get KOSPI200 stock list
         Returns:
@@ -30,7 +37,7 @@ class StockScreener:
         """
         file_path = 'screener/kospi200_2025.csv'
         df = pd.read_csv(file_path)
-        df['ticker'] = df['ticker'].astype(str).str.zfill(6) # + '.KS'
+        df['ticker'] = df['ticker'].astype(str).str.zfill(6)
         return df[['ticker', 'name']].values.tolist() 
 
     def get_kosdaq150_tickers(self) -> List[Tuple[str, str]]:
@@ -40,7 +47,7 @@ class StockScreener:
         """
         file_path = 'screener/kosdaq150.csv'
         df = pd.read_csv(file_path)
-        df['ticker'] = df['ticker'].astype(str).str.zfill(6) # + '.KQ'
+        df['ticker'] = df['ticker'].astype(str).str.zfill(6)
         return df[['ticker', 'name']].values.tolist() 
 
     def get_n_kosdaq150_tickers(self, n: int) -> List[Tuple[str, str]]:
