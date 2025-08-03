@@ -75,7 +75,7 @@ class MarketTrend:
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_weekly_bullish_alignment():
-                weekly_bullish_stocks.append((name, self._get_naver_finance_url(ticker)))
+                weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_chart_url(ticker)))
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
@@ -105,7 +105,7 @@ class MarketTrend:
         for ticker, name in tickers:
             quant = QuantStrategy(ticker, name, data_df[data_df['ticker'] == ticker])
             if quant.is_daily_bullish_alignment():
-                daily_bullish_stocks.append((name, self._get_naver_finance_url(ticker)))
+                daily_bullish_stocks.append((name, self._get_naver_finance_chart_url(ticker)))
         return daily_bullish_stocks
 
 
@@ -407,7 +407,7 @@ class MarketTrend:
 
             # VSR 조건과 RVpR 조건을 모두 만족하는 종목 필터링
             if vsr >= target_vsr and rvpr >= target_rvpr:
-                high_volume_stocks.append((name, self._get_naver_finance_url(ticker)))
+                high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
@@ -537,7 +537,7 @@ class MarketTrend:
                     is_strong_buy = all(d['foreigner'] > 0 and d['institution'] > 0 for d in daily_data)
 
                     if is_strong_buy:
-                        strong_buy_list.append((name, stock_url))
+                        strong_buy_list.append((code, name, stock_url))
 
             except requests.exceptions.RequestException as e:
                 print(f"{name} ({code}) 요청 오류: {e}")
@@ -595,8 +595,8 @@ class MarketTrend:
             if low_52wk > 0: # 0으로 나누는 것 방지
                 rebound_percentage = ((current_price - low_52wk) / low_52wk) * 100
             if 25 <= rebound_percentage <= 35:
-                naver_url = self._get_naver_finance_url(ticker)
-                rebounding_stocks_messages.append((name, naver_url))
+                naver_url = self._get_naver_finance_chart_url(ticker)
+                rebounding_stocks_messages.append((ticker, name, naver_url))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
@@ -1073,6 +1073,42 @@ class MarketTrend:
         plt.close()
         return image_path
 
+    def save_trend_stock_candidates_to_csv(self, all_tickers: List[Tuple[str, str]], kospi_tickers: List[Tuple[str, str]]):
+        """
+        여러 트렌드 분석을 통해 나온 종목들을 CSV 파일로 저장합니다.
+        - 오늘의 고거래량 종목
+        - 주봉 이평선 정배열 종목
+        - 52주 최저가 대비 25~35% 반등 종목
+        - 외국인과 기관의 3일 연속 순매수 종목
+        """
+        candidate_stocks = set()
+
+        print("\n주봉 이평선 정배열 종목 분석 중...")
+        bullish_alignment_stocks = self.find_weekly_bullish_alignment(kospi_tickers)
+        for ticker, name, _ in bullish_alignment_stocks:
+            candidate_stocks.add((ticker, name))
+        print("주봉 이평선 정배열 종목 분석 완료.")
+
+        print("\n52주 최저가 대비 25~35% 반등 종목 분석 중...")
+        rebounding_stocks = self.find_rebounding_stocks_from_52_week_low(kospi_tickers)
+        for ticker, name, _ in rebounding_stocks:
+            candidate_stocks.add((ticker, name))
+        print("52주 최저가 반등 종목 분석 완료.")
+
+        print("\n외국인과 기관의 3일 연속 순매수 종목 분석 중...")
+        strong_buy_list = self.find_foreign_institution_buy_trend(kospi_tickers)
+        for ticker, name, _ in strong_buy_list:
+            candidate_stocks.add((ticker, name))
+        print("외국인/기관 순매수 종목 분석 완료.")
+
+        # CSV 파일로 저장
+        filename = "trend_stock_candidate.csv"
+        df = pd.DataFrame(list(candidate_stocks), columns=['종목코드', '종목명'])
+        df.to_csv(filename, index=False, encoding='utf-8-sig')
+
+        print(f"\n총 {len(candidate_stocks)}개의 후보 종목을 {filename} 파일에 저장했습니다.")
+        return filename
+
     async def display_market_trend_menu(self,
                                         send_message_func: Callable[[str], asyncio.Future],
                                         send_image_func: Callable[[str], asyncio.Future],
@@ -1091,6 +1127,7 @@ class MarketTrend:
             print("8. 외국인과 기관의 3일 연속 순매수 종목")
             print("9. KOSPI: 52주 최저가에서 30% 이상 반등 종목")
             print("a. 모두 확인하기")
+            print("b. 종목 후보 리스트 CSV 저장")
             print("q. 종료")
             option = input("옵션 숫자를 입력하세요: ").strip()
 
@@ -1110,8 +1147,8 @@ class MarketTrend:
             elif option == '4':
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
                 today_high_volume_stocks = self.high_volume_today_stocks(all_tickers)
-                for name, url in today_high_volume_stocks:
-                    tele_msg += f"{name} {url}\n"
+                for ticker, name, url in today_high_volume_stocks:
+                    tele_msg += f"{ticker} {name} {url}\n"
                 await send_message_func(tele_msg)
                 print("\n고거래량 종목 확인 완료")
             elif option == '5':
@@ -1121,8 +1158,8 @@ class MarketTrend:
                 tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
                 bullish_alignment_stocks = self.find_weekly_bullish_alignment(kospi_tickers)
                 if bullish_alignment_stocks:
-                    for name, url in bullish_alignment_stocks:
-                        tele_msg += f"{name} {url}\n"
+                    for ticker, name, url in bullish_alignment_stocks:
+                        tele_msg += f"{ticker} {name} {url}\n"
                 else:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await send_message_func(tele_msg)
@@ -1131,8 +1168,8 @@ class MarketTrend:
                 tele_msg = "📈 52주 최저가 대비 25~35% 반등 종목 📈\n"
                 rebounding_stocks = self.find_rebounding_stocks_from_52_week_low(kospi_tickers)
                 if rebounding_stocks:
-                    for name, url in rebounding_stocks:
-                        tele_msg += f"{name} {url}\n"
+                    for ticker, name, url in rebounding_stocks:
+                        tele_msg += f"{ticker} {name} {url}\n"
                 else:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await send_message_func(tele_msg)
@@ -1141,8 +1178,8 @@ class MarketTrend:
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 strong_buy_list = self.find_foreign_institution_buy_trend(kospi_tickers)
                 if strong_buy_list:
-                    for name, url in strong_buy_list:
-                        tele_msg += f"{name} {url}\n"
+                    for ticker, name, url in strong_buy_list:
+                        tele_msg += f"{ticker} {name} {url}\n"
                 else:
                     tele_msg += "조건에 맞는 종목이 없습니다."
                 await send_message_func(tele_msg)
@@ -1151,6 +1188,9 @@ class MarketTrend:
                 img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
                 await send_image_func(img)
                 print("KOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료")
+            elif option == 'b':
+                csv_file = self.save_trend_stock_candidates_to_csv(all_tickers, kospi_tickers)
+                print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.")
             elif option == 'a':
                 await send_image_func(self.market_index_pbr_trend("KOSPI"))
                 print("KOSPI 시장 추세 확인 완료")
@@ -1215,6 +1255,10 @@ class MarketTrend:
     ######################################################
     # Private Methods
     ######################################################
+
+    def _get_naver_finance_chart_url(self, ticker) -> str:
+        naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
+        return f"{naver_finance_url}{ticker[0:6]}"
 
     def _get_naver_finance_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/main.naver?code="
