@@ -1201,10 +1201,10 @@ class MarketTrend:
 
 
     async def display_market_trend_menu(self,
-                                        send_message_func: Callable[[str], asyncio.Future],
-                                        send_image_func: Callable[[str], asyncio.Future],
                                         kospi_tickers: List[Tuple[str, str]],
-                                        kosdaq_tickers: List[Tuple[str, str]]):
+                                        kosdaq_tickers: List[Tuple[str, str]],
+                                        send_message_func: Callable[[str], asyncio.Future],
+                                        send_image_func: Callable[[str], asyncio.Future]):
         while True:
             print("\n시장 추세 확인 옵션:")
             print("1. KOSPI/KOSDAQ 시장 추세")
@@ -1292,7 +1292,11 @@ class MarketTrend:
             else:
                 print("잘못된 입력입니다. 다시 시도하세요.")
     
-    async def check_all_market_trends(self, kospi_tickers, kosdaq_tickers, send_image_func, send_message_func):
+    async def check_all_market_trends(self, 
+                                     kospi_tickers: List[Tuple[str, str]], 
+                                     kosdaq_tickers: List[Tuple[str, str]], 
+                                     send_image_func: Callable[[str], asyncio.Future], 
+                                     send_message_func: Callable[[str], asyncio.Future]):
         await send_image_func(self.market_index_pbr_trend("KOSPI"))
         print("KOSPI 시장 추세 확인 완료")
 

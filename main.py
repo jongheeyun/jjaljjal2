@@ -69,10 +69,19 @@ class JjalJjalE:
     async def check_market_trend(self):
         market_trend = MarketTrend(self.ls_openapi)
         await market_trend.display_market_trend_menu(
-            self._send_telegram_message,
-            self._send_telegram_image,
             self.kospi_tickers,
-            self.kosdaq_tickers
+            self.kosdaq_tickers,
+            self._send_telegram_message,
+            self._send_telegram_image
+        )
+    
+    async def check_all_market_trends(self):
+        market_trend = MarketTrend(self.ls_openapi)
+        await market_trend.check_all_market_trends(
+            self.kospi_tickers,
+            self.kosdaq_tickers,
+            self._send_telegram_image,
+            self._send_telegram_message
         )
 
     async def execute_strategy1(self):
@@ -235,6 +244,9 @@ class JjalJjalE:
                 url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
                 tele_msg += f"{name} {url}\n"
             await self._send_telegram_message(tele_msg)
+        
+        await self.check_all_market_trends()
+
 
     def execute_sell_all(self):
         # holdings에 있는 모든 종목을 매도
