@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 import re
 import asyncio
 
+
 class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
         self.ls_openapi = ls_openapi
@@ -60,7 +61,7 @@ class MarketTrend:
 
         db = StockDB()
         end_date = datetime.now().date()
-        start_date = (end_date - timedelta(days=450)).strftime("%Y%m%d")
+        start_date = (end_date - timedelta(days=600)).strftime("%Y%m%d")
         stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
@@ -75,7 +76,8 @@ class MarketTrend:
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_weekly_bullish_alignment():
-                weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                weeks = quant.count_weekly_bullish_alignment_weeks()
+                weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker), weeks))
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
@@ -107,6 +109,84 @@ class MarketTrend:
             if quant.is_daily_bullish_alignment():
                 daily_bullish_stocks.append((name, self._get_naver_finance_url(ticker)))
         return daily_bullish_stocks
+
+        
+    def market_credit_trend(self, start_date: str, end_date: str) -> str:
+        """
+        시장 신용융자 추이를 PNG로 저장하고 파일 경로를 반환하는 함수
+        KOSPI, KOSDAQ 신용융자 추이를 그래프로 그립니다. (왼쪽 y축: 코스피와 코스닥 융자금액)
+        KOSPI 지수를 오른쪽 y축에 그립니다.
+        args:
+            start_date: 시작 날짜 (ex: 20240101)
+            end_date: 종료 날짜 (ex: 20250101)
+        """
+        image_path = "market_credit_trend.png"
+        
+        try:
+            # credit_trend.csv 파일 읽기
+            credit_df = pd.read_csv('credit_trend.csv')
+            credit_df['날짜'] = pd.to_datetime(credit_df['날짜'], format='%Y/%m/%d')
+            credit_df.set_index('날짜', inplace=True)
+            
+            # 쉼표 제거 및 숫자형으로 변환 (백만원 -> 억원)
+            credit_df['코스피'] = credit_df['코스피'].str.replace(',', '').astype(float) / 100
+            credit_df['코스닥'] = credit_df['코스닥'].str.replace(',', '').astype(float) / 100
+            credit_df.sort_index(inplace=True)
+
+            # end_date와 credit_trend.csv의 마지막 날짜 중 작은 쪽 선택
+            csv_end_date = credit_df.index.max()
+            arg_end_date = pd.to_datetime(end_date, format='%Y%m%d')
+            final_end_date = min(csv_end_date, arg_end_date)
+            end_date = final_end_date.strftime('%Y%m%d')
+
+            # 날짜 필터링
+            start_date_dt = pd.to_datetime(start_date, format='%Y%m%d')
+            credit_df = credit_df.loc[start_date_dt:final_end_date]
+
+        except FileNotFoundError:
+            print("credit_trend.csv 파일을 찾을 수 없습니다.")
+            return None
+        except Exception as e:
+            print(f"데이터 처리 중 오류 발생: {e}")
+            return None
+
+        # KOSPI 지수 데이터 가져오기
+        kospi_index = stock.get_index_ohlcv_by_date(start_date, end_date, "1001") # 1001 for KOSPI
+        
+        # 그래프 생성
+        fig, ax1 = plt.subplots(figsize=(14, 7))
+
+        # 왼쪽 y축 (신용융자)
+        ax1.plot(credit_df.index, credit_df['코스피'], label='KOSPI 신용융자 (억원)', color='blue')
+        ax1.plot(credit_df.index, credit_df['코스닥'], label='KOSDAQ 신용융자 (억원)', color='orange')
+        ax1.set_xlabel('Date')
+        ax1.set_ylabel('신용융자 잔고 (억원)', color='black')
+        ax1.tick_params(axis='y', labelcolor='black')
+        
+        # 오른쪽 y축 (KOSPI 지수)
+        ax2 = ax1.twinx()
+        ax2.plot(kospi_index.index, kospi_index['종가'], label='KOSPI 지수', color='red')
+        ax2.set_ylabel('KOSPI 지수', color='red')
+        ax2.tick_params(axis='y', labelcolor='red')
+
+        # 그래프 제목 및 레이아웃
+        start_date_str = pd.to_datetime(start_date, format='%Y%m%d').strftime('%Y.%m.%d')
+        end_date_str = pd.to_datetime(end_date, format='%Y%m%d').strftime('%Y.%m.%d')
+        plt.title(f'시장 신용융자 추이와 KOSPI 지수 ({start_date_str} ~ {end_date_str})', fontsize=16)
+
+        # 범례 합치기
+        lines, labels = ax1.get_legend_handles_labels()
+        lines2, labels2 = ax2.get_legend_handles_labels()
+        ax1.legend(lines + lines2, labels + labels2, loc='upper left')
+        
+        fig.tight_layout()
+        plt.grid(True)
+
+        # 이미지 파일로 저장
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+
+        return image_path
 
 
     def stock_up_down_count(self, tickers) -> str:
@@ -989,6 +1069,7 @@ class MarketTrend:
             print(f"\nFnGuide 데이터 가져오기 실패: {ticker} - {str(e)}")
             return None
 
+
     def _extract_number(self, text: str) -> float:
         """
         텍스트에서 숫자 추출 (단위: 억원, 백만원 등 처리)
@@ -1019,6 +1100,7 @@ class MarketTrend:
             number *= 10000000   # 천만원을 원으로 변환
         
         return number
+
 
     def plot_kospi200_top50_trend(self, start_date: str, end_date: str) -> str:
         """
@@ -1113,6 +1195,7 @@ class MarketTrend:
         plt.close()
         return image_path
 
+
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
         """
         여러 트렌드 분석을 통해 나온 종목들을 CSV 파일로 저장합니다.
@@ -1126,15 +1209,9 @@ class MarketTrend:
 
         print("\n주봉 이평선 정배열 종목 분석 중...")
         bullish_alignment_stocks = self.find_weekly_bullish_alignment(all_tickers)
-        for ticker, name, _ in bullish_alignment_stocks:
+        for ticker, name, _, _ in bullish_alignment_stocks:
             candidate_stocks.add((ticker, name))
         print("주봉 이평선 정배열 종목 분석 완료.")
-
-        print("\n52주 최저가 대비 25~35% 반등 종목 분석 중...")
-        rebounding_stocks = self.find_rebounding_stocks_from_52_week_low(all_tickers)
-        for ticker, name, _ in rebounding_stocks:
-            candidate_stocks.add((ticker, name))
-        print("52주 최저가 반등 종목 분석 완료.")
 
         print("\n외국인과 기관의 3일 연속 순매수 종목 분석 중...")
         strong_buy_list = self.find_foreign_institution_buy_trend(all_tickers)
@@ -1156,6 +1233,7 @@ class MarketTrend:
         print(f"\n총 {len(candidate_stocks)}개의 후보 종목을 {filename} 파일에 저장했습니다.")
         return filename
 
+
     def _get_high_volume_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
         """지정된 티커 목록에 대해 고거래량 종목을 찾아 포맷된 메시지를 반환합니다."""
         message = f"[{market_title}]\n"
@@ -1170,18 +1248,10 @@ class MarketTrend:
         message = f"[{market_title}]\n"
         bullish_alignment_stocks = self.find_weekly_bullish_alignment(tickers)
         if bullish_alignment_stocks:
-            for ticker, name, url in bullish_alignment_stocks:
-                message += f"{ticker} {name} {url}\n"
+            for ticker, name, url, weeks in bullish_alignment_stocks:
+                message += f"{ticker} {name} ({weeks}주 연속) {url}\n"
         return message
 
-
-    def _get_rebounding_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        rebounding_stocks = self.find_rebounding_stocks_from_52_week_low(tickers)
-        if rebounding_stocks:
-            for ticker, name, url in rebounding_stocks:
-                message += f"{ticker} {name} {url}\n"
-        return message
 
     def _get_52_week_high_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
         message = f"[{market_title}]\n"
@@ -1190,6 +1260,7 @@ class MarketTrend:
             for ticker, name, url in high_52_week_stocks:
                 message += f"{ticker} {name} {url}\n"
         return message
+
 
     def _get_foreign_institution_buy_trend_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
         message = f"[{market_title}]\n"
@@ -1217,6 +1288,7 @@ class MarketTrend:
             print("8. 외국인과 기관의 3일 연속 순매수 종목")
             print("9. KOSPI: 52주 최저가에서 30% 이상 반등 종목")
             print("10. 오늘 52주 신고가 종목")
+            print("11. 시장 신용융자 추이")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("q. 종료")
@@ -1279,6 +1351,11 @@ class MarketTrend:
                 tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("\n오늘 52주 신고가 종목 확인 완료")
+            elif option == '11':
+                end_date = datetime.now().strftime("%Y%m%d")
+                start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
+                await send_image_func(self.market_credit_trend(start_date, end_date))
+                print("시장 신용융자 추이 확인 완료")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.")
@@ -1340,6 +1417,10 @@ class MarketTrend:
         tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
         await send_message_func(tele_msg)
         print("\n오늘 52주 신고가 종목 확인 완료")
+
+        tele_msg = "💰 시장 신용융자 추이 💰\n"
+        await send_image_func(self.market_credit_trend())
+        print("시장 신용융자 추이 확인 완료")
 
         tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
         tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")

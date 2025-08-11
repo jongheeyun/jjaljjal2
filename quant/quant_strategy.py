@@ -377,6 +377,46 @@ class QuantStrategy:
         return all(is_bullish_alignment(recent_data.iloc[i]) for i in range(len(recent_data)))
 
 
+    def count_weekly_bullish_alignment_weeks(self) -> int:
+        '''
+        최근 몇 주 연속으로 주봉 정배열( close > w_5_ma > w_10_ma > w_20_ma > w_60_ma )이 유지됐는지 계산
+        Args:
+            lookback_weeks (int): 최대로 거슬러 올라가 확인할 주 수
+        Returns:
+            int: 연속 정배열 주 수 (가장 최근 주부터 연속 카운트)
+        '''
+        required_columns = ["close", "w_5_ma", "w_10_ma", "w_20_ma", "w_60_ma"]
+        if not all(col in self.weekly_data.columns for col in required_columns):
+            return 0
+
+        weekly_df = self.weekly_data.dropna(subset=required_columns)
+        if weekly_df.empty:
+            return 0
+
+        def is_bullish(row) -> bool:
+            try:
+                return (
+                    float(row["w_60_ma"]) < float(row["w_20_ma"]) <
+                    float(row["w_10_ma"]) < float(row["w_5_ma"]) <
+                    float(row["close"]) 
+                )
+            except (ValueError, TypeError):
+                return False
+
+        # 주봉 데이터에서 결측을 제거한 유효 주 수 전체를 확인 범위로 설정
+        lookback_weeks = len(weekly_df)
+        count = 0
+        start_idx = len(weekly_df) - 1
+        end_idx = max(-1, start_idx - lookback_weeks)
+        for i in range(start_idx, end_idx, -1):
+            row = weekly_df.iloc[i]
+            if is_bullish(row):
+                count += 1
+            else:
+                break
+        return count
+
+
     ##########################################################
     # internal methods
     ##########################################################
