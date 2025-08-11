@@ -121,7 +121,7 @@ class MarketTrend:
             end_date: 종료 날짜 (ex: 20250101)
         """
         image_path = "market_credit_trend.png"
-        
+
         try:
             # credit_trend.csv 파일 읽기
             credit_df = pd.read_csv('credit_trend.csv')
@@ -1419,7 +1419,9 @@ class MarketTrend:
         print("\n오늘 52주 신고가 종목 확인 완료")
 
         tele_msg = "💰 시장 신용융자 추이 💰\n"
-        await send_image_func(self.market_credit_trend())
+        end_date = datetime.now().strftime("%Y%m%d")
+        start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
+        await send_image_func(self.market_credit_trend(start_date, end_date))
         print("시장 신용융자 추이 확인 완료")
 
         tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
