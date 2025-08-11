@@ -426,12 +426,12 @@ class MarketTrend:
             for rs in rs_all:
                 f.write(','.join(map(str, rs)) + '\n')
 
-    def high_volume_today_stocks(self, tickers, target_vsr=2.5, target_rvpr=0.95) -> List[Tuple[str, str]]:
+    def high_volume_today_stocks(self, tickers, target_vsr=2.5, target_rvpr=0.90) -> List[Tuple[str, str]]:
         """
         거래량이 높은 종목 조회:
             Volume Surge Ratio (VSR)와 Relative Volume Percent Rank (RVpR)를 사용하여 거래량이 높은 종목을 찾는다.
             VSR = (오늘의 거래량 / 지난 20일 평균 거래량)이 2 배 이상이고,
-            RVpR = (오늘의 거래량 / 지난 20일 평균 거래량)의 순위가 상위 10% 이하인 종목을 찾는다.
+            RVpR = (오늘의 거래량 / 지난 20일 평균 거래량)의 순위가 상위 90% 이하인 종목을 찾는다.
             VSR과 RVpR 모두 만족하는 종목을 찾는다.
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
@@ -458,27 +458,30 @@ class MarketTrend:
             time.sleep(0.5)
 
             # VSR 계산 지난 20일의 평균 거래량
-            volume_mean_10days = ticker_data.iloc[-10:]['volume'].mean()
+            volume_mean_20days = ticker_data.iloc[-20:]['volume'].mean()
             # 오늘의 거래량은 ls_security_openapi.py의 get_current_stock_data 함수를 사용하여 가져온다.
             current_stock_data = self.ls_openapi.get_current_stock_data(ticker)
+            # 종가가 하락이면 다음 종목을 확인 (상승 종목만 거래량 확인)
+            if float(current_stock_data['diff']) < 0:
+                continue
             if not current_stock_data or 'volume' not in current_stock_data:
                 continue
             today_volume = current_stock_data['volume']
 
             vsr = 0
-            if volume_mean_10days > 0: # 0으로 나누는 것을 방지
-                vsr = today_volume / volume_mean_10days
+            if volume_mean_20days > 0: # 0으로 나누는 것을 방지
+                vsr = today_volume / volume_mean_20days
 
             # RVpR 계산
-            # 지난 10일 거래량과 오늘의 거래량을 합친 리스트 (총 11일)
-            last_10_days_volume = ticker_data.iloc[-10:]['volume'].tolist()
+            # 지난 20일 거래량과 오늘의 거래량을 합친 리스트 (총 21일)
+            last_20_days_volume = ticker_data.iloc[-20:]['volume'].tolist()
 
-            # 오늘의 거래량이 지난 10일 중 몇 번째로 높은지 백분위로 계산
+            # 오늘의 거래량이 지난 20일 중 몇 번째로 높은지 백분위로 계산
             # rankdata는 기본적으로 오름차순 순위이므로, 오늘의 거래량 순위를 전체 개수로 나누어 백분위 계산
             # 예를 들어, [10, 20, 30, 40, 100] 에서 100의 순위는 5.  5/5 = 1.0 (상위 100%)
             # [10, 20, 30, 100, 40] 에서 40의 순위는 4. (정렬 후) [10,20,30,40,100] -> 40은 4번째
             # scipy.stats.rankdata를 사용하면 더 직관적일 수 있으나, numpy로 구현
-            sorted_volumes = np.sort(np.array(last_10_days_volume))
+            sorted_volumes = np.sort(np.array(last_20_days_volume))
             # today_volume이 sorted_volumes에서 몇 번째 인덱스에 위치하는지 확인 (0-indexed)
             # np.searchsorted는 정렬된 배열에서 값이 들어갈 위치를 반환
             # 같은 값이 여러 개 있을 경우, 가장 오른쪽 위치를 반환하도록 side='right' 사용
@@ -1199,13 +1202,23 @@ class MarketTrend:
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
         """
         여러 트렌드 분석을 통해 나온 종목들을 CSV 파일로 저장합니다.
+        이 종목들은 트레이딩할 때 사용된다. 종목 후보 리스트를 저장하는 용도이다.
+        새로운 종목이 발견되면 기존 리스트에 추가를 한다.
         - 주봉 이평선 정배열 종목
-        - 52주 최저가 대비 25~35% 반등 종목
         - 외국인과 기관의 3일 연속 순매수 종목
+        - 52주 신고가 종목
+        - 고거래량 종목
         """
 
         all_tickers = kospi_tickers + kosdaq_tickers
-        candidate_stocks = set()
+        filename = "screener/trend_stock_candidate.csv"
+
+        # 1. 기존 후보 종목 리스트를 읽어온다.
+        try:
+            candidate_df = pd.read_csv(filename, dtype={'ticker': str})
+            candidate_stocks = set(map(tuple, candidate_df.to_records(index=False)))
+        except FileNotFoundError:
+            candidate_stocks = set()
 
         print("\n주봉 이평선 정배열 종목 분석 중...")
         bullish_alignment_stocks = self.find_weekly_bullish_alignment(all_tickers)
@@ -1225,9 +1238,15 @@ class MarketTrend:
             candidate_stocks.add((ticker, name))
         print("오늘 52주 신고가 종목 분석 완료.")
 
-        # CSV 파일로 저장
-        filename = "screener/trend_stock_candidate.csv"
+        print("\n고거래량 종목 분석 중...")
+        high_volume_stocks = self.high_volume_today_stocks(all_tickers)
+        for ticker, name, _ in high_volume_stocks:
+            candidate_stocks.add((ticker, name))
+        print("고거래량 종목 분석 완료.")
+
+        # 2. 새로운 후보 종목 리스트를 DataFrame으로 변환 후 CSV로 저장
         df = pd.DataFrame(list(candidate_stocks), columns=['ticker', 'name'])
+        df.sort_values(by=['ticker'], inplace=True)
         df.to_csv(filename, index=False, encoding='utf-8-sig')
 
         print(f"\n총 {len(candidate_stocks)}개의 후보 종목을 {filename} 파일에 저장했습니다.")
