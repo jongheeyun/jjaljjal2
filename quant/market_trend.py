@@ -1345,13 +1345,6 @@ class MarketTrend:
                 tele_msg += self._get_weekly_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("\n주봉 이평선 정배열 종목 확인 완료")
-            elif option == '7':
-                tele_msg = "📈 52주 최저가 대비 25~35% 반등 종목 📈\n"
-                tele_msg += self._get_rebounding_stocks_message(kospi_tickers, "KOSPI")
-                tele_msg += "\n"
-                tele_msg += self._get_rebounding_stocks_message(kosdaq_tickers, "KOSDAQ")
-                await send_message_func(tele_msg)
-                print("\n52주 최저가 반등 종목 확인 완료")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
@@ -1411,13 +1404,6 @@ class MarketTrend:
         tele_msg += self._get_high_volume_stocks_message(kosdaq_tickers, "KOSDAQ")
         await send_message_func(tele_msg)
         print("\n고거래량 종목 확인 완료")
-
-        tele_msg = "📈 52주 최저가 대비 25~35% 반등 종목 📈\n"
-        tele_msg += self._get_rebounding_stocks_message(kospi_tickers, "KOSPI")
-        tele_msg += "\n"
-        tele_msg += self._get_rebounding_stocks_message(kosdaq_tickers, "KOSDAQ")
-        await send_message_func(tele_msg)
-        print("\n52주 최저가 반등 종목 확인 완료")
 
         img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
         await send_image_func(img)
