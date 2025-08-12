@@ -426,7 +426,7 @@ class MarketTrend:
             for rs in rs_all:
                 f.write(','.join(map(str, rs)) + '\n')
 
-    def high_volume_today_stocks(self, tickers, target_vsr=2.5, target_rvpr=0.90) -> List[Tuple[str, str]]:
+    def high_volume_today_stocks(self, tickers, target_vsr=4.0, target_rvpr=0.90) -> List[Tuple[str, str]]:
         """
         거래량이 높은 종목 조회:
             Volume Surge Ratio (VSR)와 Relative Volume Percent Rank (RVpR)를 사용하여 거래량이 높은 종목을 찾는다.
