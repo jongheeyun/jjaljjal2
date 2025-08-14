@@ -183,9 +183,11 @@ class QuantStrategy:
             buy_price (float): 매입가
             prev_close (float): 이전 종가
         매도 조건:
-            손절가에 도달
-            주봉 5주 이평선을 2% 하회
-            주봉 60주 이평선을 1% 하회
+            - 손절가에 도달
+            - 주봉 5주 이평선을 2% 하회
+            - 주봉 60주 이평선을 1% 하회
+            - 현재가가 일봉 5일 이평선 아래에 있고, 지난 2일간 일봉 5일 이평선 하회
+            - 10% 급락
         Returns:
             bool: 매도 신호 여부
         """
@@ -218,7 +220,14 @@ class QuantStrategy:
             print(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
             reason = "10% 급락"
-        
+        # 현재가가 5일 이평선 아래에 있고, 과거 2일간 5일 이평선 하회
+        elif curr_price < self.daily_data["close"].rolling(window=5).mean().iloc[-1] and \
+             self.daily_data["close"].iloc[-2] < self.daily_data["close"].rolling(window=5).mean().iloc[-2] and \
+             self.daily_data["close"].iloc[-3] < self.daily_data["close"].rolling(window=5).mean().iloc[-3]:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 5일 이평선 3일간 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 5일 이평선 3일간 하락 매도 신호")
+            reason = "5일 이평선 3일간 하락"
         return (sell_signal, reason)
         
 

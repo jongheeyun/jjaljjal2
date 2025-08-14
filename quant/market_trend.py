@@ -1403,10 +1403,12 @@ class MarketTrend:
         tele_msg += "\n"
         tele_msg += self._get_high_volume_stocks_message(kosdaq_tickers, "KOSDAQ")
         await send_message_func(tele_msg)
+        await asyncio.sleep(1)
         print("\n고거래량 종목 확인 완료")
 
         img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
         await send_image_func(img)
+        await asyncio.sleep(1)
         print("\nKOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료")
 
         tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
@@ -1414,6 +1416,7 @@ class MarketTrend:
         tele_msg += "\n"
         tele_msg += self._get_weekly_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
         await send_message_func(tele_msg)
+        await asyncio.sleep(1)
         print("\n주봉 이평선 정배열 종목 확인 완료")
 
         tele_msg = "💰 오늘 52주 신고가 종목 💰\n"
@@ -1421,12 +1424,14 @@ class MarketTrend:
         tele_msg += "\n"
         tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
         await send_message_func(tele_msg)
+        await asyncio.sleep(1)
         print("\n오늘 52주 신고가 종목 확인 완료")
 
         tele_msg = "💰 시장 신용융자 추이 💰\n"
         end_date = datetime.now().strftime("%Y%m%d")
         start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
         await send_image_func(self.market_credit_trend(start_date, end_date))
+        await asyncio.sleep(1)
         print("시장 신용융자 추이 확인 완료")
 
         tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
@@ -1434,6 +1439,7 @@ class MarketTrend:
         tele_msg += "\n"
         tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, "KOSDAQ")
         await send_message_func(tele_msg)
+        await asyncio.sleep(1)
         print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
 
     ######################################################
