@@ -173,6 +173,7 @@ class QuantStrategy:
             buy_signal = True
         return buy_signal
 
+
     def check_sell_signal2(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
         """
         매도 신호를 체크하는 메서드 2
@@ -229,7 +230,7 @@ class QuantStrategy:
             self.logger.info(f"{func_name} {ticker} {name} 5일 이평선 3일간 하락 매도 신호")
             reason = "5일 이평선 3일간 하락"
         return (sell_signal, reason)
-        
+
 
     def check_sell_signal(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
         """
@@ -288,15 +289,8 @@ class QuantStrategy:
             print(f"{func_name} {ticker} {name} 2일 연속 일봉 5일 이동평균선 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 2일 연속 일봉 5일 이동평균선 하회 매도 신호")
             reason = "5일 이평선 하회"
-        # 60주 이평선 1% 하회
-        '''
-        elif is_under_weekly_60ma:
-            sell_signal = True
-            print(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
-            self.logger.info(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
-            reason = 6
-        '''
         return (sell_signal, reason)
+
 
     def is_today_close_over_60ma(self) -> bool:
         '''
@@ -305,6 +299,7 @@ class QuantStrategy:
             bool: 오늘 종가가 주봉 60일 이동평균선보다 높고, 지난 주 종가가 주봉 60일 이동평균선보다 낮으면 True
         '''
         return self._is_today_close_over_60ma()
+ 
 
     def strategy2_over_daily_200ma(self) -> bool:
         '''
@@ -324,7 +319,7 @@ class QuantStrategy:
         if (is_flat and self.daily_data["close"].iloc[-1] > ma200.iloc[-1]):
             return True
         return False
-    
+
 
     def is_daily_bullish_alignment(self) -> bool:
         '''
