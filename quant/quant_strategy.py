@@ -4,7 +4,7 @@
 
 import pandas as pd
 import numpy as np
-import talib as ta
+import pandas_ta as ta
 import logging_config
 import inspect
 from typing import Tuple
@@ -439,7 +439,7 @@ class QuantStrategy:
 
     def _cal_stochastic_slow(self, P, K, D) -> pd.DataFrame:
         """
-        ta-lib를 사용하여 스토캐스틱 슬로우 지표를 계산하는 함수
+        pandas-ta를 사용하여 스토캐스틱 슬로우 지표를 계산하는 함수
         Args:
             P: Fast %K 계산을 위한 기간 (fastk_period)
             K: Slow %K 계산을 위한 이동평균 기간 (slowk_period)
@@ -447,17 +447,19 @@ class QuantStrategy:
         Returns:
             Stoch_K, Stoch_D, Stoch_Signal, Stoch_Status 컬럼이 추가된 DataFrame
         """
-        # ta-lib으로 Stochastic Slow 계산
-        self.daily_data["Stoch_K"], self.daily_data["Stoch_D"] = ta.STOCH(
+        # pandas-ta로 Stochastic Slow 계산
+        stoch_data = ta.stoch(
             high=self.daily_data["high"],
             low=self.daily_data["low"],
             close=self.daily_data["close"],
-            fastk_period=P,
-            slowk_period=K,
-            slowk_matype=0,  # SMA
-            slowd_period=D,
-            slowd_matype=0   # SMA
+            k=P,          # Fast %K 기간 (fastk_period)
+            d=D,          # Slow %D 기간 (slowd_period)
+            smooth_k=K    # Slow %K 기간 (slowk_period)
         )
+
+        # pandas-ta stoch 함수는 컬럼명을 STOCHk_{k}_{d}_{smooth_k} 형태로 생성
+        self.daily_data["Stoch_K"] = stoch_data['STOCHk_' + str(P) + '_' + str(D) + '_' + str(K)]
+        self.daily_data["Stoch_D"] = stoch_data['STOCHd_' + str(P) + '_' + str(D) + '_' + str(K)]
 
         # 매수/매도 신호 생성
         self.daily_data["Stoch_Signal"] = None
@@ -478,15 +480,15 @@ class QuantStrategy:
 
     def _cal_rsi(self, period=14) -> pd.Series:
         """
-        ta-lib을 사용하여 RSI 지표를 계산하는 함수
+        pandas-ta를 사용하여 RSI 지표를 계산하는 함수
         """
-        self.daily_data["RSI"] = ta.RSI(self.daily_data["close"], timeperiod=period)
-        return self.daily_data["RSI"]
+        rsi = ta.rsi(self.daily_data["close"], length=period)
+        return rsi
 
 
     def _cal_macd_oscillator(self, short_span = 10, long_span = 20, signal_span = 9) -> pd.Series:
         """
-        ta-lib을 사용하여 MACD 오실레이터를 계산하는 함수
+        pandas-ta를 사용하여 MACD 오실레이터를 계산하는 함수
         - MACD Line = short_span일 EMA - long_span일 EMA
         - Signal Line = MACD Line의 signal_span일 EMA
         - MACD Oscillator = MACD Line - Signal Line
@@ -494,16 +496,12 @@ class QuantStrategy:
         Returns:
             pd.Series: MACD Oscillator (히스토그램) 값
         """
-        # ta-lib으로 MACD, Signal, Histogram 계산
-        macd, signal, hist = ta.MACD(
-            self.daily_data['close'],
-            fastperiod=short_span,
-            slowperiod=long_span, 
-            signalperiod=signal_span
-        )
+        # pandas-ta로 MACD 계산
+        macd_data = ta.macd(self.daily_data['close'], fast=short_span, slow=long_span, signal=signal_span)
         
-        # hist가 MACD Oscillator (히스토그램)
-        return hist
+        # MACDh_{fast}_{slow}_{signal} 컬럼이 MACD Histogram (Oscillator)
+        histogram_col = f'MACDh_{short_span}_{long_span}_{signal_span}'
+        return macd_data[histogram_col]
 
     def _check_disparity_ratio(self, days: int) -> int:
         """
