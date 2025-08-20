@@ -101,6 +101,36 @@ class StockDB:
         self.cursor.execute(query, tuple(tickers) + (start_date, end_date))
         return self.cursor.fetchall()
 
+
+    def get_stock_first_date(self, ticker):
+        """특정 종목의 가장 오래된 날짜를 반환"""
+        try:
+            self.cursor.execute("SELECT MIN(date) FROM stock_price WHERE ticker = ?", (ticker,))
+            result = self.cursor.fetchone()
+            if result and result[0]:
+                from datetime import datetime
+                date_value = result[0]
+                
+                # 정수형인 경우 (YYYYMMDD 형태)
+                if isinstance(date_value, int):
+                    return datetime.strptime(str(date_value), '%Y%m%d')
+                # 문자열인 경우
+                elif isinstance(date_value, str):
+                    return datetime.strptime(date_value, '%Y%m%d')
+                else:
+                    # 다른 형태인 경우 문자열로 변환 후 파싱
+                    return datetime.strptime(str(date_value), '%Y%m%d')
+            else:
+                # 해당 종목의 데이터가 없으면 현재 날짜에서 1년 전을 반환
+                from datetime import datetime, timedelta
+                return datetime.now() - timedelta(days=365)
+        except Exception as e:
+            print(f"종목 {ticker}의 첫 번째 날짜 조회 중 오류 발생: {e}")
+            # 오류 발생 시 현재 날짜에서 1년 전을 반환
+            from datetime import datetime, timedelta
+            return datetime.now() - timedelta(days=365)
+
+
     def close(self):
         """데이터베이스 연결 종료"""
         self.conn.close()

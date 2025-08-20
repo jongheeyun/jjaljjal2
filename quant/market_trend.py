@@ -728,7 +728,6 @@ class MarketTrend:
         return rebounding_stocks_messages
 
 
-    # 그래프 저장 함수
     def foreign_net_buying_amount(self) -> str:
         """
         외국인 순매수 금액 추이 그래프
@@ -795,6 +794,7 @@ class MarketTrend:
         plt.close()
         return image_path
 
+
     def future_index_trend(self) -> str:
         """
         외국인 선물 순매수 그래프
@@ -855,7 +855,8 @@ class MarketTrend:
         plt.savefig(image_path, dpi=300)
         plt.close()
         return image_path
-        
+
+
     def won_doller_kospi_index_trend(self) -> str:
         """
         원/달러 환율과 코스피 지수의 가격 추이 그래프
@@ -902,6 +903,7 @@ class MarketTrend:
         kospi_data = __get_kospi_data__()
         return __plot_won_doller_and_kospi__(won_doller_data, kospi_data)
 
+
     def options_put_call_ratio(self) -> str:
         # 시작일과 종료일 설정
         start_date = "20230101"
@@ -937,6 +939,7 @@ class MarketTrend:
             plt.show()
         else:
             print("데이터가 없습니다. 확인 후 다시 시도해주세요.")
+
 
     def calculate_roce_for_stocks(self, tickers: List[Tuple[str, str]]) -> str:
         """
@@ -975,134 +978,6 @@ class MarketTrend:
         
         print(f"ROCE 데이터가 {csv_filename} 파일로 저장되었습니다.")
         return csv_filename
-
-    def _get_roce_from_fnguide(self, ticker: str) -> List[float]:
-        """
-        FnGuide 웹사이트에서 특정 종목의 ROCE 데이터를 스크래핑 (연간 손익계산서/재무상태표 구조 반영)
-        Args:
-            ticker (str): 종목코드 (예: '005930')
-        Returns:
-            List[float]: 2022, 2023, 2024년 ROCE 값 리스트
-        """
-        url = f"https://comp.fnguide.com/SVO2/ASP/SVD_Finance.asp?pGB=1&gicode=A{ticker}&cID=&MenuYn=Y&ReportGB=&NewMenuID=103&stkGb=701"
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-        }
-        try:
-            response = requests.get(url, headers=headers, timeout=10)
-            response.raise_for_status()
-            soup = BeautifulSoup(response.content, 'html.parser')
-
-            # 연간 손익계산서 (영업이익)
-            operating_income = []
-            sonik_div = soup.find('div', id='divSonikY')
-            if sonik_div:
-                table = sonik_div.find('table', class_='us_table_ty1 h_fix zigbg_no')
-                if table:
-                    rows = table.find_all('tr', class_='rwf rowBold')
-                    for row in rows:
-                        th = row.find('th', class_='l clf')
-                        if th and '영업이익' in th.get_text(strip=True):
-                            tds = row.find_all('td')
-                            for i in range(3):
-                                if i < len(tds):
-                                    value = self._extract_number(tds[i].get_text(strip=True))
-                                    operating_income.append(value)
-                            break
-
-            # 연간 재무상태표 (유동자산, 비유동자산, 유동부채)
-            current_assets = []
-            non_current_assets = []
-            current_liabilities = []
-            daecha_div = soup.find('div', class_='um_table', id='divDaechaY')
-            if daecha_div:
-                table = daecha_div.find('table', class_='us_table_ty1 h_fix zigbg_no')
-                if table:
-                    rows = table.find_all('tr', id='p_grid2_2')
-                    for row in rows:
-                        th = row.find('th', class_='l clf')
-                        if not th:
-                            continue
-                        th_text = th.get_text(strip=True)
-                        tds = row.find_all('td')
-                        if '유동자산' in th_text and not current_assets:
-                            for i in range(3):
-                                if i < len(tds):
-                                    value = self._extract_number(tds[i].get_text(strip=True))
-                                    current_assets.append(value)
-                    rows = table.find_all('tr', id='p_grid2_3')
-                    for row in rows:
-                        th = row.find('th', class_='l clf')
-                        if not th:
-                            continue
-                        th_text = th.get_text(strip=True)
-                        tds = row.find_all('td')
-                        if '비유동자산' in th_text and not non_current_assets:
-                            for i in range(3):
-                                if i < len(tds):
-                                    value = self._extract_number(tds[i].get_text(strip=True))
-                                    non_current_assets.append(value)
-                    rows = table.find_all('tr', id='p_grid2_6')
-                    for row in rows:
-                        th = row.find('th', class_='l clf')
-                        if not th:
-                            continue
-                        th_text = th.get_text(strip=True)
-                        tds = row.find_all('td')
-                        if '유동부채' in th_text and not current_liabilities:
-                            for i in range(3):
-                                if i < len(tds):
-                                    value = self._extract_number(tds[i].get_text(strip=True))
-                                    current_liabilities.append(value)
-
-            # ROCE 계산
-            if (len(operating_income) == 3 and len(current_assets) == 3 and 
-                len(non_current_assets) == 3 and len(current_liabilities) == 3):
-                roce_values = []
-                for i in range(3):
-                    capital_employed = current_assets[i] + non_current_assets[i] - current_liabilities[i]
-                    if capital_employed > 0:
-                        roce = (operating_income[i] / capital_employed) * 100
-                        roce_values.append(round(roce, 2))
-                    else:
-                        roce_values.append(0.0)
-                return roce_values
-            return None
-        except Exception as e:
-            print(f"\nFnGuide 데이터 가져오기 실패: {ticker} - {str(e)}")
-            return None
-
-
-    def _extract_number(self, text: str) -> float:
-        """
-        텍스트에서 숫자 추출 (단위: 억원, 백만원 등 처리)
-        Args:
-            text (str): 숫자가 포함된 텍스트
-        Returns:
-            float: 추출된 숫자
-        """
-        if not text or text == '-':
-            return 0.0
-        
-        # 쉼표 제거
-        text = text.replace(',', '')
-        
-        # 숫자 추출
-        number_match = re.search(r'([-]?\d+\.?\d*)', text)
-        if not number_match:
-            return 0.0
-        
-        number = float(number_match.group(1))
-        
-        # 단위 변환
-        if '억' in text:
-            number *= 100000000  # 억원을 원으로 변환
-        elif '백만' in text:
-            number *= 1000000    # 백만원을 원으로 변환
-        elif '천만' in text:
-            number *= 10000000   # 천만원을 원으로 변환
-        
-        return number
 
 
     def plot_kospi200_top50_trend(self, start_date: str, end_date: str) -> str:
@@ -1252,42 +1127,248 @@ class MarketTrend:
         print(f"\n총 {len(candidate_stocks)}개의 후보 종목을 {filename} 파일에 저장했습니다.")
         return filename
 
-
-    def _get_high_volume_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        """지정된 티커 목록에 대해 고거래량 종목을 찾아 포맷된 메시지를 반환합니다."""
-        message = f"[{market_title}]\n"
-        high_volume_stocks = self.high_volume_today_stocks(tickers)
-        if high_volume_stocks:
-            for ticker, name, url in high_volume_stocks:
-                message += f"{ticker} {name} {url}\n"
-        return message
-
-
-    def _get_weekly_bullish_alignment_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        bullish_alignment_stocks = self.find_weekly_bullish_alignment(tickers)
-        if bullish_alignment_stocks:
-            for ticker, name, url, weeks in bullish_alignment_stocks:
-                message += f"{ticker} {name} ({weeks}주 연속) {url}\n"
-        return message
-
-
-    def _get_52_week_high_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        high_52_week_stocks = self.find_52_week_high_stocks(tickers)
-        if high_52_week_stocks:
-            for ticker, name, url in high_52_week_stocks:
-                message += f"{ticker} {name} {url}\n"
-        return message
-
-
-    def _get_foreign_institution_buy_trend_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        strong_buy_list = self.find_foreign_institution_buy_trend(tickers)
-        if strong_buy_list:
-            for ticker, name, url in strong_buy_list:
-                message += f"{ticker} {name} {url}\n"
-        return message
+        
+    def monitor_stock_conditions(self) -> List[Tuple[str, str, str]]:
+        """
+        종목의 조건을 모니터링하고 조건이 만족되면 종목명과 naver 증권 링크를 리스트에 저장하고 반환한다.
+        - monitor_stock_conditions.csv 파일에서 종목명과 조건을 읽어온다.
+            . screener/monitor_stock_conditions.csv
+        - monitor_stock_conditions.csv는 '종목코드,종목명,조건1,조건2,조건3,조건4' 로 구성되어 있다.
+        - 종목이 조건을 모두 만족하면 텔레그램으로 메시지를 보낸다.
+            . 조건을 만족하는 종목명, naver 증권 링크를 리스트에 저장하고 한번에 메시지를 보낸다.
+        - 조건은 최소 한 개에서 최대 네 개까지 주어진다.
+        - 조건에서 부등호를 파싱해야 한다.
+        - 조건에서 D_5MA, D_10MA,D_20MA, D_60MA 는 일봉 5일, 10일, 20일, 60일 이평선이다.
+        - 조건에서 W_5MA, W_10MA,W_20MA, W_60MA 는 주봉 5주, 10주, 20주, 60주 이평선이다.
+        - 조건에서 price는 현재 가격이다.
+        - 예를들어, 조건은 다음과 같은 형태로 주어진다.
+            - price < 10000 : 종목의 현재가가 10000원 미만인 경우
+            - price > 10000 : 종목의 현재가가 10000원 초과인 경우
+            - price > D_20MA : 종목의 현재가가 일봉 20일 이평선 위에 있는 경우
+            - price < D_20MA : 종목의 현재가가 주봉 20일 이평선 아래에 있는 경우
+            - price > W_60MA : 종목의 현재가가 일봉 60일 이평선 위에 있는 경우
+            - price < W_60MA : 종목의 현재가가 주봉 60일 이평선 아래에 있는 경우
+            - D_5MA > D_20MA : 종목의 일봉 5일 이평선이 일봉 20일 이평선 위에 있는 경우
+            - D_5MA < D_20MA : 종목의 일봉 5일 이평선이 일봉 20일 이평선 아래에 있는 경우
+            - W_5MA > W_60MA : 종목의 주봉 5일 이평선이 주봉 60일 이평선 위에 있는 경우
+            - W_5MA < W_60MA : 종목의 주봉 5일 이평선이 주봉 60일 이평선 위에 있는 경우
+        - TODO
+            . 코멘트 컬럼을 추가해서 조건을 만족하는 이유를 추가 한다. (종목코드,종목명,코멘트,조건1,조건2,조건3,조건4)
+            . 조건에 스토캐스틱, MACD, RSI 등의 지표도 추가 한다.
+        """
+        import csv
+        import os
+        
+        csv_file_path = "screener/monitor_stock_conditions.csv"
+        
+        # CSV 파일이 존재하는지 확인
+        if not os.path.exists(csv_file_path):
+            print(f"파일이 존재하지 않습니다: {csv_file_path}")
+            return []
+        
+        matching_stocks = []
+        
+        try:
+            with open(csv_file_path, 'r', encoding='utf-8-sig') as file:
+                csv_reader = csv.DictReader(file)
+                
+                for row in csv_reader:
+                    # None 값 처리
+                    ticker = row.get('ticker', '') or ''
+                    name = row.get('name', '') or ''
+                    
+                    # 문자열이 아닌 경우 빈 문자열로 변환
+                    if not isinstance(ticker, str):
+                        ticker = str(ticker) if ticker is not None else ''
+                    if not isinstance(name, str):
+                        name = str(name) if name is not None else ''
+                    
+                    ticker = ticker.strip()
+                    name = name.strip()
+                    
+                    # 빈 줄 건너뛰기
+                    if not ticker or not name:
+                        continue
+                    
+                    print(f"\n{name}({ticker}) 조건 확인 중...")
+                    
+                    # 조건들 수집 (최대 4개)
+                    conditions = []
+                    for i in range(1, 5):
+                        condition_key = f'condition{i}'
+                        if condition_key in row and row[condition_key]:
+                            condition_value = row[condition_key]
+                            # None 값이나 빈 값 체크
+                            if condition_value is not None:
+                                if not isinstance(condition_value, str):
+                                    condition_value = str(condition_value)
+                                condition_value = condition_value.strip()
+                                if condition_value:
+                                    # 쉼표로 구분된 여러 조건이 있는 경우 분리
+                                    if ',' in condition_value:
+                                        split_conditions = [cond.strip() for cond in condition_value.split(',')]
+                                        conditions.extend([cond for cond in split_conditions if cond])
+                                    else:
+                                        conditions.append(condition_value)
+                    
+                    if not conditions:
+                        print(f"  - {name}: 조건이 없습니다.")
+                        continue
+                    
+                    # 종목 데이터 가져오기
+                    try:
+                        # 과거 데이터 가져오기 (이평선 계산용)
+                        db = StockDB()
+                        end_date = datetime.now().date()
+                        # 해당 종목의 첫번째 날짜로 지정해서 최대한 많은 데이터를 가져온다.
+                        start_date = db.get_stock_first_date(ticker).strftime("%Y%m%d")
+                        stock_data = db.get_stock_data([ticker], start_date, end_date.strftime("%Y%m%d"))
+                        db.close()
+                        
+                        if not stock_data:
+                            print(f"  - {name}: 과거 데이터를 가져올 수 없습니다.")
+                            continue
+                        
+                        data_df = self._convert_db_to_df(stock_data)
+                        ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+                        
+                        if len(ticker_daily_data) < 60:
+                            print(f"  - {name}: 데이터가 부족합니다. ({len(ticker_daily_data)}일)")
+                            continue
+                        
+                        # 현재 데이터를 추가하여 최신 상태로 업데이트
+                        ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+                        if ticker_daily_data is None:
+                            print(f"  - {name}: 현재 데이터 업데이트 실패")
+                            continue
+                        
+                        # ticker_daily_data에서 현재 가격 가져오기 (마지막 행의 close 값)
+                        current_price = ticker_daily_data['close'].iloc[-1]
+                        
+                        # QuantStrategy 객체 생성하여 이평선 계산
+                        quant = QuantStrategy(ticker, name, ticker_daily_data)
+                        
+                        # 조건 검사
+                        all_conditions_met = True
+                        for condition in conditions:
+                            if not self._check_condition(condition, current_price, quant):
+                                all_conditions_met = False
+                                print(f"  - 조건 불만족: {condition}")
+                                break
+                            else:
+                                print(f"  - 조건 만족: {condition}")
+                        
+                        if all_conditions_met:
+                            naver_url = self._get_naver_finance_url(ticker)
+                            matching_stocks.append((ticker, name, naver_url))
+                            print(f"  ✅ {name}: 모든 조건 만족!")
+                        
+                    except Exception as e:
+                        print(f"  - {name}: 데이터 처리 중 오류 발생 - {str(e)}")
+                        continue
+                        
+                    # API 호출 제한을 위한 대기
+                    time.sleep(0.5)
+        
+        except Exception as e:
+            print(f"CSV 파일 읽기 오류: {str(e)}")
+            return []
+        
+        return matching_stocks
+    
+    def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
+        """
+        개별 조건을 검사하는 헬퍼 함수
+        """
+        condition = condition.strip()
+        
+        # 부등호 파싱
+        if ' > ' in condition:
+            operator = '>'
+            left, right = condition.split(' > ')
+        elif ' < ' in condition:
+            operator = '<'
+            left, right = condition.split(' < ')
+        elif ' >= ' in condition:
+            operator = '>='
+            left, right = condition.split(' >= ')
+        elif ' <= ' in condition:
+            operator = '<='
+            left, right = condition.split(' <= ')
+        else:
+            print(f"지원하지 않는 조건 형식: {condition}")
+            return False
+        
+        left = left.strip()
+        right = right.strip()
+        
+        # 좌변 값 계산
+        left_value = self._get_condition_value(left, current_price, quant)
+        if left_value is None:
+            return False
+        
+        # 우변 값 계산
+        right_value = self._get_condition_value(right, current_price, quant)
+        if right_value is None:
+            return False
+        
+        # 조건 평가
+        if operator == '>':
+            return left_value > right_value
+        elif operator == '<':
+            return left_value < right_value
+        elif operator == '>=':
+            return left_value >= right_value
+        elif operator == '<=':
+            return left_value <= right_value
+        
+        return False
+    
+    def _get_condition_value(self, value_str: str, current_price: float, quant: QuantStrategy) -> float:
+        """
+        조건 문자열을 실제 값으로 변환하는 헬퍼 함수
+        """
+        value_str = value_str.strip()
+        
+        # 현재 가격
+        if value_str == 'price':
+            return current_price
+        
+        # 일봉 이평선
+        elif value_str == 'D_5MA':
+            return quant.daily_data['close'].rolling(window=5).mean().iloc[-1]
+        elif value_str == 'D_10MA':
+            return quant.daily_data['close'].rolling(window=10).mean().iloc[-1]
+        elif value_str == 'D_20MA':
+            return quant.daily_data['close'].rolling(window=20).mean().iloc[-1]
+        elif value_str == 'D_60MA':
+            return quant.daily_data['close'].rolling(window=60).mean().iloc[-1]
+        
+        # 주봉 이평선
+        elif value_str == 'W_5MA':
+            if hasattr(quant, 'weekly_data') and 'w_5_ma' in quant.weekly_data.columns:
+                return quant.weekly_data['w_5_ma'].iloc[-1]
+            return None
+        elif value_str == 'W_10MA':
+            if hasattr(quant, 'weekly_data') and 'w_10_ma' in quant.weekly_data.columns:
+                return quant.weekly_data['w_10_ma'].iloc[-1]
+            return None
+        elif value_str == 'W_20MA':
+            if hasattr(quant, 'weekly_data') and 'w_20_ma' in quant.weekly_data.columns:
+                return quant.weekly_data['w_20_ma'].iloc[-1]
+            return None
+        elif value_str == 'W_60MA':
+            if hasattr(quant, 'weekly_data') and 'w_60_ma' in quant.weekly_data.columns:
+                return quant.weekly_data['w_60_ma'].iloc[-1]
+            return None
+        
+        # 숫자 값
+        else:
+            try:
+                return float(value_str)
+            except ValueError:
+                print(f"알 수 없는 값: {value_str}")
+                return None
 
 
     async def display_market_trend_menu(self,
@@ -1308,6 +1389,7 @@ class MarketTrend:
             print("9. KOSPI: 52주 최저가에서 30% 이상 반등 종목")
             print("10. 오늘 52주 신고가 종목")
             print("11. 시장 신용융자 추이")
+            print("12. 종목 조건 모니터링")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("q. 종료")
@@ -1368,6 +1450,18 @@ class MarketTrend:
                 start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
                 await send_image_func(self.market_credit_trend(start_date, end_date))
                 print("시장 신용융자 추이 확인 완료")
+            elif option == '12':
+                print("종목 조건 모니터링을 시작합니다...")
+                matching_stocks = self.monitor_stock_conditions()
+                if matching_stocks:
+                    tele_msg = "🎯 조건을 만족하는 종목 🎯\n"
+                    for ticker, name, url in matching_stocks:
+                        tele_msg += f"{name}({ticker}) {url}\n"
+                    await send_message_func(tele_msg)
+                    print(f"조건을 만족하는 {len(matching_stocks)}개 종목을 텔레그램으로 전송했습니다.")
+                else:
+                    print("조건을 만족하는 종목이 없습니다.")
+                    await send_message_func("🎯 조건을 만족하는 종목이 없습니다.")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.")
@@ -1442,9 +1536,175 @@ class MarketTrend:
         await asyncio.sleep(1)
         print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
 
-    ######################################################
-    # Private Methods
-    ######################################################
+    ############################################################################
+    # PRIVATE METHODS
+    ############################################################################
+
+    def _get_roce_from_fnguide(self, ticker: str) -> List[float]:
+        """
+        FnGuide 웹사이트에서 특정 종목의 ROCE 데이터를 스크래핑 (연간 손익계산서/재무상태표 구조 반영)
+        Args:
+            ticker (str): 종목코드 (예: '005930')
+        Returns:
+            List[float]: 2022, 2023, 2024년 ROCE 값 리스트
+        """
+        url = f"https://comp.fnguide.com/SVO2/ASP/SVD_Finance.asp?pGB=1&gicode=A{ticker}&cID=&MenuYn=Y&ReportGB=&NewMenuID=103&stkGb=701"
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        }
+        try:
+            response = requests.get(url, headers=headers, timeout=10)
+            response.raise_for_status()
+            soup = BeautifulSoup(response.content, 'html.parser')
+
+            # 연간 손익계산서 (영업이익)
+            operating_income = []
+            sonik_div = soup.find('div', id='divSonikY')
+            if sonik_div:
+                table = sonik_div.find('table', class_='us_table_ty1 h_fix zigbg_no')
+                if table:
+                    rows = table.find_all('tr', class_='rwf rowBold')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if th and '영업이익' in th.get_text(strip=True):
+                            tds = row.find_all('td')
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    operating_income.append(value)
+                            break
+
+            # 연간 재무상태표 (유동자산, 비유동자산, 유동부채)
+            current_assets = []
+            non_current_assets = []
+            current_liabilities = []
+            daecha_div = soup.find('div', class_='um_table', id='divDaechaY')
+            if daecha_div:
+                table = daecha_div.find('table', class_='us_table_ty1 h_fix zigbg_no')
+                if table:
+                    rows = table.find_all('tr', id='p_grid2_2')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if not th:
+                            continue
+                        th_text = th.get_text(strip=True)
+                        tds = row.find_all('td')
+                        if '유동자산' in th_text and not current_assets:
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    current_assets.append(value)
+                    rows = table.find_all('tr', id='p_grid2_3')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if not th:
+                            continue
+                        th_text = th.get_text(strip=True)
+                        tds = row.find_all('td')
+                        if '비유동자산' in th_text and not non_current_assets:
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    non_current_assets.append(value)
+                    rows = table.find_all('tr', id='p_grid2_6')
+                    for row in rows:
+                        th = row.find('th', class_='l clf')
+                        if not th:
+                            continue
+                        th_text = th.get_text(strip=True)
+                        tds = row.find_all('td')
+                        if '유동부채' in th_text and not current_liabilities:
+                            for i in range(3):
+                                if i < len(tds):
+                                    value = self._extract_number(tds[i].get_text(strip=True))
+                                    current_liabilities.append(value)
+
+            # ROCE 계산
+            if (len(operating_income) == 3 and len(current_assets) == 3 and 
+                len(non_current_assets) == 3 and len(current_liabilities) == 3):
+                roce_values = []
+                for i in range(3):
+                    capital_employed = current_assets[i] + non_current_assets[i] - current_liabilities[i]
+                    if capital_employed > 0:
+                        roce = (operating_income[i] / capital_employed) * 100
+                        roce_values.append(round(roce, 2))
+                    else:
+                        roce_values.append(0.0)
+                return roce_values
+            return None
+        except Exception as e:
+            print(f"\nFnGuide 데이터 가져오기 실패: {ticker} - {str(e)}")
+            return None
+
+
+    def _extract_number(self, text: str) -> float:
+        """
+        텍스트에서 숫자 추출 (단위: 억원, 백만원 등 처리)
+        Args:
+            text (str): 숫자가 포함된 텍스트
+        Returns:
+            float: 추출된 숫자
+        """
+        if not text or text == '-':
+            return 0.0
+        
+        # 쉼표 제거
+        text = text.replace(',', '')
+        
+        # 숫자 추출
+        number_match = re.search(r'([-]?\d+\.?\d*)', text)
+        if not number_match:
+            return 0.0
+        
+        number = float(number_match.group(1))
+        
+        # 단위 변환
+        if '억' in text:
+            number *= 100000000  # 억원을 원으로 변환
+        elif '백만' in text:
+            number *= 1000000    # 백만원을 원으로 변환
+        elif '천만' in text:
+            number *= 10000000   # 천만원을 원으로 변환
+        
+        return number
+
+
+    def _get_high_volume_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        """지정된 티커 목록에 대해 고거래량 종목을 찾아 포맷된 메시지를 반환합니다."""
+        message = f"[{market_title}]\n"
+        high_volume_stocks = self.high_volume_today_stocks(tickers)
+        if high_volume_stocks:
+            for ticker, name, url in high_volume_stocks:
+                message += f"{ticker} {name} {url}\n"
+        return message
+
+
+    def _get_weekly_bullish_alignment_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        message = f"[{market_title}]\n"
+        bullish_alignment_stocks = self.find_weekly_bullish_alignment(tickers)
+        if bullish_alignment_stocks:
+            for ticker, name, url, weeks in bullish_alignment_stocks:
+                message += f"{ticker} {name} ({weeks}주 연속) {url}\n"
+        return message
+
+
+    def _get_52_week_high_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        message = f"[{market_title}]\n"
+        high_52_week_stocks = self.find_52_week_high_stocks(tickers)
+        if high_52_week_stocks:
+            for ticker, name, url in high_52_week_stocks:
+                message += f"{ticker} {name} {url}\n"
+        return message
+
+
+    def _get_foreign_institution_buy_trend_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        message = f"[{market_title}]\n"
+        strong_buy_list = self.find_foreign_institution_buy_trend(tickers)
+        if strong_buy_list:
+            for ticker, name, url in strong_buy_list:
+                message += f"{ticker} {name} {url}\n"
+        return message
+
 
     def _get_naver_finance_chart_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
@@ -1497,4 +1757,5 @@ class MarketTrend:
         new_row = pd.DataFrame([curr_data])
         new_row.set_index('date', inplace=True)
         ticker_daily_data = pd.concat([ticker_daily_data, new_row])
+
         return ticker_daily_data
