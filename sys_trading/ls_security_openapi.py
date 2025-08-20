@@ -929,3 +929,12 @@ class LSSecurityOpenAPI:
             price_data = ls_security_openapi.get_historical_stock_data(ticker, name, cnt)
             db.store_stock_data(price_data)
         db.close()
+
+############################################################################
+# TEST CODE
+############################################################################
+def test_get_historical_stock_data():
+    ls_security_openapi = LSSecurityOpenAPI()
+    # 삼성전자의 최근 하루치 데이터 조회
+    price_data = ls_security_openapi.get_historical_stock_data(ticker="005930", name="삼성전자", cnt=1)
+    print(price_data)
