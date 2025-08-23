@@ -244,8 +244,9 @@ class JjalJjalE:
                 url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
                 tele_msg += f"{name} {url}\n"
             await self._send_telegram_message(tele_msg)
-        
-        await self.check_all_market_trends()
+        # 16시가 되면 시장 추세 확인
+        if datetime.now().hour >= 16:
+            await self.check_all_market_trends()
 
 
     def execute_sell_all(self):
@@ -325,8 +326,12 @@ class JjalJjalE:
         """
         func_name = inspect.currentframe().f_code.co_name
 
+        # self.amount_per_stock 보다 curr_price가 크면 1주만 매수
+        if curr_price > self.amount_per_stock:
+            quantity = 1
+        else: 
+            quantity = int(self.amount_per_stock / curr_price)
         # ls_openapi로 매수 체결을 요청
-        quantity = int(self.amount_per_stock / curr_price)
         buy_result = self.ls_openapi.order_stock(ticker, curr_price, quantity, "2", "03")
         if not buy_result:
             print(f"{func_name} ERROR {ticker} {name} buy_result is invalid: {buy_result}")
@@ -347,7 +352,8 @@ class JjalJjalE:
                 break
 
         return True
-        
+
+
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame):
         """
         현재 주가 정보를 구하고 ticker_daily_data에 추가하는 메서드
@@ -394,6 +400,7 @@ class JjalJjalE:
     def _print_logger(self, message: str):
         print(message)
         self.logger.info(message)
+
 
 async def main_menu():
     while True:
