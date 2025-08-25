@@ -586,14 +586,15 @@ class MarketTrend:
         return image_path
 
         
-    def plot_stocks_price_under_6_month_average(self, tickers: List[Tuple[str, str]], start_date: str = "20250102") -> str:
+    def plot_stocks_price_under_n_month_average(self, tickers: List[Tuple[str, str]], start_date: str = "20250102", months: int = 6) -> str:
         """
-        KOSPI200 종목 중 6개월 평균 가격보다 낮은 종목의 수를 일별로 막대 그래프로 그리고,
+        KOSPI200 종목 중 지정한 개월수 평균 가격보다 낮은 종목의 수를 일별로 막대 그래프로 그리고,
         KOSPI200 지수를 선 그래프로 그린다.
         
         Args:
             tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
             start_date (str): 차트 시작 날짜 (YYYYMMDD 형식, 기본값: "20250102")
+            months (int): 평균 계산할 과거 개월수 (기본값: 6개월)
             
         Returns:
             str: 저장된 이미지 파일의 경로
@@ -602,8 +603,10 @@ class MarketTrend:
         chart_start_date = datetime.strptime(start_date, "%Y%m%d")
         end_date = datetime.now()
         
-        # 첫 번째 날의 6개월 평균을 계산하기 위해 start_date로부터 6개월 전부터 데이터 수집
-        db_start_date = chart_start_date - timedelta(days=210)  # 7개월 전 (6개월 + 여유분)
+        # 첫 번째 날의 지정한 개월수 평균을 계산하기 위해 start_date로부터 충분한 과거 데이터 수집
+        # 개월당 약 30일로 계산하고 여유분 추가
+        days_back = months * 30 + 30  # 지정한 개월수 + 1개월 여유분
+        db_start_date = chart_start_date - timedelta(days=days_back)
         
         print("데이터베이스에서 주가 데이터 조회 중...")
         
@@ -673,7 +676,7 @@ class MarketTrend:
         daily_counts = []
         valid_dates = []
         
-        print("6개월 평균 대비 낮은 종목 수 계산 중...")
+        print(f"{months}개월 평균 대비 낮은 종목 수 계산 중...")
         
         for i, date in enumerate(weekdays):
             count = 0
@@ -692,23 +695,25 @@ class MarketTrend:
                     if ticker_df.empty:
                         continue
                     
-                    # 6개월 전 날짜 계산
-                    six_months_ago = date - timedelta(days=180)
+                    # 지정한 개월수 전 날짜 계산
+                    months_ago = date - timedelta(days=months * 30)
                     
-                    # 6개월간의 데이터 필터링
-                    period_df = ticker_df.loc[six_months_ago:date]
+                    # 지정한 개월수간의 데이터 필터링
+                    period_df = ticker_df.loc[months_ago:date]
                     
-                    if len(period_df) < 120:  # 충분한 데이터가 없으면 스킵
+                    # 충분한 데이터가 있는지 확인 (개월당 약 20거래일 기준)
+                    min_required_days = months * 20
+                    if len(period_df) < min_required_days:
                         continue
                     
-                    # 6개월 평균 계산
-                    six_month_avg = period_df['close'].mean()
+                    # 지정한 개월수 평균 계산
+                    month_avg = period_df['close'].mean()
                     
                     # 해당 날짜의 종가 확인
                     current_data = period_df.loc[period_df.index == date]
                     if not current_data.empty:
                         current_price = current_data['close'].iloc[0]
-                        if current_price < six_month_avg:
+                        if current_price < month_avg:
                             count += 1
                     
                 except Exception as e:
@@ -729,9 +734,10 @@ class MarketTrend:
         # 한글 폰트 설정
         self._setup_korean_font()
         
-        # 막대 그래프 (6개월 평균 대비 낮은 종목 수)
+        # 막대 그래프 (지정한 개월수 평균 대비 낮은 종목 수)
+        last_date_str = valid_dates[-1].strftime('%Y.%m.%d') if valid_dates else ''
         bars = ax1.bar(valid_dates, daily_counts, alpha=0.6, color='skyblue', 
-                      label='6개월 평균 대비 낮은 종목 수')
+                      label=f'{months}개월 평균 대비 낮은 종목 수 ({last_date_str})')
         ax1.set_xlabel('날짜')
         ax1.set_ylabel('종목 수', color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
@@ -750,7 +756,7 @@ class MarketTrend:
         ax2.tick_params(axis='y', labelcolor='red')
         
         # 제목 및 범례
-        plt.title('KOSPI200 종목 중 6개월 평균 대비 낮은 종목 수와 KOSPI200 지수', fontsize=14, pad=20)
+        plt.title(f'KOSPI200 종목 중 {months}개월 평균 대비 낮은 종목 수와 KOSPI200 지수', fontsize=14, pad=20)
         
         # 범례 통합
         lines1, labels1 = ax1.get_legend_handles_labels()
@@ -762,7 +768,7 @@ class MarketTrend:
         fig.tight_layout()
         
         # 이미지 저장
-        image_path = "stocks_under_6month_avg.png"
+        image_path = f"stocks_under_{months}month_avg.png"
         plt.savefig(image_path, dpi=300, bbox_inches='tight')
         plt.close()
         
@@ -1675,7 +1681,7 @@ class MarketTrend:
                     print("조건을 만족하는 종목이 없습니다.")
                     await send_message_func("🎯 조건을 만족하는 종목이 없습니다.")
             elif option == '13':
-                img = self.plot_stocks_price_under_6_month_average(kospi_tickers)
+                img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=3)
                 await send_image_func(img)
                 print("KOSPI200 종목중에서 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
             elif option == 'b':
@@ -1752,7 +1758,7 @@ class MarketTrend:
         await asyncio.sleep(1)
         print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
 
-        img = self.plot_stocks_price_under_6_month_average(kospi_tickers)
+        img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=3)
         await send_image_func(img)
         await asyncio.sleep(1)
         print("KOSPI200 종목중에서 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
