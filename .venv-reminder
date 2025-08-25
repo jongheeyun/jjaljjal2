@@ -1,0 +1,20 @@
+🚨 가상환경 사용 필수 알림 🚨
+
+이 프로젝트의 모든 Python 명령은 반드시 가상환경에서 실행해야 합니다!
+
+macOS/Linux:
+  source .venv/bin/activate
+
+Windows:
+  .venv\Scripts\activate
+
+가상환경 활성화 확인:
+- 터미널 프롬프트에 (.venv) 표시가 나타나야 함
+- which python (macOS/Linux) 또는 where python (Windows) 명령으로 확인
+
+가상환경이 활성화되지 않은 상태에서 실행하면:
+- ModuleNotFoundError 발생
+- 시스템 Python에 패키지가 잘못 설치될 수 있음
+- 의존성 충돌 가능성
+
+항상 가상환경을 먼저 활성화하고 작업하세요!

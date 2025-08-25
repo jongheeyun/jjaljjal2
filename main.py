@@ -25,7 +25,16 @@ class JjalJjalE:
         self.t_chat_id = config['telegram']['T_CHAT_ID']
 
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
-        self.t_bot = Bot(token=t_bot_token)
+        
+        # Telegram Bot 초기화 (timeout 설정 포함)
+        from telegram.request import HTTPXRequest
+        request = HTTPXRequest(
+            connection_pool_size=8,
+            read_timeout=30,
+            write_timeout=30,
+            connect_timeout=30
+        )
+        self.t_bot = Bot(token=t_bot_token, request=request)
         self.screener = StockScreener()
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
@@ -267,10 +276,65 @@ class JjalJjalE:
     ######################################################
 
     async def _send_telegram_message(self, message: str):
-        await self.t_bot.send_message(chat_id=self.t_chat_id, text=message)
+        """텔레그램 메시지 전송 (재시도 로직 포함)"""
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                await self.t_bot.send_message(
+                    chat_id=self.t_chat_id, 
+                    text=message,
+                    read_timeout=30,
+                    write_timeout=30,
+                    connect_timeout=30
+                )
+                return
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    print(f"메시지 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
+                    await asyncio.sleep(2 ** attempt)  # 지수 백오프
+                else:
+                    print(f"메시지 전송 최종 실패: {str(e)}")
+                    raise
 
     async def _send_telegram_image(self, image_path: str):
-        await self.t_bot.send_photo(chat_id=self.t_chat_id, photo=open(image_path, 'rb'))
+        """텔레그램 이미지 전송 (재시도 로직 및 최적화 포함)"""
+        import os
+        
+        if not os.path.exists(image_path):
+            print(f"이미지 파일이 존재하지 않습니다: {image_path}")
+            return
+            
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                # 파일 크기 확인
+                file_size = os.path.getsize(image_path)
+                print(f"이미지 전송 시도 {attempt + 1}/{max_retries}: {image_path} ({file_size/1024:.1f}KB)")
+                
+                # 큰 파일의 경우 더 긴 timeout 설정
+                timeout_seconds = 60 if file_size > 1024*1024 else 30  # 1MB 이상이면 60초
+                
+                with open(image_path, 'rb') as photo_file:
+                    await self.t_bot.send_photo(
+                        chat_id=self.t_chat_id, 
+                        photo=photo_file,
+                        read_timeout=timeout_seconds,
+                        write_timeout=timeout_seconds,
+                        connect_timeout=30
+                    )
+                print(f"✅ 이미지 전송 성공: {image_path}")
+                return
+                
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    wait_time = 2 ** attempt  # 지수 백오프: 2초, 4초, 8초
+                    print(f"❌ 이미지 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
+                    print(f"⏳ {wait_time}초 후 재시도...")
+                    await asyncio.sleep(wait_time)
+                else:
+                    print(f"💥 이미지 전송 최종 실패: {str(e)}")
+                    # 최종 실패 시에도 프로그램 중단하지 않음
+                    return
 
     def _execute_sell(self, ticker: str, holdings: dict) -> tuple:
         """

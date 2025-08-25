@@ -21,6 +21,18 @@ class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
         self.ls_openapi = ls_openapi
         pass
+    
+    def _setup_korean_font(self):
+        """한글 폰트 설정을 위한 공통 메서드"""
+        try:
+            # macOS 시스템에서 사용 가능한 한글 폰트 우선순위로 설정
+            plt.rcParams['font.family'] = ['Apple SD Gothic Neo', 'AppleGothic', 'Nanum Myeongjo', 'DejaVu Sans']
+            # 음수 기호 깨짐 방지
+            plt.rcParams['axes.unicode_minus'] = False
+        except Exception as e:
+            # 폰트 설정 실패 시 기본 폰트 사용 (경고 출력 없이)
+            plt.rcParams['font.family'] = 'DejaVu Sans'
+            plt.rcParams['axes.unicode_minus'] = False
 
     def vix_vkospi_index(self, start="2024-01-01"):
         # VIX 지수 데이터 가져오기 (yfinance 사용)
@@ -155,6 +167,9 @@ class MarketTrend:
         
         # 그래프 생성
         fig, ax1 = plt.subplots(figsize=(14, 7))
+        
+        # 한글 폰트 설정
+        self._setup_korean_font()
 
         # 왼쪽 y축 (신용융자)
         ax1.plot(credit_df.index, credit_df['코스피'], label='KOSPI 신용융자 (억원)', color='blue')
@@ -549,6 +564,10 @@ class MarketTrend:
         # 그래프 생성
         image_path = 'rebounding_stocks_from_52_week_low_and_kospi200.png'
         fig, ax1 = plt.subplots(figsize=(15, 7))
+        
+        # 한글 폰트 설정
+        self._setup_korean_font()
+        
         # 막대 그래프 (반등 종목 수)
         ax1.bar(date_range, rebounding_counts, color='blue', alpha=0.6, label='52주 최저가 대비 30% 이상 반등 종목 수')
         ax1.set_xlabel('날짜')
@@ -564,6 +583,190 @@ class MarketTrend:
         plt.savefig(image_path)
         plt.close()
 
+        return image_path
+
+        
+    def plot_stocks_price_under_6_month_average(self, tickers: List[Tuple[str, str]], start_date: str = "20250102") -> str:
+        """
+        KOSPI200 종목 중 6개월 평균 가격보다 낮은 종목의 수를 일별로 막대 그래프로 그리고,
+        KOSPI200 지수를 선 그래프로 그린다.
+        
+        Args:
+            tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
+            start_date (str): 차트 시작 날짜 (YYYYMMDD 형식, 기본값: "20250102")
+            
+        Returns:
+            str: 저장된 이미지 파일의 경로
+        """
+        # 날짜 계산
+        chart_start_date = datetime.strptime(start_date, "%Y%m%d")
+        end_date = datetime.now()
+        
+        # 첫 번째 날의 6개월 평균을 계산하기 위해 start_date로부터 6개월 전부터 데이터 수집
+        db_start_date = chart_start_date - timedelta(days=210)  # 7개월 전 (6개월 + 여유분)
+        
+        print("데이터베이스에서 주가 데이터 조회 중...")
+        
+        # 데이터베이스에서 주가 데이터 일괄 조회 (start_date 6개월 전부터)
+        ticker_list = [ticker for ticker, _ in tickers]
+        db = StockDB()
+        stock_data = db.get_stock_data(ticker_list, db_start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d"))
+        db.close()
+        
+        if not stock_data:
+            return "데이터가 없습니다."
+        
+        # 데이터를 DataFrame으로 변환
+        data_df = self._convert_db_to_df(stock_data)
+        
+        # 각 종목에 대해 현재가 추가 (오늘의 종가 포함)
+        print("각 종목의 현재가 조회 및 추가 중...")
+        updated_data_frames = []
+        success_count = 0
+        
+        for i, (ticker, name) in enumerate(tickers):
+            # 해당 종목의 데이터 추출
+            ticker_df = data_df[data_df['ticker'] == ticker].copy()
+            
+            if not ticker_df.empty:
+                # 현재가 추가 (API 제한 고려하여 더 긴 대기)
+                time.sleep(0.5)  # API 호출 제한 고려
+                try:
+                    updated_ticker_df = self._update_ticker_daily_data(ticker, name, ticker_df)
+                    
+                    if updated_ticker_df is not None:
+                        updated_data_frames.append(updated_ticker_df)
+                        success_count += 1
+                    else:
+                        # 현재가 추가 실패 시 기존 데이터 사용
+                        updated_data_frames.append(ticker_df)
+                        
+                except Exception as e:
+                    print(f"\n{name}({ticker}) 현재가 추가 실패: {str(e)}")
+                    # 오류 발생 시 기존 데이터 사용
+                    updated_data_frames.append(ticker_df)
+            
+            # 진행률 표시
+            print(f"\r현재가 추가 진행률: {i+1}/{len(tickers)} ({(i+1)/len(tickers)*100:.1f}%) [성공: {success_count}]", end="")
+        
+        # 업데이트된 데이터 통합
+        if updated_data_frames:
+            data_df = pd.concat(updated_data_frames, ignore_index=False)
+            # 인덱스를 datetime으로 변환 확인
+            data_df.index = pd.to_datetime(data_df.index)
+        
+        print(f"\n현재가 추가 완료! (성공: {success_count}/{len(tickers)})")
+        
+        # KOSPI200 지수 데이터 가져오기 (pykrx 사용 - 지수는 별도 API 필요)
+        print("KOSPI200 지수 데이터 조회 중...")
+        kospi200_data = stock.get_index_ohlcv_by_date(
+            db_start_date.strftime('%Y%m%d'),
+            end_date.strftime('%Y%m%d'),
+            "1028"  # KOSPI200 지수 코드
+        )
+        kospi200_data.index = pd.to_datetime(kospi200_data.index)
+        
+        # 날짜 범위 생성 (start_date부터 현재까지, 주말 제외)
+        date_range = pd.date_range(start=chart_start_date, end=end_date, freq='D')
+        weekdays = [date for date in date_range if date.weekday() < 5]
+        
+        daily_counts = []
+        valid_dates = []
+        
+        print("6개월 평균 대비 낮은 종목 수 계산 중...")
+        
+        for i, date in enumerate(weekdays):
+            count = 0
+            
+            # 해당 날짜까지의 데이터 필터링
+            date_filtered_df = data_df.loc[data_df.index <= date]
+            
+            if date_filtered_df.empty:
+                continue
+                
+            for ticker in ticker_list:
+                try:
+                    # 특정 종목의 데이터 필터링
+                    ticker_df = date_filtered_df[date_filtered_df['ticker'] == ticker]
+                    
+                    if ticker_df.empty:
+                        continue
+                    
+                    # 6개월 전 날짜 계산
+                    six_months_ago = date - timedelta(days=180)
+                    
+                    # 6개월간의 데이터 필터링
+                    period_df = ticker_df.loc[six_months_ago:date]
+                    
+                    if len(period_df) < 120:  # 충분한 데이터가 없으면 스킵
+                        continue
+                    
+                    # 6개월 평균 계산
+                    six_month_avg = period_df['close'].mean()
+                    
+                    # 해당 날짜의 종가 확인
+                    current_data = period_df.loc[period_df.index == date]
+                    if not current_data.empty:
+                        current_price = current_data['close'].iloc[0]
+                        if current_price < six_month_avg:
+                            count += 1
+                    
+                except Exception as e:
+                    continue
+            
+            if count > 0:  # 유효한 데이터가 있는 경우만 추가
+                daily_counts.append(count)
+                valid_dates.append(date)
+            
+            # 진행률 표시
+            print(f"\r진행률: {i+1}/{len(weekdays)} ({(i+1)/len(weekdays)*100:.1f}%)", end="")
+        
+        print("\n그래프 생성 중...")
+        
+        # 그래프 생성
+        fig, ax1 = plt.subplots(figsize=(14, 8))
+        
+        # 한글 폰트 설정
+        self._setup_korean_font()
+        
+        # 막대 그래프 (6개월 평균 대비 낮은 종목 수)
+        bars = ax1.bar(valid_dates, daily_counts, alpha=0.6, color='skyblue', 
+                      label='6개월 평균 대비 낮은 종목 수')
+        ax1.set_xlabel('날짜')
+        ax1.set_ylabel('종목 수', color='blue')
+        ax1.tick_params(axis='y', labelcolor='blue')
+        ax1.grid(True, alpha=0.3)
+        
+        # 두 번째 y축 생성 (KOSPI200 지수)
+        ax2 = ax1.twinx()
+        
+        # KOSPI200 지수 데이터 필터링 (차트 날짜 범위에 맞춤)
+        kospi_filtered = kospi200_data[kospi200_data.index >= chart_start_date]
+        
+        # 선 그래프 (KOSPI200 지수)
+        line = ax2.plot(kospi_filtered.index, kospi_filtered['종가'], color='red', linewidth=2, 
+                       label='KOSPI200 지수')
+        ax2.set_ylabel('KOSPI200 지수', color='red')
+        ax2.tick_params(axis='y', labelcolor='red')
+        
+        # 제목 및 범례
+        plt.title('KOSPI200 종목 중 6개월 평균 대비 낮은 종목 수와 KOSPI200 지수', fontsize=14, pad=20)
+        
+        # 범례 통합
+        lines1, labels1 = ax1.get_legend_handles_labels()
+        lines2, labels2 = ax2.get_legend_handles_labels()
+        ax1.legend(lines1 + lines2, labels1 + labels2, loc='upper left')
+        
+        # x축 날짜 포맷 조정
+        plt.xticks(rotation=45)
+        fig.tight_layout()
+        
+        # 이미지 저장
+        image_path = "stocks_under_6month_avg.png"
+        plt.savefig(image_path, dpi=300, bbox_inches='tight')
+        plt.close()
+        
+        print(f"\n그래프가 {image_path}에 저장되었습니다.")
         return image_path
 
 
@@ -824,6 +1027,10 @@ class MarketTrend:
 
         # KOSPI200 그래프 그리기
         fig, ax1 = plt.subplots(figsize=(15, 6))
+        
+        # 한글 폰트 설정
+        self._setup_korean_font()
+        
         data['foreign_net_buy'] = data['foreign_net_buy'].astype(int)
         ax1.plot(kospi200.index, kospi200['종가'], label='KOSPI200', color='green')
         ax1.set_ylabel('KOSPI200', color='green')
@@ -1022,6 +1229,10 @@ class MarketTrend:
             return None
         # 날짜별 30위부터 50위까지 종목을 선 그래프로 그린다.
         plt.figure(figsize=(20, 12))
+        
+        # 한글 폰트 설정
+        self._setup_korean_font()
+        
         # 시가총액을 추적할 딕셔너리
         ticker_market_caps = {}
         # 종목코드로 종목명을 찾기 위한 맵
@@ -1390,6 +1601,7 @@ class MarketTrend:
             print("10. 오늘 52주 신고가 종목")
             print("11. 시장 신용융자 추이")
             print("12. 종목 조건 모니터링")
+            print("13. 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("q. 종료")
@@ -1462,6 +1674,10 @@ class MarketTrend:
                 else:
                     print("조건을 만족하는 종목이 없습니다.")
                     await send_message_func("🎯 조건을 만족하는 종목이 없습니다.")
+            elif option == '13':
+                img = self.plot_stocks_price_under_6_month_average(kospi_tickers)
+                await send_image_func(img)
+                print("KOSPI200 종목중에서 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.")
@@ -1535,6 +1751,12 @@ class MarketTrend:
         await send_message_func(tele_msg)
         await asyncio.sleep(1)
         print("외국인과 기관의 3일 연속 순매수 종목 확인 완료")
+
+        img = self.plot_stocks_price_under_6_month_average(kospi_tickers)
+        await send_image_func(img)
+        await asyncio.sleep(1)
+        print("KOSPI200 종목중에서 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
+
 
     ############################################################################
     # PRIVATE METHODS
@@ -1755,6 +1977,7 @@ class MarketTrend:
         del curr_data['change']
 
         new_row = pd.DataFrame([curr_data])
+        new_row['date'] = pd.to_datetime(new_row['date'], format='%Y%m%d')
         new_row.set_index('date', inplace=True)
         ticker_daily_data = pd.concat([ticker_daily_data, new_row])
 

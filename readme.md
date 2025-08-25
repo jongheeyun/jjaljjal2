@@ -41,23 +41,32 @@
 
 ## 🏃‍♂️ 실행 방법
 
+> ⚠️ **중요**: 모든 명령은 반드시 가상환경(venv)에서 실행해야 합니다!
+
 ### Windows
 ```bash
-# 자동 실행 스크립트 사용
+# 자동 실행 스크립트 사용 (권장)
 run.bat
 
 # 또는 수동 실행
-venv\Scripts\activate
+.venv\Scripts\activate
 python main.py
 ```
 
 ### macOS/Linux
 ```bash
-# 가상환경 활성화
-source venv/bin/activate
+# 가상환경 활성화 (필수!)
+source .venv/bin/activate
 
 # 프로그램 실행
 python main.py
+```
+
+### 가상환경 확인
+```bash
+# 가상환경이 활성화되었는지 확인 (프롬프트에 (.venv) 표시되어야 함)
+which python  # macOS/Linux
+where python  # Windows
 ```
 
 ## ⚙️ 설정
