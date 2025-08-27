@@ -1683,9 +1683,10 @@ class MarketTrend:
                     print("조건을 만족하는 종목이 없습니다.")
                     await send_message_func("🎯 조건을 만족하는 종목이 없습니다.")
             elif option == '13':
-                img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=3)
+                months = 3
+                img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=months)
                 await send_image_func(img)
-                print("KOSPI200 종목중에서 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
+                print(f"KOSPI200 종목중에서 {months}개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.")
