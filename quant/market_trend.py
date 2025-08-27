@@ -22,17 +22,19 @@ class MarketTrend:
         self.ls_openapi = ls_openapi
         pass
     
+
     def _setup_korean_font(self):
         """한글 폰트 설정을 위한 공통 메서드"""
         try:
             # macOS 시스템에서 사용 가능한 한글 폰트 우선순위로 설정
-            plt.rcParams['font.family'] = ['Apple SD Gothic Neo', 'AppleGothic', 'Nanum Myeongjo', 'DejaVu Sans']
+            plt.rcParams['font.family'] = ['Cascadia Mono', 'DotumChe', 'Apple SD Gothic Neo', 'AppleGothic', 'Nanum Myeongjo', 'DejaVu Sans']
             # 음수 기호 깨짐 방지
             plt.rcParams['axes.unicode_minus'] = False
         except Exception as e:
             # 폰트 설정 실패 시 기본 폰트 사용 (경고 출력 없이)
             plt.rcParams['font.family'] = 'DejaVu Sans'
             plt.rcParams['axes.unicode_minus'] = False
+
 
     def vix_vkospi_index(self, start="2024-01-01"):
         # VIX 지수 데이터 가져오기 (yfinance 사용)
