@@ -26,8 +26,8 @@ class MarketTrend:
     def _setup_korean_font(self):
         """한글 폰트 설정을 위한 공통 메서드"""
         try:
-            # macOS 시스템에서 사용 가능한 한글 폰트 우선순위로 설정
-            plt.rcParams['font.family'] = ['Cascadia Mono', 'DotumChe', 'Apple SD Gothic Neo', 'AppleGothic', 'Nanum Myeongjo', 'DejaVu Sans']
+            # 시스템에서 사용 가능한 한글 폰트 우선순위로 설정
+            plt.rcParams['font.family'] = ['Cascadia Mono', 'DotumChe', 'Apple SD Gothic Neo', 'AppleGothic']
             # 음수 기호 깨짐 방지
             plt.rcParams['axes.unicode_minus'] = False
         except Exception as e:
