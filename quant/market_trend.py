@@ -25,11 +25,64 @@ class MarketTrend:
 
     def _setup_korean_font(self):
         """한글 폰트 설정을 위한 공통 메서드"""
+        import platform
+        
         try:
-            # 시스템에서 사용 가능한 한글 폰트 우선순위로 설정
-            plt.rcParams['font.family'] = ['Cascadia Mono', 'DotumChe', 'Apple SD Gothic Neo', 'AppleGothic']
+            # 운영체제별 한글 폰트 우선순위 설정
+            if platform.system() == 'Windows':
+                # Windows 환경에서 사용 가능한 한글 폰트
+                font_list = [
+                    'Malgun Gothic',  # 맑은 고딕 (Windows 기본)
+                    'Gulim',          # 굴림
+                    'Dotum',          # 돋움
+                    'Batang',         # 바탕
+                    'Cascadia Mono',  # Cascadia Mono
+                    'Consolas',       # Consolas
+                    'Arial Unicode MS' # Arial Unicode MS
+                ]
+            elif platform.system() == 'Darwin':  # macOS
+                # macOS 환경에서 사용 가능한 한글 폰트
+                font_list = [
+                    'Apple SD Gothic Neo',  # Apple SD Gothic Neo
+                    'AppleGothic',          # AppleGothic
+                    'Cascadia Mono',        # Cascadia Mono
+                    'DotumChe'              # DotumChe
+                ]
+            else:  # Linux 및 기타
+                # Linux 환경에서 사용 가능한 한글 폰트
+                font_list = [
+                    'DejaVu Sans',
+                    'Liberation Sans',
+                    'Noto Sans CJK KR',
+                    'NanumGothic',
+                    'Cascadia Mono'
+                ]
+            
+            # 사용 가능한 폰트 확인 및 설정
+            available_fonts = [f.name for f in fm.fontManager.ttflist]
+            selected_font = None
+            
+            for font in font_list:
+                if font in available_fonts:
+                    selected_font = font
+                    break
+            
+            if selected_font:
+                plt.rcParams['font.family'] = selected_font
+            else:
+                # 사용 가능한 폰트 중 한글을 지원하는 폰트 찾기
+                korean_fonts = [f.name for f in fm.fontManager.ttflist 
+                              if any(keyword in f.name.lower() for keyword in 
+                                    ['gothic', 'gulim', 'dotum', 'malgun', 'apple', 'nanum', 'noto'])]
+                if korean_fonts:
+                    plt.rcParams['font.family'] = korean_fonts[0]
+                else:
+                    # 마지막 수단으로 기본 폰트 사용
+                    plt.rcParams['font.family'] = 'DejaVu Sans'
+            
             # 음수 기호 깨짐 방지
             plt.rcParams['axes.unicode_minus'] = False
+            
         except Exception as e:
             # 폰트 설정 실패 시 기본 폰트 사용 (경고 출력 없이)
             plt.rcParams['font.family'] = 'DejaVu Sans'
