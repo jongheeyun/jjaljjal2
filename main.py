@@ -253,6 +253,9 @@ class JjalJjalE:
                 url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
                 tele_msg += f"{name} {url}\n"
             await self._send_telegram_message(tele_msg)
+        # 16시가 아니면 1분씩 sleep
+        while datetime.now().hour < 16:
+            sleep(60)
         # 16시가 되면 시장 추세 확인
         if datetime.now().hour >= 16:
             await self.check_all_market_trends()
