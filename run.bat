@@ -6,7 +6,7 @@ echo ========================================
 echo.
 
 :: 가상환경 존재 확인
-if not exist "venv\Scripts\activate.bat" (
+if not exist ".venv\Scripts\activate.bat" (
     echo [ERROR] 가상환경이 설정되지 않았습니다.
     echo 먼저 install_windows.bat을 실행하여 설치를 완료해주세요.
     echo.
@@ -16,7 +16,7 @@ if not exist "venv\Scripts\activate.bat" (
 
 :: 가상환경 활성화
 echo [INFO] 가상환경 활성화 중...
-call venv\Scripts\activate.bat
+call .venv\Scripts\activate.bat
 
 :: Python 및 패키지 확인
 python -c "import sys; print(f'Python {sys.version}')"
