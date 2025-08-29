@@ -901,8 +901,7 @@ class MarketTrend:
         for i, (ticker, name) in enumerate(tickers):
             db = StockDB()
             end_date_dt = datetime.now().date()
-            # 52주 전 데이터 (거래일 기준이 아니므로 250일로 설정)
-            start_date_dt = end_date_dt - timedelta(days=250)
+            start_date_dt = end_date_dt - timedelta(days=365) # 52주 전 데이터
             stock_data = db.get_stock_data([ticker], start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
             db.close()
             data_df = self._convert_db_to_df(stock_data)
@@ -923,6 +922,9 @@ class MarketTrend:
             current_price = current_stock_data['price']
 
             if current_price >= high_52wk:
+                # 종목이름 옆에 상승률 표시
+                rise_percentage = ((current_price - high_52wk) / high_52wk) * 100
+                name = f"{name} ({rise_percentage:.1f}%) "
                 high_52_week_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
