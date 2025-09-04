@@ -21,12 +21,12 @@ class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
         self.ls_openapi = ls_openapi
         pass
-    
+
 
     def _setup_korean_font(self):
         """한글 폰트 설정을 위한 공통 메서드"""
         import platform
-        
+
         try:
             # 운영체제별 한글 폰트 우선순위 설정
             if platform.system() == 'Windows':
@@ -57,32 +57,32 @@ class MarketTrend:
                     'NanumGothic',
                     'Cascadia Mono'
                 ]
-            
+
             # 사용 가능한 폰트 확인 및 설정
             available_fonts = [f.name for f in fm.fontManager.ttflist]
             selected_font = None
-            
+
             for font in font_list:
                 if font in available_fonts:
                     selected_font = font
                     break
-            
+
             if selected_font:
                 plt.rcParams['font.family'] = selected_font
             else:
                 # 사용 가능한 폰트 중 한글을 지원하는 폰트 찾기
-                korean_fonts = [f.name for f in fm.fontManager.ttflist 
-                              if any(keyword in f.name.lower() for keyword in 
+                korean_fonts = [f.name for f in fm.fontManager.ttflist
+                              if any(keyword in f.name.lower() for keyword in
                                     ['gothic', 'gulim', 'dotum', 'malgun', 'apple', 'nanum', 'noto'])]
                 if korean_fonts:
                     plt.rcParams['font.family'] = korean_fonts[0]
                 else:
                     # 마지막 수단으로 기본 폰트 사용
                     plt.rcParams['font.family'] = 'DejaVu Sans'
-            
+
             # 음수 기호 깨짐 방지
             plt.rcParams['axes.unicode_minus'] = False
-            
+
         except Exception as e:
             # 폰트 설정 실패 시 기본 폰트 사용 (경고 출력 없이)
             plt.rcParams['font.family'] = 'DejaVu Sans'
@@ -177,7 +177,7 @@ class MarketTrend:
                 daily_bullish_stocks.append((name, self._get_naver_finance_url(ticker)))
         return daily_bullish_stocks
 
-        
+
     def market_credit_trend(self, start_date: str, end_date: str) -> str:
         """
         시장 신용융자 추이를 PNG로 저장하고 파일 경로를 반환하는 함수
@@ -194,7 +194,7 @@ class MarketTrend:
             credit_df = pd.read_csv('credit_trend.csv')
             credit_df['날짜'] = pd.to_datetime(credit_df['날짜'], format='%Y/%m/%d')
             credit_df.set_index('날짜', inplace=True)
-            
+
             # 쉼표 제거 및 숫자형으로 변환 (백만원 -> 억원)
             credit_df['코스피'] = credit_df['코스피'].str.replace(',', '').astype(float) / 100
             credit_df['코스닥'] = credit_df['코스닥'].str.replace(',', '').astype(float) / 100
@@ -219,10 +219,10 @@ class MarketTrend:
 
         # KOSPI 지수 데이터 가져오기
         kospi_index = stock.get_index_ohlcv_by_date(start_date, end_date, "1001") # 1001 for KOSPI
-        
+
         # 그래프 생성
         fig, ax1 = plt.subplots(figsize=(14, 7))
-        
+
         # 한글 폰트 설정
         self._setup_korean_font()
 
@@ -232,7 +232,7 @@ class MarketTrend:
         ax1.set_xlabel('Date')
         ax1.set_ylabel('신용융자 잔고 (억원)', color='black')
         ax1.tick_params(axis='y', labelcolor='black')
-        
+
         # 오른쪽 y축 (KOSPI 지수)
         ax2 = ax1.twinx()
         ax2.plot(kospi_index.index, kospi_index['종가'], label='KOSPI 지수', color='red')
@@ -248,7 +248,7 @@ class MarketTrend:
         lines, labels = ax1.get_legend_handles_labels()
         lines2, labels2 = ax2.get_legend_handles_labels()
         ax1.legend(lines + lines2, labels + labels2, loc='upper left')
-        
+
         fig.tight_layout()
         plt.grid(True)
 
@@ -278,7 +278,7 @@ class MarketTrend:
         db.close()
 
         columns = ['ticker', 'name', 'date', 'open', 'high', 'low', 'close', 'volume', 'value',
-                   'diff_volume', 'market_cap', 'foreign_investor_volume', 
+                   'diff_volume', 'market_cap', 'foreign_investor_volume',
                    'institution_volume', 'individual_volume', 'sign', 'diff']
         data_df = pd.DataFrame(stock_data, columns=columns)
         data_df['date'] = pd.to_datetime(data_df['date'], format='%Y%m%d')
@@ -287,12 +287,12 @@ class MarketTrend:
         # 전일 대비 등락 계산
         daily_changes = data_df['close'].pct_change()
         data_df['daily_change'] = daily_changes  # 날짜별 등락률 저장
-        
+
         # 일별 상승/하락 비율 계산
         up_counts = (daily_changes > 0).groupby(data_df.index).sum()  # 날짜별 상승 종목 수
         down_counts = (daily_changes < 0).groupby(data_df.index).sum()  # 날짜별 하락 종목 수
         up_down_ratio = up_counts / down_counts
-        
+
         # Kospi200 지수 조회
         start_date = pd.to_datetime(start_date, format='%Y%m%d').strftime('%Y-%m-%d')
         today = datetime.today().strftime('%Y-%m-%d')
@@ -301,7 +301,7 @@ class MarketTrend:
         # 그래프 그리기
         image_path = "stock_up_down_ratio.png"
         plt.figure(figsize=(20, 7))
-        
+
         # 왼쪽 y축: 종목 수
         ax1 = plt.gca()  # 현재 축 가져오기
         ax1.plot(up_down_ratio.index, up_down_ratio, label="Up/Down Ratio", color="blue")
@@ -317,13 +317,13 @@ class MarketTrend:
         plt.title("Up/Down Ratio")
         plt.xlabel("Date")
         plt.tight_layout()  # 레이블이 잘리지 않도록 여백 조정
-        
+
         # 왼쪽 y축에 0에 가로줄 추가
         ax1.axhline(0, color='blue', linestyle='--', linewidth=1)  # 0에 가로줄 추가
-        
+
         # 오른쪽 y축에 2600에 가로줄 추가
         ax2.axhline(2600, color='green', linestyle='--', linewidth=1)  # 2600에 가로줄 추가
-        
+
         plt.savefig(image_path, dpi=300)  # 해상도를 300으로 설정
         plt.close()
 
@@ -372,7 +372,7 @@ class MarketTrend:
         2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
         '''
         fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
-        fundamentals = fundamentals[fundamentals['PBR'] > 0] 
+        fundamentals = fundamentals[fundamentals['PBR'] > 0]
 
         data = ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
         data.reset_index(inplace=True)
@@ -387,7 +387,7 @@ class MarketTrend:
         # PBR 그래프 (왼쪽 y축)
         ax1.plot(data['날짜'], data['PBR'], label='PBR', color='green')
         # 마지막 그래프 끝에 PBR 값 표시
-        ax1.text(data['날짜'].iloc[-1], data['PBR'].iloc[-1], f"{data['PBR'].iloc[-1]:.2f}", 
+        ax1.text(data['날짜'].iloc[-1], data['PBR'].iloc[-1], f"{data['PBR'].iloc[-1]:.2f}",
                 fontsize=9, color='green', ha='left', va='center')
 
         # data 종가 그래프 (오른쪽 y축)
@@ -565,7 +565,7 @@ class MarketTrend:
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
-        
+
         if tickers: # tickers 리스트가 비어있지 않은 경우에만 print 실행
             print() # 루프 완료 후 줄바꿈
         return high_volume_stocks
@@ -619,10 +619,10 @@ class MarketTrend:
         # 그래프 생성
         image_path = 'rebounding_stocks_from_52_week_low_and_kospi200.png'
         fig, ax1 = plt.subplots(figsize=(15, 7))
-        
+
         # 한글 폰트 설정
         self._setup_korean_font()
-        
+
         # 막대 그래프 (반등 종목 수)
         ax1.bar(date_range, rebounding_counts, color='blue', alpha=0.6, label='52주 최저가 대비 30% 이상 반등 종목 수')
         ax1.set_xlabel('날짜')
@@ -640,81 +640,81 @@ class MarketTrend:
 
         return image_path
 
-        
+
     def plot_stocks_price_under_n_month_average(self, tickers: List[Tuple[str, str]], start_date: str = "20250102", months: int = 6) -> str:
         """
         KOSPI200 종목 중 지정한 개월수 평균 가격보다 낮은 종목의 수를 일별로 막대 그래프로 그리고,
         KOSPI200 지수를 선 그래프로 그린다.
-        
+
         Args:
             tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
             start_date (str): 차트 시작 날짜 (YYYYMMDD 형식, 기본값: "20250102")
             months (int): 평균 계산할 과거 개월수 (기본값: 6개월)
-            
+
         Returns:
             str: 저장된 이미지 파일의 경로
         """
         # 날짜 계산
         chart_start_date = datetime.strptime(start_date, "%Y%m%d")
         end_date = datetime.now()
-        
+
         # 첫 번째 날의 지정한 개월수 평균을 계산하기 위해 start_date로부터 충분한 과거 데이터 수집
         # 개월당 약 30일로 계산하고 여유분 추가
         days_back = months * 30 + 30  # 지정한 개월수 + 1개월 여유분
         db_start_date = chart_start_date - timedelta(days=days_back)
-        
+
         print("데이터베이스에서 주가 데이터 조회 중...")
-        
+
         # 데이터베이스에서 주가 데이터 일괄 조회 (start_date 6개월 전부터)
         ticker_list = [ticker for ticker, _ in tickers]
         db = StockDB()
         stock_data = db.get_stock_data(ticker_list, db_start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d"))
         db.close()
-        
+
         if not stock_data:
             return "데이터가 없습니다."
-        
+
         # 데이터를 DataFrame으로 변환
         data_df = self._convert_db_to_df(stock_data)
-        
+
         # 각 종목에 대해 현재가 추가 (오늘의 종가 포함)
         print("각 종목의 현재가 조회 및 추가 중...")
         updated_data_frames = []
         success_count = 0
-        
+
         for i, (ticker, name) in enumerate(tickers):
             # 해당 종목의 데이터 추출
             ticker_df = data_df[data_df['ticker'] == ticker].copy()
-            
+
             if not ticker_df.empty:
                 # 현재가 추가 (API 제한 고려하여 더 긴 대기)
                 time.sleep(0.5)  # API 호출 제한 고려
                 try:
                     updated_ticker_df = self._update_ticker_daily_data(ticker, name, ticker_df)
-                    
+
                     if updated_ticker_df is not None:
                         updated_data_frames.append(updated_ticker_df)
                         success_count += 1
                     else:
                         # 현재가 추가 실패 시 기존 데이터 사용
                         updated_data_frames.append(ticker_df)
-                        
+
                 except Exception as e:
                     print(f"\n{name}({ticker}) 현재가 추가 실패: {str(e)}")
                     # 오류 발생 시 기존 데이터 사용
                     updated_data_frames.append(ticker_df)
-            
+
             # 진행률 표시
             print(f"\r현재가 추가 진행률: {i+1}/{len(tickers)} ({(i+1)/len(tickers)*100:.1f}%) [성공: {success_count}]", end="")
-        
+
         # 업데이트된 데이터 통합
         if updated_data_frames:
             data_df = pd.concat(updated_data_frames, ignore_index=False)
             # 인덱스를 datetime으로 변환 확인
             data_df.index = pd.to_datetime(data_df.index)
-        
+
         print(f"\n현재가 추가 완료! (성공: {success_count}/{len(tickers)})")
-        
+
         # KOSPI200 지수 데이터 가져오기 (pykrx 사용 - 지수는 별도 API 필요)
         print("KOSPI200 지수 데이터 조회 중...")
         kospi200_data = stock.get_index_ohlcv_by_date(
@@ -723,110 +723,110 @@ class MarketTrend:
             "1028"  # KOSPI200 지수 코드
         )
         kospi200_data.index = pd.to_datetime(kospi200_data.index)
-        
+
         # 날짜 범위 생성 (start_date부터 현재까지, 주말 제외)
         date_range = pd.date_range(start=chart_start_date, end=end_date, freq='D')
         weekdays = [date for date in date_range if date.weekday() < 5]
-        
+
         daily_counts = []
         valid_dates = []
-        
+
         print(f"{months}개월 평균 대비 낮은 종목 수 계산 중...")
-        
+
         for i, date in enumerate(weekdays):
             count = 0
-            
+
             # 해당 날짜까지의 데이터 필터링
             date_filtered_df = data_df.loc[data_df.index <= date]
-            
+
             if date_filtered_df.empty:
                 continue
-                
+
             for ticker in ticker_list:
                 try:
                     # 특정 종목의 데이터 필터링
                     ticker_df = date_filtered_df[date_filtered_df['ticker'] == ticker]
-                    
+
                     if ticker_df.empty:
                         continue
-                    
+
                     # 지정한 개월수 전 날짜 계산
                     months_ago = date - timedelta(days=months * 30)
-                    
+
                     # 지정한 개월수간의 데이터 필터링
                     period_df = ticker_df.loc[months_ago:date]
-                    
+
                     # 충분한 데이터가 있는지 확인 (개월당 약 20거래일 기준)
                     min_required_days = months * 20
                     if len(period_df) < min_required_days:
                         continue
-                    
+
                     # 지정한 개월수 평균 계산
                     month_avg = period_df['close'].mean()
-                    
+
                     # 해당 날짜의 종가 확인
                     current_data = period_df.loc[period_df.index == date]
                     if not current_data.empty:
                         current_price = current_data['close'].iloc[0]
                         if current_price < month_avg:
                             count += 1
-                    
+
                 except Exception as e:
                     continue
-            
+
             if count > 0:  # 유효한 데이터가 있는 경우만 추가
                 daily_counts.append(count)
                 valid_dates.append(date)
-            
+
             # 진행률 표시
             print(f"\r진행률: {i+1}/{len(weekdays)} ({(i+1)/len(weekdays)*100:.1f}%)", end="")
-        
+
         print("\n그래프 생성 중...")
-        
+
         # 그래프 생성
         fig, ax1 = plt.subplots(figsize=(14, 8))
-        
+
         # 한글 폰트 설정
         self._setup_korean_font()
-        
+
         # 막대 그래프 (지정한 개월수 평균 대비 낮은 종목 수)
         last_date_str = valid_dates[-1].strftime('%Y.%m.%d') if valid_dates else ''
-        bars = ax1.bar(valid_dates, daily_counts, alpha=0.6, color='skyblue', 
+        bars = ax1.bar(valid_dates, daily_counts, alpha=0.6, color='skyblue',
                       label=f'{months}개월 평균 대비 낮은 종목 수 ({last_date_str})')
         ax1.set_xlabel('날짜')
         ax1.set_ylabel('종목 수', color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
         ax1.grid(True, alpha=0.3)
-        
+
         # 두 번째 y축 생성 (KOSPI200 지수)
         ax2 = ax1.twinx()
-        
+
         # KOSPI200 지수 데이터 필터링 (차트 날짜 범위에 맞춤)
         kospi_filtered = kospi200_data[kospi200_data.index >= chart_start_date]
-        
+
         # 선 그래프 (KOSPI200 지수)
-        line = ax2.plot(kospi_filtered.index, kospi_filtered['종가'], color='red', linewidth=2, 
+        line = ax2.plot(kospi_filtered.index, kospi_filtered['종가'], color='red', linewidth=2,
                        label='KOSPI200 지수')
         ax2.set_ylabel('KOSPI200 지수', color='red')
         ax2.tick_params(axis='y', labelcolor='red')
-        
+
         # 제목 및 범례
         plt.title(f'KOSPI200 종목 중 {months}개월 평균 대비 낮은 종목 수와 KOSPI200 지수', fontsize=14, pad=20)
-        
+
         # 범례 통합
         lines1, labels1 = ax1.get_legend_handles_labels()
         lines2, labels2 = ax2.get_legend_handles_labels()
         ax1.legend(lines1 + lines2, labels1 + labels2, loc='upper left')
-        
+
         # x축 날짜 포맷 조정
         plt.xticks(rotation=45)
         fig.tight_layout()
-        
+
         # 이미지 저장
         image_path = f"stocks_under_{months}month_avg.png"
         plt.savefig(image_path, dpi=300, bbox_inches='tight')
         plt.close()
-        
+
         print(f"\n그래프가 {image_path}에 저장되었습니다.")
         return image_path
 
@@ -944,14 +944,14 @@ class MarketTrend:
         """
 
         rebounding_stocks_messages = []
-        
+
         ticker_list = [ticker for ticker, _ in tickers]
 
         db = StockDB()
         end_date_dt = datetime.now().date()
         # 52주 전 데이터 (거래일 기준이 아니므로 365일로 설정)
         start_date_dt = end_date_dt - timedelta(days=465)
-        
+
         stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
         db.close()
 
@@ -962,7 +962,7 @@ class MarketTrend:
 
         for i, (ticker, name) in enumerate(tickers):
             ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
-            
+
             if ticker_specific_data.empty or len(ticker_specific_data) < 200:
                 continue
 
@@ -980,7 +980,7 @@ class MarketTrend:
             current_price = current_stock_data['price']
 
             # 반등률 계산
-            rebound_percentage = 0  
+            rebound_percentage = 0
             if low_52wk > 0: # 0으로 나누는 것 방지
                 rebound_percentage = ((current_price - low_52wk) / low_52wk) * 100
             if 25 <= rebound_percentage <= 35:
@@ -1015,7 +1015,7 @@ class MarketTrend:
 
         # 그래프 그리기
         fig, axes = plt.subplots(nrows=2, ncols=1, figsize=(17, 12))
-        
+
         # 첫 번째 그래프: KOSPI 외국인 순매수
 
         KOSPI_MARKET_CODE = "1001"
@@ -1031,7 +1031,7 @@ class MarketTrend:
         2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
         '''
         kospi_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_MARKET_CODE)
-        axes[0].bar(kospi_df.index, kospi_df['외국인합계'], label='KOSPI 외국인 순매수 (억)', 
+        axes[0].bar(kospi_df.index, kospi_df['외국인합계'], label='KOSPI 외국인 순매수 (억)',
                 color=['red' if x > 0 else 'blue' for x in kospi_df['외국인합계']])
         ax1_twin = axes[0].twinx()
         ax1_twin.plot(kospi_ohlcv.index, kospi_ohlcv['종가'], label='KOSPI 종가', color='green')
@@ -1044,7 +1044,7 @@ class MarketTrend:
 
         # 두 번째 그래프: KOSDAQ 외국인 순매수
         kosdaq_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSDAQ_MARKET_CODE)
-        axes[1].bar(kosdaq_df.index, kosdaq_df['외국인합계'], label='KOSDAQ 외국인 순매수 (억)', 
+        axes[1].bar(kosdaq_df.index, kosdaq_df['외국인합계'], label='KOSDAQ 외국인 순매수 (억)',
                 color=['red' if x > 0 else 'blue' for x in kosdaq_df['외국인합계']])
         ax2_twin = axes[1].twinx()
         ax2_twin.plot(kosdaq_ohlcv.index, kosdaq_ohlcv['종가'], label='KOSDAQ 종가', color='green')
@@ -1078,7 +1078,7 @@ class MarketTrend:
         market_code = "1028" # KOSPI200
         '''
         kospi200 is DataFrame:
-                시가      고가       저가      종가 
+                시가      고가       저가      종가
         날짜
         2021-01-04  2874.50  2946.54  2869.11  2944.45
         2021-01-05  2943.67  2990.57  2921.84  2990.57
@@ -1090,10 +1090,10 @@ class MarketTrend:
 
         # KOSPI200 그래프 그리기
         fig, ax1 = plt.subplots(figsize=(15, 6))
-        
+
         # 한글 폰트 설정
         self._setup_korean_font()
-        
+
         data['foreign_net_buy'] = data['foreign_net_buy'].astype(int)
         ax1.plot(kospi200.index, kospi200['종가'], label='KOSPI200', color='green')
         ax1.set_ylabel('KOSPI200', color='green')
@@ -1104,19 +1104,19 @@ class MarketTrend:
         # 외국인 순매수 금액과 누적 금액 (오른쪽 Y축)
         ax2 = ax1.twinx()
         # 순매수 금액 막대 그래프
-        ax2.bar(data.index, data['foreign_net_buy'], label='외국인 순매수', 
+        ax2.bar(data.index, data['foreign_net_buy'], label='외국인 순매수',
             color=['red' if x > 0 else 'blue' for x in data['foreign_net_buy']], alpha=0.2)
         # 순매수 누적 금액 선 그래프
         ax2.plot(data.index, data['foreign_net_buy'].cumsum(), label='외국인 선물 순매수 누적', color='purple')
-        
+
         ax2.set_ylabel('외국인 순매수/누적 금액(억)', color='blue')
         ax2.tick_params(axis='y', labelcolor='blue')
         ax2.axhline(0, color='black', linestyle='-', linewidth=2)  # 0원에 굵은 가로줄 추가
         ax2.legend(loc='upper right')
-    
+
         # '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다'를 노트로 남겨줘
-        plt.text(0.5, 1.05, 
-            '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다', 
+        plt.text(0.5, 1.05,
+            '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다',
             fontsize=10, color='black', ha='center', va='bottom', transform=ax1.transAxes, fontweight='bold')
 
         plt.title('외국인 선물 순매수와 KOSPI200 지수')
@@ -1220,32 +1220,32 @@ class MarketTrend:
             str: 생성된 CSV 파일 경로
         """
         roce_data = [('종목명', '종목코드', 'ROCE-22', 'ROCE-23', 'ROCE-24')]
-        
+
         for i, (ticker, name) in enumerate(tickers):
             print(f"\r진행 상황: {i+1}/{len(tickers)} - {name}({ticker})", end="")
-            
+
             try:
                 roce_values = self._get_roce_from_fnguide(ticker)
                 if roce_values:
                     roce_data.append((name, ticker, roce_values[0], roce_values[1], roce_values[2]))
                 else:
                     roce_data.append((name, ticker, 'N/A', 'N/A', 'N/A'))
-                
+
                 # FnGuide 서버에 과부하를 주지 않기 위해 딜레이
                 time.sleep(1)
-                
+
             except Exception as e:
                 print(f"\n오류 발생: {name}({ticker}) - {str(e)}")
                 roce_data.append((name, ticker, 'N/A', 'N/A', 'N/A'))
-        
+
         print()  # 줄바꿈
-        
+
         # CSV 파일로 저장
         csv_filename = f"roce_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
         with open(csv_filename, 'w', encoding='utf-8-sig') as f:
             for row in roce_data:
                 f.write(','.join(map(str, row)) + '\n')
-        
+
         print(f"ROCE 데이터가 {csv_filename} 파일로 저장되었습니다.")
         return csv_filename
 
@@ -1292,10 +1292,10 @@ class MarketTrend:
             return None
         # 날짜별 30위부터 50위까지 종목을 선 그래프로 그린다.
         plt.figure(figsize=(20, 12))
-        
+
         # 한글 폰트 설정
         self._setup_korean_font()
-        
+
         # 시가총액을 추적할 딕셔너리
         ticker_market_caps = {}
         # 종목코드로 종목명을 찾기 위한 맵
@@ -1326,7 +1326,7 @@ class MarketTrend:
                     ticker_values.append(market_cap_data[date_str])
             if ticker_values:  # 데이터가 있는 경우만 그래프 그리기
                 name = ticker_to_name_map.get(ticker, ticker)
-                plt.plot([ticker_dates[0], ticker_dates[-1]], [ticker_values[0], ticker_values[-1]], 
+                plt.plot([ticker_dates[0], ticker_dates[-1]], [ticker_values[0], ticker_values[-1]],
                         linewidth=1.5, color=colors[i], alpha=0.8)
 
                 # 라인의 시작과 끝에 종목명 표시
@@ -1401,7 +1401,7 @@ class MarketTrend:
         print(f"\n총 {len(candidate_stocks)}개의 후보 종목을 {filename} 파일에 저장했습니다.")
         return filename
 
-        
+
     def monitor_stock_conditions(self) -> List[Tuple[str, str, str]]:
         """
         종목의 조건을 모니터링하고 조건이 만족되면 종목명과 naver 증권 링크를 리스트에 저장하고 반환한다.
@@ -1432,40 +1432,40 @@ class MarketTrend:
         """
         import csv
         import os
-        
+
         csv_file_path = "screener/monitor_stock_conditions.csv"
-        
+
         # CSV 파일이 존재하는지 확인
         if not os.path.exists(csv_file_path):
             print(f"파일이 존재하지 않습니다: {csv_file_path}")
             return []
-        
+
         matching_stocks = []
-        
+
         try:
             with open(csv_file_path, 'r', encoding='utf-8-sig') as file:
                 csv_reader = csv.DictReader(file)
-                
+
                 for row in csv_reader:
                     # None 값 처리
                     ticker = row.get('ticker', '') or ''
                     name = row.get('name', '') or ''
-                    
+
                     # 문자열이 아닌 경우 빈 문자열로 변환
                     if not isinstance(ticker, str):
                         ticker = str(ticker) if ticker is not None else ''
                     if not isinstance(name, str):
                         name = str(name) if name is not None else ''
-                    
+
                     ticker = ticker.strip()
                     name = name.strip()
-                    
+
                     # 빈 줄 건너뛰기
                     if not ticker or not name:
                         continue
-                    
+
                     print(f"\n{name}({ticker}) 조건 확인 중...")
-                    
+
                     # 조건들 수집 (최대 4개)
                     conditions = []
                     for i in range(1, 5):
@@ -1484,11 +1484,11 @@ class MarketTrend:
                                         conditions.extend([cond for cond in split_conditions if cond])
                                     else:
                                         conditions.append(condition_value)
-                    
+
                     if not conditions:
                         print(f"  - {name}: 조건이 없습니다.")
                         continue
-                    
+
                     # 종목 데이터 가져오기
                     try:
                         # 과거 데이터 가져오기 (이평선 계산용)
@@ -1498,30 +1498,30 @@ class MarketTrend:
                         start_date = db.get_stock_first_date(ticker).strftime("%Y%m%d")
                         stock_data = db.get_stock_data([ticker], start_date, end_date.strftime("%Y%m%d"))
                         db.close()
-                        
+
                         if not stock_data:
                             print(f"  - {name}: 과거 데이터를 가져올 수 없습니다.")
                             continue
-                        
+
                         data_df = self._convert_db_to_df(stock_data)
                         ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-                        
+
                         if len(ticker_daily_data) < 60:
                             print(f"  - {name}: 데이터가 부족합니다. ({len(ticker_daily_data)}일)")
                             continue
-                        
+
                         # 현재 데이터를 추가하여 최신 상태로 업데이트
                         ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                         if ticker_daily_data is None:
                             print(f"  - {name}: 현재 데이터 업데이트 실패")
                             continue
-                        
+
                         # ticker_daily_data에서 현재 가격 가져오기 (마지막 행의 close 값)
                         current_price = ticker_daily_data['close'].iloc[-1]
-                        
+
                         # QuantStrategy 객체 생성하여 이평선 계산
                         quant = QuantStrategy(ticker, name, ticker_daily_data)
-                        
+
                         # 조건 검사
                         all_conditions_met = True
                         for condition in conditions:
@@ -1531,31 +1531,31 @@ class MarketTrend:
                                 break
                             else:
                                 print(f"  - 조건 만족: {condition}")
-                        
+
                         if all_conditions_met:
                             naver_url = self._get_naver_finance_url(ticker)
                             matching_stocks.append((ticker, name, naver_url))
                             print(f"  ✅ {name}: 모든 조건 만족!")
-                        
+
                     except Exception as e:
                         print(f"  - {name}: 데이터 처리 중 오류 발생 - {str(e)}")
                         continue
-                        
+
                     # API 호출 제한을 위한 대기
                     time.sleep(0.5)
-        
+
         except Exception as e:
             print(f"CSV 파일 읽기 오류: {str(e)}")
             return []
-        
+
         return matching_stocks
-    
+
     def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
         """
         개별 조건을 검사하는 헬퍼 함수
         """
         condition = condition.strip()
-        
+
         # 부등호 파싱
         if ' > ' in condition:
             operator = '>'
@@ -1572,20 +1572,20 @@ class MarketTrend:
         else:
             print(f"지원하지 않는 조건 형식: {condition}")
             return False
-        
+
         left = left.strip()
         right = right.strip()
-        
+
         # 좌변 값 계산
         left_value = self._get_condition_value(left, current_price, quant)
         if left_value is None:
             return False
-        
+
         # 우변 값 계산
         right_value = self._get_condition_value(right, current_price, quant)
         if right_value is None:
             return False
-        
+
         # 조건 평가
         if operator == '>':
             return left_value > right_value
@@ -1595,19 +1595,19 @@ class MarketTrend:
             return left_value >= right_value
         elif operator == '<=':
             return left_value <= right_value
-        
+
         return False
-    
+
     def _get_condition_value(self, value_str: str, current_price: float, quant: QuantStrategy) -> float:
         """
         조건 문자열을 실제 값으로 변환하는 헬퍼 함수
         """
         value_str = value_str.strip()
-        
+
         # 현재 가격
         if value_str == 'price':
             return current_price
-        
+
         # 일봉 이평선
         elif value_str == 'D_5MA':
             return quant.daily_data['close'].rolling(window=5).mean().iloc[-1]
@@ -1617,7 +1617,7 @@ class MarketTrend:
             return quant.daily_data['close'].rolling(window=20).mean().iloc[-1]
         elif value_str == 'D_60MA':
             return quant.daily_data['close'].rolling(window=60).mean().iloc[-1]
-        
+
         # 주봉 이평선
         elif value_str == 'W_5MA':
             if hasattr(quant, 'weekly_data') and 'w_5_ma' in quant.weekly_data.columns:
@@ -1635,7 +1635,7 @@ class MarketTrend:
             if hasattr(quant, 'weekly_data') and 'w_60_ma' in quant.weekly_data.columns:
                 return quant.weekly_data['w_60_ma'].iloc[-1]
             return None
-        
+
         # 숫자 값
         else:
             try:
@@ -1665,6 +1665,7 @@ class MarketTrend:
             print("11. 시장 신용융자 추이")
             print("12. 종목 조건 모니터링")
             print("13. 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인")
+            print("14. 주요 산업 ETF 수익률 분석")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("q. 종료")
@@ -1742,6 +1743,14 @@ class MarketTrend:
                 img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=months)
                 await send_image_func(img)
                 print(f"KOSPI200 종목중에서 {months}개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
+            elif option == '14':
+                print("주요 산업 ETF 수익률 분석을 시작합니다...")
+                img = self.analyze_etf_profit_trend()
+                if img:
+                    await send_image_func(img)
+                    print("ETF 수익률 분석 완료")
+                else:
+                    print("ETF 수익률 분석 실패")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.")
@@ -1754,11 +1763,11 @@ class MarketTrend:
                 break
             else:
                 print("잘못된 입력입니다. 다시 시도하세요.")
-    
-    async def check_all_market_trends(self, 
-                                     kospi_tickers: List[Tuple[str, str]], 
-                                     kosdaq_tickers: List[Tuple[str, str]], 
-                                     send_image_func: Callable[[str], asyncio.Future], 
+
+    async def check_all_market_trends(self,
+                                     kospi_tickers: List[Tuple[str, str]],
+                                     kosdaq_tickers: List[Tuple[str, str]],
+                                     send_image_func: Callable[[str], asyncio.Future],
                                      send_message_func: Callable[[str], asyncio.Future]):
         await send_image_func(self.market_index_pbr_trend("KOSPI"))
         print("KOSPI 시장 추세 확인 완료")
@@ -1820,6 +1829,15 @@ class MarketTrend:
         await send_image_func(img)
         await asyncio.sleep(1)
         print("KOSPI200 종목중에서 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
+
+        print("주요 산업 ETF 수익률 분석을 시작합니다...")
+        etf_img = self.analyze_etf_profit_trend()
+        if etf_img:
+            await send_image_func(etf_img)
+            await asyncio.sleep(1)
+            print("ETF 수익률 분석 완료")
+        else:
+            print("ETF 수익률 분석 실패")
 
 
     ############################################################################
@@ -1906,7 +1924,7 @@ class MarketTrend:
                                     current_liabilities.append(value)
 
             # ROCE 계산
-            if (len(operating_income) == 3 and len(current_assets) == 3 and 
+            if (len(operating_income) == 3 and len(current_assets) == 3 and
                 len(non_current_assets) == 3 and len(current_liabilities) == 3):
                 roce_values = []
                 for i in range(3):
@@ -1933,17 +1951,17 @@ class MarketTrend:
         """
         if not text or text == '-':
             return 0.0
-        
+
         # 쉼표 제거
         text = text.replace(',', '')
-        
+
         # 숫자 추출
         number_match = re.search(r'([-]?\d+\.?\d*)', text)
         if not number_match:
             return 0.0
-        
+
         number = float(number_match.group(1))
-        
+
         # 단위 변환
         if '억' in text:
             number *= 100000000  # 억원을 원으로 변환
@@ -1951,7 +1969,7 @@ class MarketTrend:
             number *= 1000000    # 백만원을 원으로 변환
         elif '천만' in text:
             number *= 10000000   # 천만원을 원으로 변환
-        
+
         return number
 
 
@@ -2024,7 +2042,7 @@ class MarketTrend:
         # curr_data가 {} 빈 딕셔너리일 경우 None으로 반환
         if not curr_data:
             return None
-        
+
         # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
         curr_data['ticker'] = ticker
         curr_data['name'] = name
@@ -2046,3 +2064,198 @@ class MarketTrend:
         ticker_daily_data = pd.concat([ticker_daily_data, new_row])
 
         return ticker_daily_data
+
+    def analyze_etf_profit_trend(self, send_image_func=None) -> str:
+        """
+        주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 테이블 이미지 생성
+        etf_profit_trend.csv에서 ETF 목록을 읽어와서 pykrx로 데이터를 수집하고
+        matplotlib로 테이블을 그려서 PNG 이미지로 저장
+
+        Returns:
+            str: 생성된 이미지 파일 경로
+        """
+        import os
+        import csv
+        from datetime import datetime, timedelta
+
+        # 한글 폰트 설정
+        self._setup_korean_font()
+
+        csv_path = "screener/etf_profit_trend.csv"
+
+        if not os.path.exists(csv_path):
+            print(f"ETF 목록 파일이 없습니다: {csv_path}")
+            return None
+
+        # ETF 목록 읽기
+        etf_list = []
+        try:
+            with open(csv_path, 'r', encoding='utf-8-sig') as file:
+                reader = csv.DictReader(file)
+                for row in reader:
+                    etf_name = row.get('종목명', '').strip()
+                    etf_code = row.get('종목코드', '').strip()
+                    if etf_name and etf_code:
+                        etf_list.append((etf_name, etf_code.zfill(6)))  # 6자리로 맞춤
+        except Exception as e:
+            print(f"ETF 목록 읽기 실패: {e}")
+            return None
+
+        if not etf_list:
+            print("ETF 목록이 비어있습니다.")
+            return None
+
+        # 수익률 데이터 수집
+        results = []
+        today = datetime.now().strftime("%Y%m%d")
+
+        # 기간별 계산용 날짜
+        periods = {
+            '1D': (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"),
+            '1W': (datetime.now() - timedelta(weeks=1)).strftime("%Y%m%d"),
+            '1M': (datetime.now() - timedelta(days=30)).strftime("%Y%m%d"),
+            '3M': (datetime.now() - timedelta(days=90)).strftime("%Y%m%d"),
+            '6M': (datetime.now() - timedelta(days=180)).strftime("%Y%m%d"),
+            '1Y': (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
+        }
+
+        print(f"{len(etf_list)}개 ETF 수익률 분석 중...")
+
+        for etf_name, etf_code in etf_list:
+            try:
+                print(f"  - {etf_name} ({etf_code}) 분석 중...")
+
+                # 현재 가격 (최근 1일 데이터)
+                current_data = stock.get_market_ohlcv_by_date(today, today, etf_code)
+                if current_data.empty:
+                    # 오늘 데이터가 없으면 최근 영업일 데이터 사용
+                    for i in range(1, 8):  # 최대 1주일 전까지 확인
+                        check_date = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
+                        current_data = stock.get_market_ohlcv_by_date(check_date, check_date, etf_code)
+                        if not current_data.empty:
+                            break
+
+                if current_data.empty:
+                    print(f"    WARNING: 현재 데이터를 찾을 수 없음")
+                    continue
+
+                current_price = current_data['종가'].iloc[-1]
+
+                # 각 기간별 수익률 계산
+                row_data = [etf_name, etf_code, f"{current_price:,.0f}"]
+
+                for period_name, past_date in periods.items():
+                    try:
+                        # 과거 데이터 조회 (해당 날짜부터 현재까지의 데이터 중 첫 번째)
+                        past_data = stock.get_market_ohlcv_by_date(past_date, today, etf_code)
+                        if not past_data.empty:
+                            past_price = past_data['종가'].iloc[0]  # 가장 과거 데이터
+                            if past_price > 0:
+                                return_rate = ((current_price - past_price) / past_price) * 100
+                                row_data.append(f"{return_rate:.1f}%")
+                            else:
+                                row_data.append("N/A")
+                        else:
+                            row_data.append("N/A")
+                    except Exception as e:
+                        print(f"    WARNING: {period_name} 데이터 조회 실패: {e}")
+                        row_data.append("N/A")
+
+                    # API 호출 제한을 위한 대기
+                    time.sleep(0.1)
+
+                results.append(row_data)
+
+            except Exception as e:
+                print(f"    ERROR: {etf_name} 분석 실패: {e}")
+                continue
+
+            # 각 ETF 처리 후 대기
+            time.sleep(0.2)
+
+        if not results:
+            print("분석된 ETF가 없습니다.")
+            return None
+
+        # 테이블 이미지 생성
+        image_path = self._create_etf_profit_table_image(results)
+
+        print(f"ETF 수익률 분석 완료: {len(results)}개 ETF")
+        print(f"이미지 저장: {image_path}")
+
+        return image_path
+
+    def _create_etf_profit_table_image(self, data) -> str:
+        """ETF 수익률 데이터를 테이블 이미지로 생성"""
+
+        # 컬럼 헤더
+        headers = ['ETF명', '코드', '현재가', '1D', '1W', '1M', '3M', '6M', '1Y']
+
+        # 이미지 크기 설정
+        fig, ax = plt.subplots(figsize=(16, max(8, len(data) * 0.4 + 2)))
+        ax.axis('tight')
+        ax.axis('off')
+
+        # 테이블 생성
+        table_data = [headers] + data
+
+        # 색상 설정
+        header_color = '#4472C4'
+        row_colors = ['#F2F2F2', '#FFFFFF']
+
+        # 테이블 그리기
+        table = ax.table(cellText=table_data,
+                        cellLoc='center',
+                        loc='center',
+                        colWidths=[0.25, 0.08, 0.12, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08])
+
+        # 테이블 스타일 설정
+        table.auto_set_font_size(False)
+        table.set_fontsize(10)
+        table.scale(1.2, 2)
+
+        # 헤더 스타일
+        for i in range(len(headers)):
+            table[(0, i)].set_facecolor(header_color)
+            table[(0, i)].set_text_props(weight='bold', color='white')
+            table[(0, i)].set_height(0.08)
+
+        # 데이터 행 스타일
+        for i in range(1, len(table_data)):
+            row_color = row_colors[(i-1) % 2]
+            for j in range(len(headers)):
+                cell = table[(i, j)]
+                cell.set_facecolor(row_color)
+                cell.set_height(0.06)
+
+                # 수익률 컬럼에 대해 색상 적용 (3번째 컬럼부터)
+                if j >= 3 and j < len(headers):
+                    cell_text = table_data[i][j]
+                    if cell_text != 'N/A' and '%' in cell_text:
+                        try:
+                            value = float(cell_text.replace('%', ''))
+                            if value > 0:
+                                cell.set_text_props(color='red', weight='bold')
+                            elif value < 0:
+                                cell.set_text_props(color='blue', weight='bold')
+                        except:
+                            pass
+
+        # 제목 추가
+        plt.suptitle('주요 산업 ETF 수익률 분석', fontsize=16, fontweight='bold', y=0.95)
+
+        # 분석 시간 추가
+        analysis_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        plt.figtext(0.5, 0.02, f'분석 시간: {analysis_time}', ha='center', fontsize=10, style='italic')
+
+        # 범례 추가
+        plt.figtext(0.02, 0.02, '빨간색: 상승  파란색: 하락', fontsize=9, style='italic')
+
+        plt.tight_layout()
+
+        # 이미지 저장
+        image_path = "etf_profit_trend_analysis.png"
+        plt.savefig(image_path, dpi=300, bbox_inches='tight', facecolor='white')
+        plt.close()
+
+        return image_path
