@@ -1,27 +1,28 @@
-import yfinance as yf
-import matplotlib.pyplot as plt
-from datetime import datetime, timedelta
-import pandas as pd
-import matplotlib.font_manager as fm
-from db.stock_db import StockDB
-from datetime import datetime
+import os
+import csv
+import re
+import time
+import asyncio
+import requests
 import numpy as np
-from quant.quant_strategy import QuantStrategy
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.font_manager as fm
+from datetime import datetime, timedelta
+from bs4 import BeautifulSoup
 from typing import List, Tuple, Callable
 from pykrx import stock
+from db.stock_db import StockDB
+from quant.quant_strategy import QuantStrategy
+from screener.stock_screener import StockScreener
 import sys_trading.ls_security_openapi
-import time
-import requests
-from bs4 import BeautifulSoup
-import re
-import asyncio
+import yfinance as yf
+from datetime import datetime, timedelta
 
 
 class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
         self.ls_openapi = ls_openapi
-        pass
-
 
     def _setup_korean_font(self):
         """한글 폰트 설정을 위한 공통 메서드"""
@@ -83,7 +84,7 @@ class MarketTrend:
             # 음수 기호 깨짐 방지
             plt.rcParams['axes.unicode_minus'] = False
 
-        except Exception as e:
+        except Exception:  # pylint: disable=broad-except
             # 폰트 설정 실패 시 기본 폰트 사용 (경고 출력 없이)
             plt.rcParams['font.family'] = 'DejaVu Sans'
             plt.rcParams['axes.unicode_minus'] = False
@@ -1022,14 +1023,13 @@ class MarketTrend:
         KOSPI200_MARKET_CODE = "1028"
         KOSDAQ_MARKET_CODE = "2001"
         KOSDAQ150_MARKET_CODE = "2203"
-        '''
-        ohlvc is DataFrame:
-                시가      고가       저가      종가      거래량        거래대금
-        날짜
-        2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
-        2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
-        2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        '''
+
+        # ohlvc는 DataFrame입니다:
+        #         시가      고가       저가      종가      거래량        거래대금
+        # 날짜
+        # 2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
+        # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
+        # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
         kospi_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_MARKET_CODE)
         axes[0].bar(kospi_df.index, kospi_df['외국인합계'], label='KOSPI 외국인 순매수 (억)',
                 color=['red' if x > 0 else 'blue' for x in kospi_df['외국인합계']])
@@ -1076,14 +1076,13 @@ class MarketTrend:
         data.sort_index(inplace=True)
 
         market_code = "1028" # KOSPI200
-        '''
-        kospi200 is DataFrame:
-                시가      고가       저가      종가
-        날짜
-        2021-01-04  2874.50  2946.54  2869.11  2944.45
-        2021-01-05  2943.67  2990.57  2921.84  2990.57
-        2021-01-06  2993.34  3027.16  2961.37  2968.21
-        '''
+
+        #kospi200 is DataFrame:
+        #        시가      고가       저가      종가
+        # 날짜
+        # 2021-01-04  2874.50  2946.54  2869.11  2944.45
+        # 2021-01-05  2943.67  2990.57  2921.84  2990.57
+        # 2021-01-06  2993.34  3027.16  2961.37  2968.21
         start = data.index[0].strftime('%Y%m%d')
         end = data.index[-1].strftime('%Y%m%d')
         kospi200 = stock.get_index_ohlcv_by_date(start, end, market_code)
@@ -1174,43 +1173,6 @@ class MarketTrend:
         return __plot_won_doller_and_kospi__(won_doller_data, kospi_data)
 
 
-    def options_put_call_ratio(self) -> str:
-        # 시작일과 종료일 설정
-        start_date = "20230101"
-        end_date = datetime.now().strftime("%Y%m%d")
-
-        # pyKRX를 사용하여 옵션 데이터를 가져오고 PUT/CALL RATIO 계산
-        def __get_put_call_ratio__(start_date, end_date):
-            # KRX 옵션 데이터를 가져옵니다
-            df = stock.get_index_option_ohlcv_by_date(start_date, end_date, "KOSPI")
-
-            # PUT/CALL 거래량을 계산
-            put_volume = df[df["옵션구분"] == "풋옵션"]["거래량"].groupby(df.index).sum()
-            call_volume = df[df["옵션구분"] == "콜옵션"]["거래량"].groupby(df.index).sum()
-
-            # PUT/CALL RATIO 계산
-            put_call_ratio = (put_volume / call_volume).fillna(0)
-
-            # 결과를 데이터프레임으로 반환
-            return pd.DataFrame({"Date": put_call_ratio.index, "Put/Call Ratio": put_call_ratio.values}).set_index("Date")
-        data = __get_put_call_ratio__(start_date, end_date)
-
-        # 그래프 시각화
-        if not data.empty:
-            plt.figure(figsize=(12, 6))
-            plt.plot(data.index, data['Put/Call Ratio'], label='Put/Call Ratio', color='blue')
-            plt.axhline(y=1.0, color='red', linestyle='--', label='Threshold (1.0)')
-            plt.title('KOSPI Futures and Options Put/Call Ratio (2023 - Present)', fontsize=14)
-            plt.xlabel('Date', fontsize=12)
-            plt.ylabel('Put/Call Ratio', fontsize=12)
-            plt.legend()
-            plt.grid()
-            plt.tight_layout()
-            plt.show()
-        else:
-            print("데이터가 없습니다. 확인 후 다시 시도해주세요.")
-
-
     def calculate_roce_for_stocks(self, tickers: List[Tuple[str, str]]) -> str:
         """
         종목 리스트의 ROCE(Return on Capital Employed)를 계산하고 CSV 파일로 저장
@@ -1269,7 +1231,6 @@ class MarketTrend:
             str: 생성된 그래프 이미지 파일 경로
         """
         image_path = "kospi200_top50_trend.png"
-        from screener.stock_screener import StockScreener
         kospi200_tickers = [ticker for ticker, _ in StockScreener().get_kospi200_tickers()]
         # 시가총액 데이터 프레임 생성
         db = StockDB()
@@ -1315,7 +1276,7 @@ class MarketTrend:
         # 각 종목별로 선 그래프 그리기
         num_tickers = len(ticker_market_caps)
         # 40개 이상의 종목을 구분하기 위해 viridis 컬러맵 사용
-        colors = plt.cm.viridis(np.linspace(0, 1, num_tickers))
+        colors = plt.cm.get_cmap('viridis')(np.linspace(0, 1, num_tickers))
         for i, (ticker, market_cap_data) in enumerate(ticker_market_caps.items()):
             # 해당 종목의 시가총액 데이터 추출
             ticker_dates = []
@@ -1430,12 +1391,7 @@ class MarketTrend:
             . 코멘트 컬럼을 추가해서 조건을 만족하는 이유를 추가 한다. (종목코드,종목명,코멘트,조건1,조건2,조건3,조건4)
             . 조건에 스토캐스틱, MACD, RSI 등의 지표도 추가 한다.
         """
-        import csv
-        import os
-
         csv_file_path = "screener/monitor_stock_conditions.csv"
-
-        # CSV 파일이 존재하는지 확인
         if not os.path.exists(csv_file_path):
             print(f"파일이 존재하지 않습니다: {csv_file_path}")
             return []
@@ -2065,7 +2021,7 @@ class MarketTrend:
 
         return ticker_daily_data
 
-    def analyze_etf_profit_trend(self, send_image_func=None) -> str:
+    def analyze_etf_profit_trend(self) -> str:
         """
         주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 테이블 이미지 생성
         etf_profit_trend.csv에서 ETF 목록을 읽어와서 pykrx로 데이터를 수집하고
@@ -2074,15 +2030,11 @@ class MarketTrend:
         Returns:
             str: 생성된 이미지 파일 경로
         """
-        import os
-        import csv
-        from datetime import datetime, timedelta
 
         # 한글 폰트 설정
         self._setup_korean_font()
 
         csv_path = "screener/etf_profit_trend.csv"
-
         if not os.path.exists(csv_path):
             print(f"ETF 목록 파일이 없습니다: {csv_path}")
             return None
@@ -2097,10 +2049,15 @@ class MarketTrend:
                     etf_code = row.get('종목코드', '').strip()
                     if etf_name and etf_code:
                         etf_list.append((etf_name, etf_code.zfill(6)))  # 6자리로 맞춤
-        except Exception as e:
-            print(f"ETF 목록 읽기 실패: {e}")
+        except FileNotFoundError as e:
+            print(f"ETF 목록 파일을 찾을 수 없습니다: {e}")
             return None
-
+        except UnicodeDecodeError as e:
+            print(f"ETF 목록 파일 인코딩 오류: {e}")
+            return None
+        except csv.Error as e:
+            print(f"CSV 파일 파싱 오류: {e}")
+            return None
         if not etf_list:
             print("ETF 목록이 비어있습니다.")
             return None
@@ -2121,10 +2078,8 @@ class MarketTrend:
 
         print(f"{len(etf_list)}개 ETF 수익률 분석 중...")
 
-        for etf_name, etf_code in etf_list:
+        for i, (etf_name, etf_code) in enumerate(etf_list):
             try:
-                print(f"  - {etf_name} ({etf_code}) 분석 중...")
-
                 # 현재 가격 (최근 1일 데이터)
                 current_data = stock.get_market_ohlcv_by_date(today, today, etf_code)
                 if current_data.empty:
@@ -2136,13 +2091,14 @@ class MarketTrend:
                             break
 
                 if current_data.empty:
-                    print(f"    WARNING: 현재 데이터를 찾을 수 없음")
+                    print("    WARNING: 현재 데이터를 찾을 수 없음")
                     continue
 
                 current_price = current_data['종가'].iloc[-1]
 
-                # 각 기간별 수익률 계산
-                row_data = [etf_name, etf_code, f"{current_price:,.0f}"]
+                # 각 기간별 수익률 계산 (종목코드를 이름에 포함)
+                etf_display_name = f"{etf_name} ({etf_code})"
+                row_data = [etf_display_name]
 
                 for period_name, past_date in periods.items():
                     try:
@@ -2157,7 +2113,7 @@ class MarketTrend:
                                 row_data.append("N/A")
                         else:
                             row_data.append("N/A")
-                    except Exception as e:
+                    except Exception as e:  # pylint: disable=broad-except
                         print(f"    WARNING: {period_name} 데이터 조회 실패: {e}")
                         row_data.append("N/A")
 
@@ -2166,9 +2122,13 @@ class MarketTrend:
 
                 results.append(row_data)
 
-            except Exception as e:
+            except Exception as e:  # pylint: disable=broad-except
                 print(f"    ERROR: {etf_name} 분석 실패: {e}")
                 continue
+
+            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
+            progress = (i + 1) / len(etf_list) * 100
+            print(f"\r진행 상황: {progress:.1f}%", end="")
 
             # 각 ETF 처리 후 대기
             time.sleep(0.2)
@@ -2178,26 +2138,32 @@ class MarketTrend:
             return None
 
         # 테이블 이미지 생성
-        image_path = self._create_etf_profit_table_image(results)
+        # 컬럼 헤더 (현재가 제거, 분석 시간 포함)
+        analysis_time = datetime.now().strftime('%Y-%m-%d')
+        headers = [f'ETF명 ({analysis_time})', '1D', '1W', '1M', '3M', '6M', '1Y']
 
-        print(f"ETF 수익률 분석 완료: {len(results)}개 ETF")
-        print(f"이미지 저장: {image_path}")
-
-        return image_path
-
-    def _create_etf_profit_table_image(self, data) -> str:
-        """ETF 수익률 데이터를 테이블 이미지로 생성"""
-
-        # 컬럼 헤더
-        headers = ['ETF명', '코드', '현재가', '1D', '1W', '1M', '3M', '6M', '1Y']
-
-        # 이미지 크기 설정
-        fig, ax = plt.subplots(figsize=(16, max(8, len(data) * 0.4 + 2)))
+        # 이미지 크기 설정 (테이블에 맞게 조정)
+        _, ax = plt.subplots(figsize=(12, len(results) * 0.5 + 2))
         ax.axis('tight')
         ax.axis('off')
 
+        # 1Y 수익률 기준으로 정렬 (높은 것부터)
+        def get_1y_return_value(row):
+            """1Y 수익률 값을 추출하여 정렬용 숫자로 반환"""
+            try:
+                # 1Y는 마지막 컬럼 (인덱스 -1)
+                return_str = row[-1]
+                if return_str == 'N/A':
+                    return -999999  # N/A는 맨 아래로
+                return float(return_str.replace('%', ''))
+            except (ValueError, IndexError):  # pylint: disable=broad-except
+                return -999999  # 파싱 실패시 맨 아래로
+
+        # 데이터를 1Y 수익률 기준으로 내림차순 정렬
+        sorted_data = sorted(results, key=get_1y_return_value, reverse=True)
+
         # 테이블 생성
-        table_data = [headers] + data
+        table_data = [headers] + sorted_data
 
         # 색상 설정
         header_color = '#4472C4'
@@ -2207,11 +2173,15 @@ class MarketTrend:
         table = ax.table(cellText=table_data,
                         cellLoc='center',
                         loc='center',
-                        colWidths=[0.25, 0.08, 0.12, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08])
+                        colWidths=[0.35, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11])
+
+        # ETF명 컬럼을 왼쪽 정렬로 설정
+        for i in range(len(table_data)):
+            table[(i, 0)].set_text_props(ha='left')
 
         # 테이블 스타일 설정
         table.auto_set_font_size(False)
-        table.set_fontsize(10)
+        table.set_fontsize(12)
         table.scale(1.2, 2)
 
         # 헤더 스타일
@@ -2220,42 +2190,39 @@ class MarketTrend:
             table[(0, i)].set_text_props(weight='bold', color='white')
             table[(0, i)].set_height(0.08)
 
-        # 데이터 행 스타일
-        for i in range(1, len(table_data)):
-            row_color = row_colors[(i-1) % 2]
-            for j in range(len(headers)):
-                cell = table[(i, j)]
-                cell.set_facecolor(row_color)
-                cell.set_height(0.06)
-
-                # 수익률 컬럼에 대해 색상 적용 (3번째 컬럼부터)
-                if j >= 3 and j < len(headers):
-                    cell_text = table_data[i][j]
-                    if cell_text != 'N/A' and '%' in cell_text:
+        # 데이터 행 스타일 설정
+        for row_index in range(1, len(table_data)):
+            # 행 색상 교대로 적용 (짝수/홀수 행)
+            alternating_row_color = row_colors[(row_index - 1) % 2]
+            for column_index in range(len(headers)):
+                table_cell = table[(row_index, column_index)]
+                table_cell.set_facecolor(alternating_row_color)
+                table_cell.set_height(0.06)
+                is_return_rate_column = 1 <= column_index < len(headers)
+                if is_return_rate_column:
+                    cell_content = table_data[row_index][column_index]
+                    is_valid_return_data = cell_content != 'N/A' and '%' in cell_content
+                    if is_valid_return_data:
                         try:
-                            value = float(cell_text.replace('%', ''))
-                            if value > 0:
-                                cell.set_text_props(color='red', weight='bold')
-                            elif value < 0:
-                                cell.set_text_props(color='blue', weight='bold')
-                        except:
+                            return_rate_value = float(cell_content.replace('%', ''))
+                            if return_rate_value > 0:
+                                # 양수 수익률: 빨간색
+                                table_cell.set_text_props(color='red', weight='bold')
+                            elif return_rate_value < 0:
+                                # 음수 수익률: 파란색
+                                table_cell.set_text_props(color='blue', weight='bold')
+                        except (ValueError, TypeError):  # pylint: disable=broad-except
+                            # 수익률 파싱 실패시 기본 스타일 유지
                             pass
-
-        # 제목 추가
-        plt.suptitle('주요 산업 ETF 수익률 분석', fontsize=16, fontweight='bold', y=0.95)
-
-        # 분석 시간 추가
-        analysis_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        plt.figtext(0.5, 0.02, f'분석 시간: {analysis_time}', ha='center', fontsize=10, style='italic')
-
-        # 범례 추가
-        plt.figtext(0.02, 0.02, '빨간색: 상승  파란색: 하락', fontsize=9, style='italic')
-
         plt.tight_layout()
 
         # 이미지 저장
         image_path = "etf_profit_trend_analysis.png"
         plt.savefig(image_path, dpi=300, bbox_inches='tight', facecolor='white')
         plt.close()
+
+        print()  # 줄바꿈
+        print(f"ETF 수익률 분석 완료: {len(results)}개 ETF")
+        print(f"이미지 저장: {image_path}")
 
         return image_path
