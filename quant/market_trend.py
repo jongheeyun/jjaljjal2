@@ -17,7 +17,6 @@ from quant.quant_strategy import QuantStrategy
 from screener.stock_screener import StockScreener
 import sys_trading.ls_security_openapi
 import yfinance as yf
-from datetime import datetime, timedelta
 
 
 class MarketTrend:
