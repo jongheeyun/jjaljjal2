@@ -1795,6 +1795,237 @@ class MarketTrend:
             print("ETF 수익률 분석 실패")
 
 
+    def analyze_etf_profit_trend(self) -> str:
+        """
+        주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 테이블 이미지 생성
+        etf_profit_trend.csv에서 ETF 목록을 읽어와서 pykrx로 데이터를 수집하고
+        matplotlib로 테이블을 그려서 PNG 이미지로 저장
+
+        Returns:
+            str: 생성된 이미지 파일 경로
+        """
+
+        # 한글 폰트 설정
+        self._setup_korean_font()
+
+        csv_path = "screener/etf_profit_trend.csv"
+        if not os.path.exists(csv_path):
+            print(f"ETF 목록 파일이 없습니다: {csv_path}")
+            return None
+
+        # ETF 목록 읽기
+        etf_list = []
+        try:
+            with open(csv_path, 'r', encoding='utf-8-sig') as file:
+                reader = csv.DictReader(file)
+                for row in reader:
+                    etf_name = row.get('종목명', '').strip()
+                    etf_code = row.get('종목코드', '').strip()
+                    if etf_name and etf_code:
+                        etf_list.append((etf_name, etf_code.zfill(6)))  # 6자리로 맞춤
+        except FileNotFoundError as e:
+            print(f"ETF 목록 파일을 찾을 수 없습니다: {e}")
+            return None
+        except UnicodeDecodeError as e:
+            print(f"ETF 목록 파일 인코딩 오류: {e}")
+            return None
+        except csv.Error as e:
+            print(f"CSV 파일 파싱 오류: {e}")
+            return None
+        if not etf_list:
+            print("ETF 목록이 비어있습니다.")
+            return None
+
+        # 수익률 데이터 수집
+        results = []
+        today_date = datetime.now()
+        
+        # 주말(토요일=5, 일요일=6)이면 가장 최근 금요일로 설정
+        if today_date.weekday() == 5:  # 토요일
+            today_date = today_date - timedelta(days=1)
+        elif today_date.weekday() == 6:  # 일요일
+            today_date = today_date - timedelta(days=2)
+            
+        today = today_date.strftime("%Y%m%d")
+
+        # 기간별 계산용 날짜
+        periods = {
+            '1D': (today_date - timedelta(days=1)).strftime("%Y%m%d"),
+            '1W': (today_date - timedelta(weeks=1)).strftime("%Y%m%d"),
+            '1M': (today_date - timedelta(days=30)).strftime("%Y%m%d"),
+            '3M': (today_date - timedelta(days=90)).strftime("%Y%m%d"),
+            '6M': (today_date - timedelta(days=180)).strftime("%Y%m%d"),
+            '1Y': (today_date - timedelta(days=365)).strftime("%Y%m%d")
+        }
+
+        print(f"{len(etf_list)}개 ETF 수익률 분석 중...")
+
+        for i, (etf_name, etf_code) in enumerate(etf_list):
+            try:
+                # 현재 가격 (최근 1일 데이터)
+                current_data = stock.get_market_ohlcv_by_date(today, today, etf_code)
+                if current_data.empty:
+                    # 오늘 데이터가 없으면 최근 영업일 데이터 사용
+                    for i in range(1, 8):  # 최대 1주일 전까지 확인
+                        check_date = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
+                        current_data = stock.get_market_ohlcv_by_date(check_date, check_date, etf_code)
+                        if not current_data.empty:
+                            break
+
+                if current_data.empty:
+                    print("    WARNING: 현재 데이터를 찾을 수 없음")
+                    continue
+
+                current_price = current_data['종가'].iloc[-1]
+
+                # 각 기간별 수익률 계산 (종목코드를 이름에 포함)
+                etf_display_name = f"{etf_name} ({etf_code})"
+                row_data = [etf_display_name]
+
+                for period_name, past_date in periods.items():
+                    try:
+                        # 과거 데이터 조회 (해당 날짜부터 현재까지의 데이터 중 첫 번째)
+                        past_data = stock.get_market_ohlcv_by_date(past_date, today, etf_code)
+                        
+                        # 데이터가 없는 경우 가장 가까운 유효한 데이터 찾기
+                        if past_data.empty:
+                            # 최대 10일 전까지 거슬러 올라가며 유효한 데이터 찾기
+                            for day_offset in range(1, 10):
+                                search_date = (datetime.strptime(past_date, "%Y%m%d") - timedelta(days=day_offset)).strftime("%Y%m%d")
+                                past_data = stock.get_market_ohlcv_by_date(search_date, today, etf_code)
+                                if not past_data.empty:
+                                    break
+                        
+                        if not past_data.empty:
+                            past_price = past_data['종가'].iloc[0]  # 가장 과거 데이터
+                            if past_price > 0:
+                                return_rate = ((current_price - past_price) / past_price) * 100
+                                row_data.append(f"{return_rate:.1f}%")
+                            else:
+                                row_data.append("N/A")
+                        else:
+                            row_data.append("N/A")
+                    except Exception as e:  # pylint: disable=broad-except
+                        print(f"    WARNING: {period_name} 데이터 조회 실패: {e}")
+                        row_data.append("N/A")
+
+                    # API 호출 제한을 위한 대기
+                    time.sleep(0.1)
+
+                results.append(row_data)
+
+            except Exception as e:  # pylint: disable=broad-except
+                print(f"    ERROR: {etf_name} 분석 실패: {e}")
+                continue
+
+            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
+            progress = (i + 1) / len(etf_list) * 100
+            print(f"\r진행 상황: {progress:.1f}%", end="")
+
+            # 각 ETF 처리 후 대기
+            time.sleep(0.2)
+
+        if not results:
+            print("분석된 ETF가 없습니다.")
+            return None
+
+        # 테이블 이미지 생성
+        # 컬럼 헤더 (현재가 제거, 분석 시간 포함)
+        analysis_time = today_date.strftime('%Y-%m-%d')
+        
+        # 각 기간별 날짜를 헤더에 포함 (두 줄로 표시)
+        period_labels = []
+        for period_name, period_date_str in periods.items():
+            # YYYYMMDD 형식을 YYYY-MM-DD로 변환
+            formatted_date = f"{period_date_str[:4]}-{period_date_str[4:6]}-{period_date_str[6:8]}"
+            period_labels.append(f'{period_name}\n({formatted_date})')
+        
+        headers = [f'ETF명\n({analysis_time})'] + period_labels
+
+        # 이미지 크기 설정 (테이블에 맞게 조정)
+        _, ax = plt.subplots(figsize=(12, len(results) * 0.5 + 2))
+        ax.axis('tight')
+        ax.axis('off')
+
+        # 1Y 수익률 기준으로 정렬 (높은 것부터)
+        def get_1y_return_value(row):
+            """1Y 수익률 값을 추출하여 정렬용 숫자로 반환"""
+            try:
+                # 1Y는 마지막 컬럼 (인덱스 -1)
+                return_str = row[-1]
+                if return_str == 'N/A':
+                    return -999999  # N/A는 맨 아래로
+                return float(return_str.replace('%', ''))
+            except (ValueError, IndexError):  # pylint: disable=broad-except
+                return -999999  # 파싱 실패시 맨 아래로
+
+        # 데이터를 1Y 수익률 기준으로 내림차순 정렬
+        sorted_data = sorted(results, key=get_1y_return_value, reverse=True)
+
+        # 테이블 생성
+        table_data = [headers] + sorted_data
+
+        # 색상 설정
+        header_color = '#4472C4'
+        row_colors = ['#F2F2F2', '#FFFFFF']
+
+        # 테이블 그리기
+        table = ax.table(cellText=table_data,
+                        cellLoc='center',
+                        loc='center',
+                        colWidths=[0.35, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11])
+
+        # ETF명 컬럼을 왼쪽 정렬로 설정
+        for i in range(len(table_data)):
+            table[(i, 0)].set_text_props(ha='left')
+
+        # 테이블 스타일 설정
+        table.auto_set_font_size(False)
+        table.set_fontsize(12)
+        table.scale(1.2, 2)
+
+        # 헤더 스타일
+        for i in range(len(headers)):
+            table[(0, i)].set_facecolor(header_color)
+            table[(0, i)].set_text_props(weight='bold', color='white')
+            table[(0, i)].set_height(0.08)
+
+        # 데이터 행 스타일 설정
+        for row_index in range(1, len(table_data)):
+            # 행 색상 교대로 적용 (짝수/홀수 행)
+            alternating_row_color = row_colors[(row_index - 1) % 2]
+            for column_index in range(len(headers)):
+                table_cell = table[(row_index, column_index)]
+                table_cell.set_facecolor(alternating_row_color)
+                table_cell.set_height(0.06)
+                is_return_rate_column = 1 <= column_index < len(headers)
+                if is_return_rate_column:
+                    cell_content = table_data[row_index][column_index]
+                    is_valid_return_data = cell_content != 'N/A' and '%' in cell_content
+                    if is_valid_return_data:
+                        try:
+                            return_rate_value = float(cell_content.replace('%', ''))
+                            if return_rate_value > 0:
+                                # 양수 수익률: 빨간색
+                                table_cell.set_text_props(color='red', weight='bold')
+                            elif return_rate_value < 0:
+                                # 음수 수익률: 파란색
+                                table_cell.set_text_props(color='blue', weight='bold')
+                        except (ValueError, TypeError):  # pylint: disable=broad-except
+                            # 수익률 파싱 실패시 기본 스타일 유지
+                            pass
+        plt.tight_layout()
+
+        # 이미지 저장
+        image_path = "etf_profit_trend_analysis.png"
+        plt.savefig(image_path, dpi=300, bbox_inches='tight', facecolor='white')
+        plt.close()
+
+        print()  # 줄바꿈
+        print(f"ETF 수익률 분석 완료: {len(results)}개 ETF")
+        print(f"이미지 저장: {image_path}")
+
+        return image_path
     ############################################################################
     # PRIVATE METHODS
     ############################################################################
@@ -2019,209 +2250,3 @@ class MarketTrend:
         ticker_daily_data = pd.concat([ticker_daily_data, new_row])
 
         return ticker_daily_data
-
-    def analyze_etf_profit_trend(self) -> str:
-        """
-        주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 테이블 이미지 생성
-        etf_profit_trend.csv에서 ETF 목록을 읽어와서 pykrx로 데이터를 수집하고
-        matplotlib로 테이블을 그려서 PNG 이미지로 저장
-
-        Returns:
-            str: 생성된 이미지 파일 경로
-        """
-
-        # 한글 폰트 설정
-        self._setup_korean_font()
-
-        csv_path = "screener/etf_profit_trend.csv"
-        if not os.path.exists(csv_path):
-            print(f"ETF 목록 파일이 없습니다: {csv_path}")
-            return None
-
-        # ETF 목록 읽기
-        etf_list = []
-        try:
-            with open(csv_path, 'r', encoding='utf-8-sig') as file:
-                reader = csv.DictReader(file)
-                for row in reader:
-                    etf_name = row.get('종목명', '').strip()
-                    etf_code = row.get('종목코드', '').strip()
-                    if etf_name and etf_code:
-                        etf_list.append((etf_name, etf_code.zfill(6)))  # 6자리로 맞춤
-        except FileNotFoundError as e:
-            print(f"ETF 목록 파일을 찾을 수 없습니다: {e}")
-            return None
-        except UnicodeDecodeError as e:
-            print(f"ETF 목록 파일 인코딩 오류: {e}")
-            return None
-        except csv.Error as e:
-            print(f"CSV 파일 파싱 오류: {e}")
-            return None
-        if not etf_list:
-            print("ETF 목록이 비어있습니다.")
-            return None
-
-        # 수익률 데이터 수집
-        results = []
-        today = datetime.now().strftime("%Y%m%d")
-
-        # 기간별 계산용 날짜
-        periods = {
-            '1D': (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"),
-            '1W': (datetime.now() - timedelta(weeks=1)).strftime("%Y%m%d"),
-            '1M': (datetime.now() - timedelta(days=30)).strftime("%Y%m%d"),
-            '3M': (datetime.now() - timedelta(days=90)).strftime("%Y%m%d"),
-            '6M': (datetime.now() - timedelta(days=180)).strftime("%Y%m%d"),
-            '1Y': (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
-        }
-
-        print(f"{len(etf_list)}개 ETF 수익률 분석 중...")
-
-        for i, (etf_name, etf_code) in enumerate(etf_list):
-            try:
-                # 현재 가격 (최근 1일 데이터)
-                current_data = stock.get_market_ohlcv_by_date(today, today, etf_code)
-                if current_data.empty:
-                    # 오늘 데이터가 없으면 최근 영업일 데이터 사용
-                    for i in range(1, 8):  # 최대 1주일 전까지 확인
-                        check_date = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
-                        current_data = stock.get_market_ohlcv_by_date(check_date, check_date, etf_code)
-                        if not current_data.empty:
-                            break
-
-                if current_data.empty:
-                    print("    WARNING: 현재 데이터를 찾을 수 없음")
-                    continue
-
-                current_price = current_data['종가'].iloc[-1]
-
-                # 각 기간별 수익률 계산 (종목코드를 이름에 포함)
-                etf_display_name = f"{etf_name} ({etf_code})"
-                row_data = [etf_display_name]
-
-                for period_name, past_date in periods.items():
-                    try:
-                        # 과거 데이터 조회 (해당 날짜부터 현재까지의 데이터 중 첫 번째)
-                        past_data = stock.get_market_ohlcv_by_date(past_date, today, etf_code)
-                        if not past_data.empty:
-                            past_price = past_data['종가'].iloc[0]  # 가장 과거 데이터
-                            if past_price > 0:
-                                return_rate = ((current_price - past_price) / past_price) * 100
-                                row_data.append(f"{return_rate:.1f}%")
-                            else:
-                                row_data.append("N/A")
-                        else:
-                            row_data.append("N/A")
-                    except Exception as e:  # pylint: disable=broad-except
-                        print(f"    WARNING: {period_name} 데이터 조회 실패: {e}")
-                        row_data.append("N/A")
-
-                    # API 호출 제한을 위한 대기
-                    time.sleep(0.1)
-
-                results.append(row_data)
-
-            except Exception as e:  # pylint: disable=broad-except
-                print(f"    ERROR: {etf_name} 분석 실패: {e}")
-                continue
-
-            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
-            progress = (i + 1) / len(etf_list) * 100
-            print(f"\r진행 상황: {progress:.1f}%", end="")
-
-            # 각 ETF 처리 후 대기
-            time.sleep(0.2)
-
-        if not results:
-            print("분석된 ETF가 없습니다.")
-            return None
-
-        # 테이블 이미지 생성
-        # 컬럼 헤더 (현재가 제거, 분석 시간 포함)
-        analysis_time = datetime.now().strftime('%Y-%m-%d')
-        headers = [f'ETF명 ({analysis_time})', '1D', '1W', '1M', '3M', '6M', '1Y']
-
-        # 이미지 크기 설정 (테이블에 맞게 조정)
-        _, ax = plt.subplots(figsize=(12, len(results) * 0.5 + 2))
-        ax.axis('tight')
-        ax.axis('off')
-
-        # 1Y 수익률 기준으로 정렬 (높은 것부터)
-        def get_1y_return_value(row):
-            """1Y 수익률 값을 추출하여 정렬용 숫자로 반환"""
-            try:
-                # 1Y는 마지막 컬럼 (인덱스 -1)
-                return_str = row[-1]
-                if return_str == 'N/A':
-                    return -999999  # N/A는 맨 아래로
-                return float(return_str.replace('%', ''))
-            except (ValueError, IndexError):  # pylint: disable=broad-except
-                return -999999  # 파싱 실패시 맨 아래로
-
-        # 데이터를 1Y 수익률 기준으로 내림차순 정렬
-        sorted_data = sorted(results, key=get_1y_return_value, reverse=True)
-
-        # 테이블 생성
-        table_data = [headers] + sorted_data
-
-        # 색상 설정
-        header_color = '#4472C4'
-        row_colors = ['#F2F2F2', '#FFFFFF']
-
-        # 테이블 그리기
-        table = ax.table(cellText=table_data,
-                        cellLoc='center',
-                        loc='center',
-                        colWidths=[0.35, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11])
-
-        # ETF명 컬럼을 왼쪽 정렬로 설정
-        for i in range(len(table_data)):
-            table[(i, 0)].set_text_props(ha='left')
-
-        # 테이블 스타일 설정
-        table.auto_set_font_size(False)
-        table.set_fontsize(12)
-        table.scale(1.2, 2)
-
-        # 헤더 스타일
-        for i in range(len(headers)):
-            table[(0, i)].set_facecolor(header_color)
-            table[(0, i)].set_text_props(weight='bold', color='white')
-            table[(0, i)].set_height(0.08)
-
-        # 데이터 행 스타일 설정
-        for row_index in range(1, len(table_data)):
-            # 행 색상 교대로 적용 (짝수/홀수 행)
-            alternating_row_color = row_colors[(row_index - 1) % 2]
-            for column_index in range(len(headers)):
-                table_cell = table[(row_index, column_index)]
-                table_cell.set_facecolor(alternating_row_color)
-                table_cell.set_height(0.06)
-                is_return_rate_column = 1 <= column_index < len(headers)
-                if is_return_rate_column:
-                    cell_content = table_data[row_index][column_index]
-                    is_valid_return_data = cell_content != 'N/A' and '%' in cell_content
-                    if is_valid_return_data:
-                        try:
-                            return_rate_value = float(cell_content.replace('%', ''))
-                            if return_rate_value > 0:
-                                # 양수 수익률: 빨간색
-                                table_cell.set_text_props(color='red', weight='bold')
-                            elif return_rate_value < 0:
-                                # 음수 수익률: 파란색
-                                table_cell.set_text_props(color='blue', weight='bold')
-                        except (ValueError, TypeError):  # pylint: disable=broad-except
-                            # 수익률 파싱 실패시 기본 스타일 유지
-                            pass
-        plt.tight_layout()
-
-        # 이미지 저장
-        image_path = "etf_profit_trend_analysis.png"
-        plt.savefig(image_path, dpi=300, bbox_inches='tight', facecolor='white')
-        plt.close()
-
-        print()  # 줄바꿈
-        print(f"ETF 수익률 분석 완료: {len(results)}개 ETF")
-        print(f"이미지 저장: {image_path}")
-
-        return image_path

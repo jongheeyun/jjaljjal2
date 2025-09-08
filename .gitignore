@@ -38,6 +38,7 @@ log/
 
 # Data files
 data/
+*.csv
 
 # Image files
 *.png
