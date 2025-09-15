@@ -922,9 +922,6 @@ class MarketTrend:
             current_price = current_stock_data['price']
 
             if current_price >= high_52wk:
-                # 종목이름 옆에 상승률 표시
-                rise_percentage = ((current_price - high_52wk) / high_52wk) * 100
-                name = f"{name} ({rise_percentage:.1f}%) "
                 high_52_week_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
