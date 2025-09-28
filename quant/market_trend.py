@@ -1810,23 +1810,33 @@ class MarketTrend:
 
         print(f"{len(etf_list)}개 ETF 수익률 분석 중...")
 
+        etf_codes = [etf_code for _, etf_code in etf_list]
+
+        # DB에서 ETF 종목 데이터를 조회하고 DataFrame으로 변환
+        db = StockDB()
+        end_date = datetime.now().date()
+        start_date = (end_date - timedelta(days=400)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(etf_codes, start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+        data_df = self._convert_db_to_df(stock_data)
+
+        high_volume_stocks = []
+
         for i, (etf_name, etf_code) in enumerate(etf_list):
             try:
-                # 현재 가격 (최근 1일 데이터)
-                current_data = stock.get_market_ohlcv_by_date(today, today, etf_code)
-                if current_data.empty:
-                    # 오늘 데이터가 없으면 최근 영업일 데이터 사용
-                    for i in range(1, 8):  # 최대 1주일 전까지 확인
-                        check_date = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
-                        current_data = stock.get_market_ohlcv_by_date(check_date, check_date, etf_code)
-                        if not current_data.empty:
-                            break
-
-                if current_data.empty:
-                    print("    WARNING: 현재 데이터를 찾을 수 없음")
+                # ETF별 데이터 필터링
+                etf_data = data_df[data_df['ticker'] == etf_code]
+                if etf_data.empty:
+                    print(f"    WARNING: {etf_name} 데이터를 찾을 수 없음")
                     continue
 
-                current_price = current_data['종가'].iloc[-1]
+                # 현재가를 조회
+                time.sleep(0.2)
+                current_stock_data = self.ls_openapi.get_current_stock_data(etf_code)
+                if not current_stock_data or 'price' not in current_stock_data:
+                    print(f"Warning: {etf_name}({etf_code}) 현재 주가 정보를 가져올 수 없습니다.")
+                    continue
+                current_price = current_stock_data['price']
 
                 # 각 기간별 수익률 계산 (종목코드를 이름에 포함)
                 etf_display_name = f"{etf_name} ({etf_code})"
@@ -1834,20 +1844,11 @@ class MarketTrend:
 
                 for period_name, past_date in periods.items():
                     try:
-                        # 과거 데이터 조회 (해당 날짜부터 현재까지의 데이터 중 첫 번째)
-                        past_data = stock.get_market_ohlcv_by_date(past_date, today, etf_code)
-                        
-                        # 데이터가 없는 경우 가장 가까운 유효한 데이터 찾기
-                        if past_data.empty:
-                            # 최대 10일 전까지 거슬러 올라가며 유효한 데이터 찾기
-                            for day_offset in range(1, 10):
-                                search_date = (datetime.strptime(past_date, "%Y%m%d") - timedelta(days=day_offset)).strftime("%Y%m%d")
-                                past_data = stock.get_market_ohlcv_by_date(search_date, today, etf_code)
-                                if not past_data.empty:
-                                    break
-                        
+                        # 해당 날짜 이후의 가장 가까운 데이터 찾기 (문자열 비교로 효율성 향상)
+                        past_data = etf_data[etf_data.index.strftime('%Y%m%d') >= past_date]
+
                         if not past_data.empty:
-                            past_price = past_data['종가'].iloc[0]  # 가장 과거 데이터
+                            past_price = past_data['close'].iloc[0]  # 가장 과거 데이터
                             if past_price > 0:
                                 return_rate = ((current_price - past_price) / past_price) * 100
                                 row_data.append(f"{return_rate:.1f}%")
@@ -1858,9 +1859,6 @@ class MarketTrend:
                     except Exception as e:  # pylint: disable=broad-except
                         print(f"    WARNING: {period_name} 데이터 조회 실패: {e}")
                         row_data.append("N/A")
-
-                    # API 호출 제한을 위한 대기
-                    time.sleep(0.1)
 
                 results.append(row_data)
 

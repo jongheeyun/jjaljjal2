@@ -38,7 +38,8 @@ class JjalJjalE:
         self.screener = StockScreener()
         self.kospi_tickers = self.screener.get_kospi200_tickers()
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
-        self.all_tickers = self.kosdaq_tickers + self.kospi_tickers
+        self.etf_tickers = self.screener.get_etf_all_tickers()
+        self.all_tickers = self.kosdaq_tickers + self.kospi_tickers + self.etf_tickers
         self.amount_per_stock = 500000
         self.max_num_buy_stocks = 10
 
@@ -52,7 +53,10 @@ class JjalJjalE:
         Args:
             recent_days (int): 최근 몇 일간의 데이터를 조회할지 결정하는 인자
         """
-        for (ticker, name) in self.all_tickers:
+        total_stocks = len(self.all_tickers)
+        for idx, (ticker, name) in enumerate(self.all_tickers, 1):
+            progress = (idx / total_stocks) * 100
+            print(f"주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}")
             price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
             self.db.store_stock_data(price_data)
         self.db.close()
