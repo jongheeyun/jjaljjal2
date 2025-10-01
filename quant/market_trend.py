@@ -898,23 +898,29 @@ class MarketTrend:
         """
 
         high_52_week_stocks = []
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date_dt = datetime.now().date()
+        start_date_dt = end_date_dt - timedelta(days=400) # 1년 전 데이터
+        stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
+        db.close()
+        data_df = self._convert_db_to_df(stock_data)
+        if data_df.empty:
+            return []
+
         for i, (ticker, name) in enumerate(tickers):
-            db = StockDB()
-            end_date_dt = datetime.now().date()
-            start_date_dt = end_date_dt - timedelta(days=365) # 52주 전 데이터
-            stock_data = db.get_stock_data([ticker], start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
-            db.close()
-            data_df = self._convert_db_to_df(stock_data)
-            if data_df.empty:
+            ticker_df = data_df[data_df['ticker'] == ticker]
+            if ticker_df.empty:
                 continue
 
             # 종가 중에서 52주 최고가 계산
-            high_52wk = data_df['close'].dropna().max()
+            high_52wk = ticker_df['close'].dropna().max()
             if pd.isna(high_52wk): # 모든 'close' 값이 NaN인 경우
                 continue
 
             # 현재가
-            time.sleep(0.2)
+            time.sleep(0.4)
             current_stock_data = self.ls_openapi.get_current_stock_data(ticker)
             if not current_stock_data or 'price' not in current_stock_data:
                 print(f"Warning: {name}({ticker}) 현재 주가 정보를 가져올 수 없습니다.")
@@ -1279,36 +1285,36 @@ class MarketTrend:
         except FileNotFoundError:
             candidate_stocks = set()
 
-        print("\n주봉 이평선 정배열 종목 분석 중...")
+        print("주봉 이평선 정배열 종목 분석 중...\n")
         bullish_alignment_stocks = self.find_weekly_bullish_alignment(all_tickers)
         for ticker, name, _, _ in bullish_alignment_stocks:
             candidate_stocks.add((ticker, name))
-        print("주봉 이평선 정배열 종목 분석 완료.")
+        print("주봉 이평선 정배열 종목 분석 완료.\n")
 
-        print("\n외국인과 기관의 3일 연속 순매수 종목 분석 중...")
+        print("외국인과 기관의 3일 연속 순매수 종목 분석 중...\n")
         strong_buy_list = self.find_foreign_institution_buy_trend(all_tickers)
         for ticker, name, _ in strong_buy_list:
             candidate_stocks.add((ticker, name))
-        print("외국인/기관 순매수 종목 분석 완료.")
+        print("외국인/기관 순매수 종목 분석 완료.\n")
 
-        print("\n오늘 52주 신고가 종목 분석 중...")
+        print("오늘 52주 신고가 종목 분석 중...\n")
         high_52_week_stocks = self.find_52_week_high_stocks(all_tickers)
         for ticker, name, _ in high_52_week_stocks:
             candidate_stocks.add((ticker, name))
-        print("오늘 52주 신고가 종목 분석 완료.")
+        print("오늘 52주 신고가 종목 분석 완료.\n")
 
-        print("\n고거래량 종목 분석 중...")
+        print("고거래량 종목 분석 중...\n")
         high_volume_stocks = self.high_volume_today_stocks(all_tickers)
         for ticker, name, _ in high_volume_stocks:
             candidate_stocks.add((ticker, name))
-        print("고거래량 종목 분석 완료.")
+        print("고거래량 종목 분석 완료.\n")
 
         # 2. 새로운 후보 종목 리스트를 DataFrame으로 변환 후 CSV로 저장
         df = pd.DataFrame(list(candidate_stocks), columns=['ticker', 'name'])
         df.sort_values(by=['ticker'], inplace=True)
         df.to_csv(filename, index=False, encoding='utf-8-sig')
 
-        print(f"\n총 {len(candidate_stocks)}개의 후보 종목을 {filename} 파일에 저장했습니다.")
+        print(f"총 {len(candidate_stocks)}개의 후보 종목을 {filename} 파일에 저장했습니다.\n")
         return filename
 
 
@@ -1346,112 +1352,102 @@ class MarketTrend:
             return []
 
         matching_stocks = []
+        tickers_to_monitor = []
+        conditions_map = {}
 
         try:
             with open(csv_file_path, 'r', encoding='utf-8-sig') as file:
                 csv_reader = csv.DictReader(file)
-
                 for row in csv_reader:
-                    # None 값 처리
-                    ticker = row.get('ticker', '') or ''
-                    name = row.get('name', '') or ''
+                    ticker = (row.get('ticker', '') or '').strip()
+                    name = (row.get('name', '') or '').strip()
 
-                    # 문자열이 아닌 경우 빈 문자열로 변환
-                    if not isinstance(ticker, str):
-                        ticker = str(ticker) if ticker is not None else ''
-                    if not isinstance(name, str):
-                        name = str(name) if name is not None else ''
-
-                    ticker = ticker.strip()
-                    name = name.strip()
-
-                    # 빈 줄 건너뛰기
                     if not ticker or not name:
                         continue
 
-                    print(f"\n{name}({ticker}) 조건 확인 중...")
+                    tickers_to_monitor.append((ticker, name))
 
-                    # 조건들 수집 (최대 4개)
                     conditions = []
                     for i in range(1, 5):
                         condition_key = f'condition{i}'
                         if condition_key in row and row[condition_key]:
                             condition_value = row[condition_key]
-                            # None 값이나 빈 값 체크
                             if condition_value is not None:
                                 if not isinstance(condition_value, str):
                                     condition_value = str(condition_value)
                                 condition_value = condition_value.strip()
                                 if condition_value:
-                                    # 쉼표로 구분된 여러 조건이 있는 경우 분리
                                     if ',' in condition_value:
                                         split_conditions = [cond.strip() for cond in condition_value.split(',')]
                                         conditions.extend([cond for cond in split_conditions if cond])
                                     else:
                                         conditions.append(condition_value)
-
-                    if not conditions:
-                        print(f"  - {name}: 조건이 없습니다.")
-                        continue
-
-                    # 종목 데이터 가져오기
-                    try:
-                        # 과거 데이터 가져오기 (이평선 계산용)
-                        db = StockDB()
-                        end_date = datetime.now().date()
-                        # 해당 종목의 첫번째 날짜로 지정해서 최대한 많은 데이터를 가져온다.
-                        start_date = db.get_stock_first_date(ticker).strftime("%Y%m%d")
-                        stock_data = db.get_stock_data([ticker], start_date, end_date.strftime("%Y%m%d"))
-                        db.close()
-
-                        if not stock_data:
-                            print(f"  - {name}: 과거 데이터를 가져올 수 없습니다.")
-                            continue
-
-                        data_df = self._convert_db_to_df(stock_data)
-                        ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-
-                        if len(ticker_daily_data) < 60:
-                            print(f"  - {name}: 데이터가 부족합니다. ({len(ticker_daily_data)}일)")
-                            continue
-
-                        # 현재 데이터를 추가하여 최신 상태로 업데이트
-                        ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
-                        if ticker_daily_data is None:
-                            print(f"  - {name}: 현재 데이터 업데이트 실패")
-                            continue
-
-                        # ticker_daily_data에서 현재 가격 가져오기 (마지막 행의 close 값)
-                        current_price = ticker_daily_data['close'].iloc[-1]
-
-                        # QuantStrategy 객체 생성하여 이평선 계산
-                        quant = QuantStrategy(ticker, name, ticker_daily_data)
-
-                        # 조건 검사
-                        all_conditions_met = True
-                        for condition in conditions:
-                            if not self._check_condition(condition, current_price, quant):
-                                all_conditions_met = False
-                                print(f"  - 조건 불만족: {condition}")
-                                break
-                            else:
-                                print(f"  - 조건 만족: {condition}")
-
-                        if all_conditions_met:
-                            naver_url = self._get_naver_finance_url(ticker)
-                            matching_stocks.append((ticker, name, naver_url))
-                            print(f"  ✅ {name}: 모든 조건 만족!")
-
-                    except Exception as e:
-                        print(f"  - {name}: 데이터 처리 중 오류 발생 - {str(e)}")
-                        continue
-
-                    # API 호출 제한을 위한 대기
-                    time.sleep(0.5)
-
+                    conditions_map[ticker] = conditions
         except Exception as e:
             print(f"CSV 파일 읽기 오류: {str(e)}")
             return []
+
+        if not tickers_to_monitor:
+            return []
+
+        # 모든 종목의 데이터를 한번에 가져오기
+        db = StockDB()
+        end_date = datetime.now().date()
+        # 모든 종목의 첫 날짜를 조회해서 가장 오래된 날짜를 start_date로 설정
+        first_dates = [db.get_stock_first_date(ticker) for ticker, _ in tickers_to_monitor]
+        start_date = min(d for d in first_dates if d is not None).strftime("%Y%m%d")
+
+        all_stock_data = db.get_stock_data([ticker for ticker, _ in tickers_to_monitor], start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+
+        if not all_stock_data:
+            print("DB에서 주식 데이터를 가져올 수 없습니다.")
+            return []
+
+        data_df = self._convert_db_to_df(all_stock_data)
+
+        for ticker, name in tickers_to_monitor:
+            print(f"\n{name}({ticker}) 조건 확인 중...")
+            conditions = conditions_map.get(ticker, [])
+            if not conditions:
+                print(f"  - {name}: 조건이 없습니다.")
+                continue
+
+            try:
+                ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+
+                if len(ticker_daily_data) < 60:
+                    print(f"  - {name}: 데이터가 부족합니다. ({len(ticker_daily_data)}일)")
+                    continue
+
+                # 현재 데이터를 추가하여 최신 상태로 업데이트
+                ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+                if ticker_daily_data is None:
+                    print(f"  - {name}: 현재 데이터 업데이트 실패")
+                    continue
+
+                current_price = ticker_daily_data['close'].iloc[-1]
+                quant = QuantStrategy(ticker, name, ticker_daily_data)
+
+                all_conditions_met = True
+                for condition in conditions:
+                    if not self._check_condition(condition, current_price, quant):
+                        all_conditions_met = False
+                        print(f"  - 조건 불만족: {condition}")
+                        break
+                    else:
+                        print(f"  - 조건 만족: {condition}")
+
+                if all_conditions_met:
+                    naver_url = self._get_naver_finance_url(ticker)
+                    matching_stocks.append((ticker, name, naver_url))
+                    print(f"  ✅ {name}: 모든 조건 만족!")
+
+            except Exception as e:
+                print(f"  - {name}: 데이터 처리 중 오류 발생 - {str(e)}")
+                continue
+
+            time.sleep(0.5)
 
         return matching_stocks
 
@@ -1581,51 +1577,51 @@ class MarketTrend:
             if option == '1':
                 await send_image_func(self.market_index_pbr_trend("KOSPI"))
                 await send_image_func(self.market_index_pbr_trend("KOSDAQ"))
-                print("KOSPI/KOSDAQ 시장 추세 확인 완료")
+                print("KOSPI/KOSDAQ 시장 추세 확인 완료\n")
             elif option == '2':
                 await send_image_func(self.foreign_net_buying_amount())
                 await send_image_func(self.future_index_trend())
-                print("외국인 선현물 순매수 확인 완료")
+                print("외국인 선현물 순매수 확인 완료\n")
             elif option == '3':
                 end_date = datetime.now().strftime("%Y%m%d")
                 start_date = (datetime.now() - timedelta(days=30)).strftime("%Y%m%d")
                 await send_image_func(self.plot_kospi200_top50_trend(start_date, end_date))
-                print("KOSPI200 시가총액 추이 확인 완료")
+                print("KOSPI200 시가총액 추이 확인 완료\n")
             elif option == '4':
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
                 tele_msg += self._get_high_volume_stocks_message(kospi_tickers, "KOSPI")
                 tele_msg += "\n"
                 tele_msg += self._get_high_volume_stocks_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
-                print("\n고거래량 종목 확인 완료")
+                print("고거래량 종목 확인 완료")
             elif option == '5': # TODO
                 csv_file = self.calculate_roce_for_stocks(all_tickers)
-                print(f"ROCE 데이터가 {csv_file}에 저장되었습니다.")
+                print(f"ROCE 데이터가 {csv_file}에 저장되었습니다.\n")
             elif option == '6':
                 tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
                 tele_msg += self._get_weekly_bullish_alignment_message(kospi_tickers, "KOSPI")
                 tele_msg += "\n"
                 tele_msg += self._get_weekly_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
-                print("\n주봉 이평선 정배열 종목 확인 완료")
+                print("주봉 이평선 정배열 종목 확인 완료\n")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
                 tele_msg += "\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
-                print("\n외국인과 기관의 3일 연속 순매수 종목 확인 완료")
+                print("외국인과 기관의 3일 연속 순매수 종목 확인 완료\n")
             elif option == '9':
                 img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
                 await send_image_func(img)
-                print("KOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료")
+                print("KOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료\n")
             elif option == '10':
                 tele_msg = "💰 오늘 52주 신고가 종목 💰\n"
                 tele_msg += self._get_52_week_high_stocks_message(kospi_tickers, "KOSPI")
                 tele_msg += "\n"
                 tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
-                print("\n오늘 52주 신고가 종목 확인 완료")
+                print("오늘 52주 신고가 종목 확인 완료\n")
             elif option == '11':
                 end_date = datetime.now().strftime("%Y%m%d")
                 start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
@@ -1639,7 +1635,7 @@ class MarketTrend:
                     for ticker, name, url in matching_stocks:
                         tele_msg += f"{name}({ticker}) {url}\n"
                     await send_message_func(tele_msg)
-                    print(f"조건을 만족하는 {len(matching_stocks)}개 종목을 텔레그램으로 전송했습니다.")
+                    print(f"조건을 만족하는 {len(matching_stocks)}개 종목을 텔레그램으로 전송했습니다.\n")
                 else:
                     print("조건을 만족하는 종목이 없습니다.")
                     await send_message_func("🎯 조건을 만족하는 종목이 없습니다.")
@@ -1647,9 +1643,9 @@ class MarketTrend:
                 months = 3
                 img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=months)
                 await send_image_func(img)
-                print(f"KOSPI200 종목중에서 {months}개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료")
+                print(f"KOSPI200 종목중에서 {months}개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료\n")
             elif option == '14':
-                print("주요 산업 ETF 수익률 분석을 시작합니다...")
+                print("주요 산업 ETF 수익률 분석을 시작합니다...\n")
                 img = self.analyze_etf_profit_trend()
                 if img:
                     await send_image_func(img)
@@ -1658,16 +1654,16 @@ class MarketTrend:
                     print("ETF 수익률 분석 실패")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
-                print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.")
+                print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
             elif option == 'a':
                 await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func)
-                print("모든 시장 추세 확인 완료")
+                print("모든 시장 추세 확인 완료\n")
 
             elif option == 'q':
-                print("시장 추세 확인 종료.")
+                print("시장 추세 확인 종료.\n")
                 break
             else:
-                print("잘못된 입력입니다. 다시 시도하세요.")
+                print("잘못된 입력입니다. 다시 시도하세요.\n")
 
     async def check_all_market_trends(self,
                                      kospi_tickers: List[Tuple[str, str]],
