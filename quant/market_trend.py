@@ -1816,8 +1816,6 @@ class MarketTrend:
         db.close()
         data_df = self._convert_db_to_df(stock_data)
 
-        high_volume_stocks = []
-
         for i, (etf_name, etf_code) in enumerate(etf_list):
             try:
                 # ETF별 데이터 필터링
