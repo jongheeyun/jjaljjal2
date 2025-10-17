@@ -56,11 +56,11 @@ class JjalJjalE:
         total_stocks = len(self.all_tickers)
         for idx, (ticker, name) in enumerate(self.all_tickers, 1):
             progress = (idx / total_stocks) * 100
-            print(f"주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}")
+            print(f"\r주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}")
             price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
             self.db.store_stock_data(price_data)
         self.db.close()
-        print("최근 주식 정보가 업데이트되었습니다.")
+        print("\r최근 주식 정보가 업데이트되었습니다.")
 
     def display_account_info(self):
         """
@@ -100,8 +100,6 @@ class JjalJjalE:
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
         trend_stock_candidates = self.screener.get_trend_stock_candidates()
-        #kospi_tickers = self.screener.get_n_kospi200_tickers(50)
-        #kosdaq_tickers = self.screener.get_n_kosdaq150_tickers(10)
         sel_tickers_and_names = trend_stock_candidates
         sel_tickers_and_names = [list(t) for t in set(tuple(item) for item in sel_tickers_and_names)] # 중복 제거
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
@@ -258,9 +256,9 @@ class JjalJjalE:
                 tele_msg += f"{name} {url}\n"
             await self._send_telegram_message(tele_msg)
         # 19시가 아니면 10분씩 sleep 하고 19시가 되면 시장 추세 확인
-        while datetime.now().hour < 19:
+        while datetime.now().hour < 17:
             sleep(600)
-        if datetime.now().hour >= 19:
+        if datetime.now().hour >= 17:
             await self.check_all_market_trends()
 
 

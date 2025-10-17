@@ -901,8 +901,10 @@ class MarketTrend:
         ticker_list = [ticker for ticker, _ in tickers]
 
         db = StockDB()
-        end_date_dt = datetime.now().date()
-        start_date_dt = end_date_dt - timedelta(days=400) # 1년 전 데이터
+        today = datetime.now().date()
+        # 52주 최고가 계산을 위해 어제까지의 데이터를 조회합니다.
+        end_date_dt = today - timedelta(days=1)
+        start_date_dt = end_date_dt - timedelta(days=365) # 1년 전 데이터
         stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
@@ -914,7 +916,7 @@ class MarketTrend:
             if ticker_df.empty:
                 continue
 
-            # 종가 중에서 52주 최고가 계산
+            # 어제까지의 종가 중에서 52주 최고가 계산
             high_52wk = ticker_df['close'].dropna().max()
             if pd.isna(high_52wk): # 모든 'close' 값이 NaN인 경우
                 continue
@@ -1621,12 +1623,12 @@ class MarketTrend:
                 tele_msg += "\n"
                 tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
-                print("오늘 52주 신고가 종목 확인 완료\n")
+                print("\n오늘 52주 신고가 종목 확인 완료\n")
             elif option == '11':
                 end_date = datetime.now().strftime("%Y%m%d")
                 start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
                 await send_image_func(self.market_credit_trend(start_date, end_date))
-                print("시장 신용융자 추이 확인 완료")
+                print("\n시장 신용융자 추이 확인 완료")
             elif option == '12':
                 print("종목 조건 모니터링을 시작합니다...")
                 matching_stocks = self.monitor_stock_conditions()
