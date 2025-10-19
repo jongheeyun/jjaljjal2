@@ -178,14 +178,11 @@ class MarketTrend:
         return daily_bullish_stocks
 
 
-    def market_credit_trend(self, start_date: str, end_date: str) -> str:
+    def market_credit_trend(self) -> str:
         """
         시장 신용융자 추이를 PNG로 저장하고 파일 경로를 반환하는 함수
         KOSPI, KOSDAQ 신용융자 추이를 그래프로 그립니다. (왼쪽 y축: 코스피와 코스닥 융자금액)
         KOSPI 지수를 오른쪽 y축에 그립니다.
-        args:
-            start_date: 시작 날짜 (ex: 20240101)
-            end_date: 종료 날짜 (ex: 20250101)
         """
         image_path = "market_credit_trend.png"
 
@@ -196,25 +193,16 @@ class MarketTrend:
             credit_df.set_index('날짜', inplace=True)
 
             # 쉼표 제거 및 숫자형으로 변환 (백만원 -> 억원)
+            credit_df['전체'] = credit_df['전체'].str.replace(',', '').astype(float) / 100
             credit_df['코스피'] = credit_df['코스피'].str.replace(',', '').astype(float) / 100
             credit_df['코스닥'] = credit_df['코스닥'].str.replace(',', '').astype(float) / 100
             credit_df.sort_index(inplace=True)
 
-            # end_date와 credit_trend.csv의 마지막 날짜 중 작은 쪽 선택
-            csv_end_date = credit_df.index.max()
-            arg_end_date = pd.to_datetime(end_date, format='%Y%m%d')
-            final_end_date = min(csv_end_date, arg_end_date)
-            end_date = final_end_date.strftime('%Y%m%d')
-
-            # 날짜 필터링
-            start_date_dt = pd.to_datetime(start_date, format='%Y%m%d')
-            credit_df = credit_df.loc[start_date_dt:final_end_date]
-
+            # start_date와 end_date를 credit_df의 최소/최대 날짜로 설정
+            start_date = credit_df.index.min().strftime('%Y%m%d')
+            end_date = credit_df.index.max().strftime('%Y%m%d')
         except FileNotFoundError:
             print("credit_trend.csv 파일을 찾을 수 없습니다.")
-            return None
-        except Exception as e:
-            print(f"데이터 처리 중 오류 발생: {e}")
             return None
 
         # KOSPI 지수 데이터 가져오기
@@ -1607,9 +1595,7 @@ class MarketTrend:
                 await send_message_func(tele_msg)
                 print("\n오늘 52주 신고가 종목 확인 완료\n")
             elif option == '11':
-                end_date = datetime.now().strftime("%Y%m%d")
-                start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
-                await send_image_func(self.market_credit_trend(start_date, end_date))
+                await send_image_func(self.market_credit_trend())
                 print("\n시장 신용융자 추이 확인 완료")
             elif option == '12':
                 print("종목 조건 모니터링을 시작합니다...")
@@ -1696,9 +1682,7 @@ class MarketTrend:
         print("\n오늘 52주 신고가 종목 확인 완료")
 
         tele_msg = "💰 시장 신용융자 추이 💰\n"
-        end_date = datetime.now().strftime("%Y%m%d")
-        start_date = (datetime.now() - timedelta(days=365)).strftime("%Y%m%d")
-        await send_image_func(self.market_credit_trend(start_date, end_date))
+        await send_image_func(self.market_credit_trend())
         await asyncio.sleep(1)
         print("시장 신용융자 추이 확인 완료")
 

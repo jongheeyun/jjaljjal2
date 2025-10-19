@@ -67,9 +67,9 @@ class JjalJjalE:
         계좌 정보를 출력하는 함수
         """
         account_info = self.ls_openapi.get_account_balance()
-        print(f"\n[계좌 정보]")
+        print("\n[계좌 정보]")
         print(f"◼︎ 계좌번호: {account_info['account_number']}")
-        print(f"◼︎ 보유 종목")
+        print("◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
         if not holdings:
             print("보유 종목조회이 없습니다.")
@@ -221,7 +221,7 @@ class JjalJjalE:
                             await self._print_logger_telegram(f"{func_name} 매도 {name} ERROR 매도 실패!")
 
                 # 매수 시작하기 전에 보유 종목 업데이트
-                if __is_buy_time__() and is_update_holdings_at_buy_time == False:
+                if __is_buy_time__() and not is_update_holdings_at_buy_time:
                     holdings = self.ls_openapi.get_holding_stocks()
                     is_update_holdings_at_buy_time = True
                     sleep(1)
@@ -244,7 +244,7 @@ class JjalJjalE:
         await self._print_logger_telegram(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
         # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수, 수익 종목 수)
-        with open("daily_profit_amount.csv", "a") as f:
+        with open("daily_profit_amount.csv", "a", encoding="utf-8") as f:
             f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks},{num_profit_stocks}\n")
         
         # 보유 종목이 있다면 보유 종목의 네이버 증권 페이지 링크 전송
@@ -354,12 +354,12 @@ class JjalJjalE:
         sell_result = self.ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
         if not sell_result:
             print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_result}")
-            self.logger.error(f"{func_name} {ticker} sell_result is invalid: {sell_result}")
+            self.logger.error("%s %s sell_result is invalid: %s", func_name, ticker, sell_result)
             # 매도 실패 시 보유 종목 정보 업데이트
             holdings = self.ls_openapi.get_holding_stocks()
             return None
         print(f"{func_name} {ticker} sell order: {sell_result}")
-        self.logger.info(f"{func_name} {ticker} sell order: {sell_result}")
+        self.logger.info("%s %s sell order: %s", func_name, ticker, sell_result)
 
         # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에서 삭제
         sell_order_status = None
@@ -367,7 +367,7 @@ class JjalJjalE:
             sleep(2)
             sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="1", sortgb="1", ord_no="")
             print(f"{func_name} {ticker} check sell order status: {sell_order_status}")
-            self.logger.info(f"{func_name} {ticker} check sell order status: {sell_order_status}")
+            self.logger.info("%s %s check sell order status: %s", func_name, ticker, sell_order_status)
             if 'ordrem' in sell_order_status and sell_order_status['ordrem'] == 0:
                 break
 
@@ -379,8 +379,10 @@ class JjalJjalE:
         profit_rate = (profit_amount / (buy_price * buy_quantity)) * 100
         name = holdings[ticker]['name']
         del holdings[ticker]
-        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
-        self.logger.info(f"{func_name} SELL {ticker} {name} 수익금: {profit_amount:,.0f}원 수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
+        print(f"{func_name} \033[94m[SELL]\033[0m {ticker} {name} 수익금: {profit_amount:,.0f}원 "
+              f"수익률: {profit_rate:.1f}% 보유종목 수: {len(holdings)}")
+        self.logger.info("%s SELL %s %s 수익금: %.0f원 수익률: %.1f%% 보유종목 수: %d", 
+                        func_name, ticker, name, profit_amount, profit_rate, len(holdings))
         return profit_amount, profit_rate
 
     def _execute_buy(self, ticker: str, name: str, curr_price: float) -> bool:

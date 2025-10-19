@@ -1,0 +1,25 @@
+[MASTER]
+# Missing docstring 관련 경고 비활성화
+disable=missing-docstring,import-outside-toplevel
+
+[IMPORTS]
+# Import 그룹화 관련 경고 비활성화
+disable=wrong-import-order,ungrouped-imports
+
+[DESIGN]
+# 모듈 길이 제한 늘리기
+max-locals=20
+max-args=10
+max-branches=15
+max-statements=60
+max-attributes=15
+max-public-methods=25
+max-bool-expr=6
+max-line-length=120
+
+[FORMAT]
+# 모듈 최대 라인 수 늘리기
+max-module-lines=3000
+
+# 또는 특정 패턴만 비활성화하려면:
+# disable=missing-function-docstring,missing-class-docstring,missing-module-docstring
