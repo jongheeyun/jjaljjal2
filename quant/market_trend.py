@@ -739,10 +739,10 @@ class MarketTrend:
                     current_data = period_df.loc[period_df.index == date]
                     if not current_data.empty:
                         current_price = current_data['close'].iloc[0]
-                        print(f"\n{ticker} {date.strftime('%Y-%m-%d')} 현재가: {current_price}, {months}개월 평균: {month_avg}")
                         if current_price < month_avg:
                             count += 1
                 except Exception as e:
+                    print(f"Error: {e}")
                     continue
             if count > 0:  # 유효한 데이터가 있는 경우만 추가
                 daily_counts.append(count)
@@ -761,7 +761,7 @@ class MarketTrend:
 
         # 막대 그래프 (지정한 개월수 평균 대비 낮은 종목 수)
         last_date_str = valid_dates[-1].strftime('%Y.%m.%d') if valid_dates else ''
-        bars = ax1.bar(valid_dates, daily_counts, alpha=0.6, color='skyblue',
+        ax1.bar(valid_dates, daily_counts, alpha=0.6, color='skyblue',
                       label=f'{months}개월 평균 대비 현재가가 낮은 종목 수 ({last_date_str})')
         ax1.set_xlabel('날짜')
         ax1.set_ylabel('종목 수', color='blue')
@@ -775,7 +775,7 @@ class MarketTrend:
         kospi_filtered = kospi200_data[kospi200_data.index >= chart_start_date]
 
         # 선 그래프 (KOSPI200 지수)
-        line = ax2.plot(kospi_filtered.index, kospi_filtered['종가'], color='red', linewidth=2,
+        ax2.plot(kospi_filtered.index, kospi_filtered['종가'], color='red', linewidth=2,
                        label='KOSPI200 지수')
         ax2.set_ylabel('KOSPI200 지수', color='red')
         ax2.tick_params(axis='y', labelcolor='red')
@@ -989,7 +989,7 @@ class MarketTrend:
         kosdaq_df = __get_foreign_net_buying__("KOSDAQ")
 
         # 그래프 그리기
-        fig, axes = plt.subplots(nrows=2, ncols=1, figsize=(17, 12))
+        _, axes = plt.subplots(nrows=2, ncols=1, figsize=(17, 12))
 
         # 첫 번째 그래프: KOSPI 외국인 순매수
 
