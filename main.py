@@ -40,8 +40,8 @@ class JjalJjalE:
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.etf_tickers = self.screener.get_etf_all_tickers()
         self.all_tickers = self.kosdaq_tickers + self.kospi_tickers + self.etf_tickers
-        self.amount_per_stock = 300000
-        self.max_num_buy_stocks = 5 
+        self.amount_per_stock = 1000000 # 종목당 투자 금액
+        self.max_num_buy_stocks = 10 # 최대 매수 종목 수
 
     ######################################################
     # Public Methods
