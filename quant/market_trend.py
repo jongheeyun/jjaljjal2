@@ -1762,15 +1762,7 @@ class MarketTrend:
             
         today = today_date.strftime("%Y%m%d")
 
-        # 기간별 계산용 날짜
-        periods = {
-            '1D': (today_date - timedelta(days=1)).strftime("%Y%m%d"),
-            '1W': (today_date - timedelta(weeks=1)).strftime("%Y%m%d"),
-            '1M': (today_date - timedelta(days=30)).strftime("%Y%m%d"),
-            '3M': (today_date - timedelta(days=90)).strftime("%Y%m%d"),
-            '6M': (today_date - timedelta(days=180)).strftime("%Y%m%d"),
-            '1Y': (today_date - timedelta(days=365)).strftime("%Y%m%d")
-        }
+
 
         print(f"{len(etf_list)}개 ETF 수익률 분석 중...")
 
@@ -1778,78 +1770,62 @@ class MarketTrend:
 
         # DB에서 ETF 종목 데이터를 조회하고 DataFrame으로 변환
         db = StockDB()
-        end_date = datetime.now().date()
-        start_date = (end_date - timedelta(days=400)).strftime("%Y%m%d")
-        stock_data = db.get_stock_data(etf_codes, start_date, end_date.strftime("%Y%m%d"))
+        db_end_date = datetime.now()
+        db_start_date = (db_end_date - timedelta(days=400)).strftime("%Y%m%d") # 2년치 데이터 조회
+        stock_data = db.get_stock_data(etf_codes, db_start_date, db_end_date.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
 
+        # 기간별 계산 (거래일 기준)
+        periods = {
+            '1D': 1, '1W': 5, '1M': 20, '3M': 60, '6M': 120, '9M': 180, '1Y': 240 
+        }
+
         for i, (etf_name, etf_code) in enumerate(etf_list):
-            try:
-                # ETF별 데이터 필터링
-                etf_data = data_df[data_df['ticker'] == etf_code]
-                if etf_data.empty:
-                    print(f"    WARNING: {etf_name} 데이터를 찾을 수 없음")
-                    continue
-
-                # 현재가를 조회
-                time.sleep(0.2)
-                current_stock_data = self.ls_openapi.get_current_stock_data(etf_code)
-                if not current_stock_data or 'price' not in current_stock_data:
-                    print(f"Warning: {etf_name}({etf_code}) 현재 주가 정보를 가져올 수 없습니다.")
-                    continue
-                current_price = current_stock_data['price']
-
-                # 각 기간별 수익률 계산 (종목코드를 이름에 포함)
-                etf_display_name = f"{etf_name} ({etf_code})"
-                row_data = [etf_display_name]
-
-                for period_name, past_date in periods.items():
-                    try:
-                        # 해당 날짜 이후의 가장 가까운 데이터 찾기 (문자열 비교로 효율성 향상)
-                        past_data = etf_data[etf_data.index.strftime('%Y%m%d') >= past_date]
-
-                        if not past_data.empty:
-                            past_price = past_data['close'].iloc[0]  # 가장 과거 데이터
-                            if past_price > 0:
-                                return_rate = ((current_price - past_price) / past_price) * 100
-                                row_data.append(f"{return_rate:.1f}%")
-                            else:
-                                row_data.append("N/A")
-                        else:
-                            row_data.append("N/A")
-                    except Exception as e:  # pylint: disable=broad-except
-                        print(f"    WARNING: {period_name} 데이터 조회 실패: {e}")
-                        row_data.append("N/A")
-
-                results.append(row_data)
-
-            except Exception as e:  # pylint: disable=broad-except
-                print(f"    ERROR: {etf_name} 분석 실패: {e}")
+            # 현재가를 조회
+            time.sleep(0.3)
+            current_stock_data = self.ls_openapi.get_current_stock_data(etf_code)
+            if not current_stock_data or 'price' not in current_stock_data:
+                print(f"Warning: {etf_name}({etf_code}) 현재 주가 정보를 가져올 수 없습니다.")
                 continue
+            current_price = current_stock_data['price']
+            
+            # ETF별 데이터 필터링
+            etf_data = data_df[data_df['ticker'] == etf_code]
 
+            # 각 기간별 수익률 계산 (종목코드를 이름에 포함)
+            etf_display_name = f"{etf_name} ({etf_code})"
+            row_data = [etf_display_name]
+
+            for period_name, days_ago in periods.items():
+                # 데이터가 충분한지 확인
+                if len(etf_data) >= days_ago:
+                    # N번째 이전 거래일의 종가
+                    past_price = etf_data['close'].iloc[-days_ago]
+                    return_rate = ((current_price - past_price) / past_price) * 100
+                    row_data.append(f"{return_rate:.1f}%")
+                else:
+                    row_data.append("N/A")
+            results.append(row_data)
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(etf_list) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
-
-            # 각 ETF 처리 후 대기
-            time.sleep(0.2)
-
-        if not results:
-            print("분석된 ETF가 없습니다.")
-            return None
 
         # 테이블 이미지 생성
         # 컬럼 헤더 (현재가 제거, 분석 시간 포함)
         analysis_time = today_date.strftime('%Y-%m-%d')
         
         # 각 기간별 날짜를 헤더에 포함 (두 줄로 표시)
+        unique_dates = sorted(data_df.index.unique())
         period_labels = []
-        for period_name, period_date_str in periods.items():
-            # YYYYMMDD 형식을 YYYY-MM-DD로 변환
-            formatted_date = f"{period_date_str[:4]}-{period_date_str[4:6]}-{period_date_str[6:8]}"
-            period_labels.append(f'{period_name}\n({formatted_date})')
-        
+        for period_name, days_ago in periods.items():
+            if len(unique_dates) >= days_ago:
+                # 실제 사용된 과거 데이터의 날짜를 가져옴
+                past_date = unique_dates[-days_ago].strftime('%Y-%m-%d')
+                period_labels.append(f'{period_name}\n({past_date})')
+            else:
+                period_labels.append(f'{period_name}\n(N/A)')
+
         headers = [f'ETF명\n({analysis_time})'] + period_labels
 
         # 이미지 크기 설정 (테이블에 맞게 조정)
@@ -1879,11 +1855,12 @@ class MarketTrend:
         header_color = '#4472C4'
         row_colors = ['#F2F2F2', '#FFFFFF']
 
+        col_widths = [0.35] + [0.11] * len(periods)
         # 테이블 그리기
         table = ax.table(cellText=table_data,
                         cellLoc='center',
                         loc='center',
-                        colWidths=[0.35, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11])
+                        colWidths=col_widths)
 
         # ETF명 컬럼을 왼쪽 정렬로 설정
         for i in range(len(table_data)):
