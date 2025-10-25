@@ -408,6 +408,141 @@ class LSSecurityOpenAPI:
             raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.") from e
 
 
+    def get_investor_trade_trends2(self, shcode: str, fromdate: str, todate: str, volvalgb: str, msmdgb: str, nujukgb: str, marketgb: str) -> dict:
+        """
+        외국인 및 기관의 종목별 거래현황을 조회한다. (실시간정보 아님)
+            - shcode: 종목코드
+            - fromdate: 조회시작일자 (YYYYMMDD)
+            - todate: 조회종료일자 (YYYYMMDD)
+            - volvalgb: 금액수량구분("0":금액, "1":수량, "2":단가)
+            - msmdgb: 매수매도구분("0":순매수, "1":매수, "2":매도)
+            - nujukgb: 누적구분("0":일간, "1":누적)
+            - marketgb: 거래소구분코드("K": KRX, "N": NXT, "U":통합)
+        Method:	POST
+            Domain:	https://openapi.ls-sec.co.kr:8080
+            URL:	/stock/frgr-itt
+            Format:	JSON
+            Content-Type:	application/json; charset=UTF-8
+
+        Request Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	LS증권 제공 API를 호출하기 위한 Request Body 데이터 포맷으로 "application/json; charset=utf-8 설정"
+            authorization	접근토큰	String	Y	1000	OAuth 토큰이 필요한 API 경우 발급한 Access Token을 설정하기 위한 Request Heaeder Parameter
+            tr_cd	거래 CD	String	Y	10	LS증권 거래코드
+            tr_cont	연속 거래 여부	String	Y	1	연속거래 여부. Y:연속, N:비연속
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+            mac_address	MAC 주소	String	Y	12	법인인 경우 필수 세팅
+        Request Body
+            Element	한글명	type	Required	Length	Description
+            t1702InBlock	t1702InBlock	Object	Y	-	
+            -shcode	종목코드	String	Y	6	
+            -fromdt	시작일자	String	Y	8	
+            -todt	종료일자	String	Y	8	t1702OutBlock1.date <= t1702InBlock.todt
+            -volvalgb	금액수량구분(0:금액, 1:수량, 2:단가)	String	Y	1	
+            -msmdgb	매수매도구분(0:순매수, 1:매수, 2:매도)	String	Y	1	
+            -gubun	누적구분(0:일간, 1:누적)	String	Y	1	
+            -exchgubun	거래소구분코드	String	Y	1	(K: KRX, N: NXT, U:통합)
+        Response Header
+            Element	한글명	type	Required	Length	Description
+            content-type	컨텐츠타입	String	Y	100	LS증권 제공 API를 호출하기 위한 Request Body 데이터 포맷으로 "application/json; charset=utf-8 설정"
+            tr_cd	거래 CD	String	Y	10	LS증권 거래코드
+            tr_cont	연속 거래 여부	String	Y	1	연속거래 여부 (Y:연속, N:비연속)
+            tr_cont_key	연속 거래 Key	String	Y	18	연속일 경우 그전에 내려온 연속키 값 올림
+        Response Body
+            Element	한글명	type	Required	Length	Description
+            t1702OutBlock1	t1702OutBlock1	Object Array	Y	-	
+            -date	일자	String	Y	8	
+            -close	종가	Number	Y	8	
+            -sign	전일대비구분	String	Y	1	
+            -change	전일대비	Number	Y	8	
+            -diff	등락율	Number	Y	6.2	
+            -volume	누적거래량	Number	Y	12	
+            -tjj0000	사모펀드	Number	Y	12	
+            -tjj0001	증권	Number	Y	12	
+            -tjj0002	보험	Number	Y	12	
+            -tjj0003	투신	Number	Y	12	
+            -tjj0004	은행	Number	Y	12	
+            -tjj0005	종금	Number	Y	12	
+            -tjj0006	기금	Number	Y	12	
+            -tjj0007	기타법인	Number	Y	12	
+            -tjj0008	개인	Number	Y	12	
+            -tjj0009	등록외국인	Number	Y	12	
+            -tjj0010	미등록외국인	Number	Y	12	
+            -tjj0011	국가외	Number	Y	12	
+            -tjj0018	기관	Number	Y	12	
+            -tjj0016	외인계(등록+미등록)	Number	Y	12	
+            -amt0017	기타계(기타+국가)	Number	Y	12	
+            -value	거래대금	Number	Y	12	
+
+        """
+        func_name = inspect.currentframe().f_code.co_name
+        try:
+            # API 엔드포인트 설정
+            path = "/stock/frgr-itt"
+            url = f"{self.config['base_url']}/{path}"
+
+            # 요청 헤더 설정
+            headers = {
+                "content-type": "application/json; charset=utf-8",
+                "authorization": f"Bearer {self.token_info['access_token']}",
+                "tr_cd": "t1702",
+                "tr_cont": "N", # 연속 조회를 지원하지만, 우선 비연속으로 구현
+                "tr_cont_key": "",
+                "mac_address": ""
+            }
+
+            # 요청 바디 설정
+            request_body = {
+                "t1702InBlock": {
+                    "shcode": shcode,
+                    "fromdt": fromdate,
+                    "todt": todate,
+                    "volvalgb": volvalgb,
+                    "msmdgb": msmdgb,
+                    "gubun": nujukgb, # API 문서상 필드명은 'gubun'
+                    "exchgubun": marketgb # API 문서상 필드명은 'exchgubun'
+                }
+            }
+
+            # POST 요청 전송
+            response = requests.post(
+                url=url,
+                headers=headers,
+                json=request_body,
+                timeout=10
+            )
+
+            # 응답 처리
+            if response.status_code == 200:
+                data = response.json()
+                trade_trends = {}
+                if 't1702OutBlock1' in data:
+                    for item in data['t1702OutBlock1']:
+                        trade_trends[item['date']] = {
+                            'close': item.get('close'),
+                            'sign': item.get('sign'),
+                            'change': item.get('change'),
+                            'diff': item.get('diff'),
+                            'volume': item.get('volume'),
+                            'private_fund': item.get('tjj0000'),
+                            'securities': item.get('tjj0001'),
+                            'insurance': item.get('tjj0002'),
+                            'investment_trust': item.get('tjj0003'),
+                            'bank': item.get('tjj0004'),
+                            'pension_fund': item.get('tjj0006'),
+                            'institution': item.get('tjj0018'),
+                            'foreign': item.get('tjj0009'),
+                            'individual': item.get('tjj0008')
+                        }
+                return trade_trends
+            else:
+                self.logger.error(f"{func_name} API 응답 오류: {response.status_code} - {response.text}")
+                return {}
+        except Exception as e:
+            self.logger.error(f"{func_name} 종목별 거래현황 조회 중 오류 발생: {str(e)}")
+            return {}
+        
+
     def get_investor_trade_trends(self, market, qty_amnt, time_day, cnt) -> dict:
         """
         투자자별 매매 (주식, 선물, 옵션) 데이터 조회
@@ -715,6 +850,12 @@ class LSSecurityOpenAPI:
             self.logger.error(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
         return {}
 
+
+
+
+
+
+
     def get_historical_stock_data(self, ticker: str, name: str, cnt: int) -> dict[str, (str, float)]:
         """
         지난 5년 동안의 주가 데이터를 DB에 저장하는 메서드
@@ -938,3 +1079,35 @@ def test_get_historical_stock_data():
     # 삼성전자의 최근 하루치 데이터 조회
     price_data = ls_security_openapi.get_historical_stock_data(ticker="005930", name="삼성전자", cnt=1)
     print(price_data)
+
+def test_get_investor_trade_trends2():
+    from datetime import datetime, timedelta
+    import pandas as pd
+
+    ls_security_openapi = LSSecurityOpenAPI()
+    
+    # 조회 기간 설정 (최근 10일)
+    today = datetime.now()
+    ten_days_ago = today - timedelta(days=10)
+    fromdate_str = ten_days_ago.strftime('%Y%m%d')
+    todate_str = today.strftime('%Y%m%d')
+
+    print(f"삼성전자(005930) 투자자별 매매 동향 조회 (기간: {fromdate_str} ~ {todate_str})")
+
+    trade_trends = ls_security_openapi.get_investor_trade_trends2(
+        shcode="005930",      # 종목코드: 삼성전자
+        fromdate=fromdate_str, # 조회시작일자
+        todate=todate_str,     # 조회종료일자
+        volvalgb="0",          # 금액수량구분: "0"(금액)
+        msmdgb="0",            # 매수매도구분: "0"(순매수)
+        nujukgb="0",           # 누적구분: "0"(일간)
+        marketgb="K"           # 거래소구분코드: "K"(KRX)
+    )
+    if trade_trends:
+        df = pd.DataFrame.from_dict(trade_trends, orient='index')
+        print(df[['close', 'foreign', 'institution', 'individual']])
+    else:
+        print("데이터를 가져오지 못했습니다.")
+
+if __name__ == "__main__":
+    test_get_investor_trade_trends2()
