@@ -1548,6 +1548,7 @@ class MarketTrend:
             print("14. 주요 산업 ETF 수익률 분석")
             print("15. 최근 5일 외국인 순매수")
             print("16. 외국인 누적 순매수 상위 10")
+            print("17. KOSPI200 시총 하위 30 수익률")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("q. 종료")
@@ -1640,6 +1641,16 @@ class MarketTrend:
                 tele_msg += self._get_top_stocks_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
                 await send_message_func(tele_msg)
                 print("외국인 누적 순매수 상위 종목 확인 완료.\n")
+            elif option == '17':
+                print("KOSPI200/KOSDAQ150 시총 하위 종목 수익률 분석을 시작합니다.\n")
+                img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers, "KOSPI200")
+                if img:
+                    await send_image_func(img)
+                    print("\rKOSPI200 시총 하위 30 수익률 분석 완료.\n")
+                img = self.analyze_marketcap_bottom30_profit_trend(kosdaq_tickers, "KOSDAQ150")
+                if img:
+                    await send_image_func(img)
+                    print("\rKOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
@@ -1735,6 +1746,18 @@ class MarketTrend:
         await send_message_func(tele_msg)
         print("외국인 누적 순매수 상위 종목 확인 완료\n")
 
+        print("KOSPI200 시총 하위 종목 수익률 분석을 시작합니다.\n")
+        bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers)
+        if bottom30_img:
+            await send_image_func(bottom30_img)
+            print("KOSPI200 시총 하위 30 수익률 분석 완료.\n")
+
+        print("KOSDAQ150 시총 하위 종목 수익률 분석을 시작합니다.\n")
+        bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers)
+        if bottom30_img:
+            await send_image_func(bottom30_img)
+            print("KOSPI200 시총 하위 30 수익률 분석 완료.\n")
+
 
     def _plot_profit_trend_table(self, stock_list: List[Tuple[str, str]], data_df: pd.DataFrame, image_path: str, table_title: str):
         """
@@ -1796,7 +1819,10 @@ class MarketTrend:
 
         headers = [f'{table_title}\n({analysis_time})'] + period_labels
 
-        _, ax = plt.subplots(figsize=(12, len(results) * 0.5 + 2))
+        height_per_row = 0.22 # 행의 높이
+
+        # 테이블 그리기
+        _, ax = plt.subplots(figsize=(12, len(results) * height_per_row + 2))
         ax.axis('tight')
         ax.axis('off')
 
@@ -1812,28 +1838,24 @@ class MarketTrend:
         table_data = [headers] + sorted_data
         header_color = '#4472C4'
         row_colors = ['#F2F2F2', '#FFFFFF']
-        col_widths = [0.35] + [0.11] * len(periods)
+        col_widths = [0.38] + [0.115] * len(periods)
 
         table = ax.table(cellText=table_data, cellLoc='center', loc='center', colWidths=col_widths)
 
         for i in range(len(table_data)):
             table[(i, 0)].set_text_props(ha='left')
 
-        table.auto_set_font_size(False)
-        table.set_fontsize(12)
-        table.scale(1.2, 2)
-
         for i in range(len(headers)):
             table[(0, i)].set_facecolor(header_color)
             table[(0, i)].set_text_props(weight='bold', color='white')
-            table[(0, i)].set_height(0.08)
+            table[(0, i)].set_height(0.06)
 
         for row_index in range(1, len(table_data)):
             alternating_row_color = row_colors[(row_index - 1) % 2]
             for column_index in range(len(headers)):
                 table_cell = table[(row_index, column_index)]
                 table_cell.set_facecolor(alternating_row_color)
-                table_cell.set_height(0.06)
+                table_cell.set_height(0.04)
                 if 1 <= column_index < len(headers) and table_data[row_index][column_index] != 'N/A':
                     try:
                         return_rate_value = float(table_data[row_index][column_index].replace('%', ''))
@@ -1841,9 +1863,7 @@ class MarketTrend:
                         table_cell.set_text_props(color=color, weight='bold')
                     except (ValueError, TypeError):
                         pass
-        plt.tight_layout()
-
-        plt.savefig(image_path, dpi=400, bbox_inches='tight', facecolor='white')
+        plt.savefig(image_path, dpi=300, bbox_inches='tight', facecolor='white')
         plt.close()
 
         print(f"\n분석 완료: {len(results)}개 종목")
@@ -1908,10 +1928,62 @@ class MarketTrend:
 
         data_df = self._convert_db_to_df(stock_data)
         image_path = "etf_profit_trend_analysis.png"
-        self._plot_profit_trend_table(etf_list, data_df, image_path, "ETF명")
+        self._plot_profit_trend_table(etf_list, data_df, image_path, "ETF 기간별 수익률")
         return image_path
+
+
+    def analyze_marketcap_bottom30_profit_trend(self, tickers: List[Tuple[str, str]], market_type: str) -> str:
+        """
+        tickers 리스트의 종목 중 시가총액 하위 30개 종목의 기간별 수익률을 테이블로 작성합니다.
+        Args:
+            tickers (List[Tuple[str, str]]): (종목코드, 종목명) 튜플의 리스트
+            market_type (str): "KOSPI200" 또는 "KOSDAQ150" 등 시장 구분용 문자열
+        Returns:
+            str: 생성된 이미지 파일 경로
+        """
+
+        # 한글 폰트 설정
+        self._setup_korean_font()
+
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        # DB에서 데이터 조회
+        db = StockDB()
+        db_end_date = datetime.now()
+        db_start_date = (db_end_date - timedelta(days=400)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(ticker_list, db_start_date, db_end_date.strftime("%Y%m%d"))
+        db.close()
+
+        if not stock_data:
+            print("데이터를 DB에서 가져올 수 없습니다.")
+            return None
+
+        data_df = self._convert_db_to_df(stock_data)
+
+        # 가장 최근 날짜의 데이터로 시가총액 정렬
+        latest_date = data_df.index.max()
+        latest_df = data_df[data_df.index == latest_date]
+
+        # 시가총액(market_cap) 기준으로 내림차순 정렬 후 하위 30개 선택
+        bottom_30_df = latest_df.sort_values(by='market_cap', ascending=True).head(30)
+
+        # (종목명, 종목코드) 형태의 리스트 생성
+        bottom_30_list = list(zip(bottom_30_df['name'], bottom_30_df['ticker']))
+
+        image_path = ""
+        table_title = ""
+        if market_type == "KOSDAQ150":
+            image_path = "kosdaq150_bottom30_profit_trend.png"
+            table_title = "KOSDAQ150 시총 하위 30"
+        else:
+            image_path = "kospi200_bottom30_profit_trend.png"
+            table_title = "KOSPI200 시총 하위 30"
+        self._plot_profit_trend_table(bottom_30_list, data_df, image_path, table_title)
+
+        return image_path
+
     ############################################################################
-    # PRIVATE METHODS
+    # PRIVATE METHODS - 내부에서 호출하는 함수를 여기에서부터 구현
     ############################################################################
 
     def _get_roce_from_fnguide(self, ticker: str) -> List[float]:
