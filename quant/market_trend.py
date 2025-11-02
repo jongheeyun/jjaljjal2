@@ -339,8 +339,8 @@ class MarketTrend:
             return None
 
         image_path = f"{market_type}_pbr.png"
-        # 오늘로부터 3년전
-        start_date = (datetime.now() - timedelta(days=365*3)).strftime("%Y%m%d")
+        # 오늘로부터 2년전
+        start_date = (datetime.now() - timedelta(days=365*2)).strftime("%Y%m%d")
         end_date = datetime.now().strftime("%Y%m%d")
         '''
         ohlvc is DataFrame:
@@ -376,7 +376,7 @@ class MarketTrend:
         ax1.plot(data['날짜'], data['PBR'], label='PBR', color='green')
         # 마지막 그래프 끝에 PBR 값 표시
         ax1.text(data['날짜'].iloc[-1], data['PBR'].iloc[-1], f"{data['PBR'].iloc[-1]:.2f}",
-                fontsize=9, color='green', ha='left', va='center')
+                fontsize=9, color='green', ha='right', va='center')
 
         # data 종가 그래프 (오른쪽 y축)
         ax2 = ax1.twinx()
@@ -386,7 +386,6 @@ class MarketTrend:
         # 마지막 그래프 끝에 종가 값 표시
         ax2.text(data['날짜'].iloc[-1], data['종가'].iloc[-1], f"{int(data['종가'].iloc[-1])}",
                 fontsize=9, color='red', ha='left', va='center')
-
         fig.tight_layout()
 
         title = f'{market_type} PBR Trends ({data["날짜"].iloc[0].strftime("%Y.%m.%d")} - {data["날짜"].iloc[-1].strftime("%Y.%m.%d")})'
@@ -1098,15 +1097,16 @@ class MarketTrend:
         return image_path
 
     
-    def get_investor_trade_trends_top10_by_ticker(self, tickers: List[Tuple[str, str]],
-                                                  fromdate: str, todate: str, who: str) -> List[Tuple[str, str, str]]:
+    def get_investor_trade_trends_top_stocks_by_ticker(self, tickers: List[Tuple[str, str]],
+                                                  fromdate: str, todate: str, who: str, top: int = 20) -> List[Tuple[str, str, str]]:
         """
-        주어진 기간 동안 외국인과 기관의 누적 순매수 금액이 가장 큰 상위 10개 종목을 찾습니다.
+        주어진 기간 동안 외국인과 기관의 누적 순매수 금액이 가장 큰 상위 20개 종목을 찾습니다.
         - Args:
             tickers: 종목코드 리스트
             fromdate: 조회시작일자 (YYYYMMDD)
             todate: 조회종료일자 (YYYYMMDD)
             who: 'foreign' 또는 'institution' (외국인 또는 기관)
+            top: 상위 몇 개 종목을 반환할지 지정 (기본값: 20)
         - Note:
             PyKRX의 get_market_trading_value_by_date()를 사용하여 조회
             get_market_trading_value_by_date()는 지정된 기간 동안의 일자별로 정렬된 (순매수) 거래량을 얻어옵니다.
@@ -1151,13 +1151,13 @@ class MarketTrend:
         # 누적 순매수 금액 기준으로 내림차순 정렬
         cumulative_buys.sort(key=lambda x: x[2], reverse=True)
 
-        # 상위 10개 종목의 (종목명, URL) 리스트 생성
-        top_10_stocks = []
-        for name, ticker, _ in cumulative_buys[:10]: # _는 누적순매수 금액
+        # 상위 종목의 (종목명, URL) 리스트 생성
+        top_stocks = []
+        for name, ticker, _ in cumulative_buys[:top]: # _는 누적순매수 금액
             url = self._get_naver_finance_url(ticker)
-            top_10_stocks.append((name, ticker, url))
+            top_stocks.append((name, ticker, url))
 
-        return top_10_stocks
+        return top_stocks
 
 
     def get_foreign_net_buy_last_5days(self) -> str:
@@ -1514,14 +1514,14 @@ class MarketTrend:
 
         return matching_stocks
 
-    def _get_top10_investor_trend_message(self, tickers: List[Tuple[str, str]],
+    def _get_top_stocks_investor_trend_message(self, tickers: List[Tuple[str, str]],
                                           start_date: str, end_date: str,
-                                          who: str, market_title: str) -> str:
+                                          who: str, market_title: str, top: int = 20) -> str:
         """지정된 기간 동안 투자자(외국인/기관)별 누적 순매수 상위 10개 종목을 찾아 포맷된 메시지를 반환합니다."""
         message = f"\n[{market_title}]\n"
-        top10_stocks = self.get_investor_trade_trends_top10_by_ticker(tickers, start_date, end_date, who)
-        if top10_stocks:
-            for i, (name, ticker, url) in enumerate(top10_stocks):
+        top_stocks = self.get_investor_trade_trends_top_stocks_by_ticker(tickers, start_date, end_date, who, top)
+        if top_stocks:
+            for i, (name, ticker, url) in enumerate(top_stocks):
                 message += f"{ticker} {name} {url}\n"
         else:
             message += "  - 해당 종목 없음\n"
@@ -1733,15 +1733,15 @@ class MarketTrend:
                 await send_message_func(message)
                 print("최근 5일 외국인 순매수 동향 확인 완료\n")
             elif option == '16':
-                print("최근 외국인 누적 순매수 상위 10개 종목 분석 중...\n")
+                print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
                 end_date_dt = datetime.now()
                 start_date_dt = end_date_dt - timedelta(days=10)
                 start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
-                tele_msg = f"💰 외국인 누적 순매수 TOP 10 ({start_date[4:]}~{end_date[4:]})\n"
-                tele_msg += self._get_top10_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
-                tele_msg += self._get_top10_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
+                tele_msg = f"💰 외국인 누적 순매수 상위 종목 ({start_date[4:]}~{end_date[4:]})\n"
+                tele_msg += self._get_top_stocks_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
+                tele_msg += self._get_top_stocks_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
                 await send_message_func(tele_msg)
-                print("외국인 누적 순매수 상위 10개 종목 확인 완료.\n")
+                print("외국인 누적 순매수 상위 종목 확인 완료.\n")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
@@ -1814,10 +1814,11 @@ class MarketTrend:
         await asyncio.sleep(1)
         print("외국인과 기관의 3일 연속 순매수 종목 확인 완료.\n")
 
-        img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=3)
+        months = 3
+        img = self.plot_stocks_price_under_n_month_average(kospi_tickers, months=months)
         await send_image_func(img)
         await asyncio.sleep(1)
-        print("KOSPI200 종목중에서 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료.\n")
+        print("KOSPI200 종목중에서 {months}개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인 완료.\n")
 
         print("주요 산업 ETF 수익률 분석을 시작합니다.\n")
         etf_img = self.analyze_etf_profit_trend()
@@ -1825,18 +1826,16 @@ class MarketTrend:
             await send_image_func(etf_img)
             await asyncio.sleep(1)
             print("ETF 수익률 분석 완료\n")
-        else:
-            print("ETF 수익률 분석 실패\n")
 
-        print("최근 외국인 누적 순매수 상위 10개 종목 분석 중...\n")
+        print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
         end_date_dt = datetime.now()
         start_date_dt = end_date_dt - timedelta(days=10)
         start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
-        tele_msg = f"💰 외국인 누적 순매수 TOP 10 ({start_date[4:]}~{end_date[4:]})\n"
-        tele_msg += self._get_top10_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
-        tele_msg += self._get_top10_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
+        tele_msg = f"💰 외국인 누적 순매수 상위 종목 ({start_date[4:]}~{end_date[4:]})\n"
+        tele_msg += self._get_top_stocks_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
+        tele_msg += self._get_top_stocks_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
         await send_message_func(tele_msg)
-        print("외국인 누적 순매수 상위 10개 종목 확인 완료\n")
+        print("외국인 누적 순매수 상위 종목 확인 완료\n")
 
 
     def analyze_etf_profit_trend(self) -> str:
