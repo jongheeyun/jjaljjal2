@@ -1231,103 +1231,6 @@ class MarketTrend:
         return csv_filename
 
 
-    def plot_kospi200_top50_trend(self, start_date: str, end_date: str) -> str:
-        """
-        KOSPI200 구성 종목 중 시가총액 상위 50개 종목 중 30위부터 50위의 시가총액 추이를 그래프로 그립니다.
-            일자별 시가 총액 조회 API : get_market_cap(start_date, end_date, ticker)
-            get_market_cap 함수는 특정 종목의 일자별 시가총액을 조회합니다. 거래량/거래대금/상장주식수가 함께 조회됩니다.
-
-            df = stock.get_market_cap("20190101", "20190131", "005930")
-            print(df.head())
-                        시가총액   거래량      거래대금  상장주식수
-            날짜
-            2015-07-20  187806655  128928  165366199000  147299337
-            2015-07-21  186039063  194055  244129106000  147299337
-        Args:
-            start_date (str): 시작 날짜 (YYYYMMDD)
-            end_date (str): 종료 날짜 (YYYYMMDD)
-        Returns:
-            str: 생성된 그래프 이미지 파일 경로
-        """
-        image_path = "kospi200_top50_trend.png"
-        kospi200_tickers = [ticker for ticker, _ in StockScreener().get_kospi200_tickers()]
-        # 시가총액 데이터 프레임 생성
-        db = StockDB()
-        stock_data = db.get_stock_data(kospi200_tickers, start_date, end_date)
-        stock_df = db.convert_db_data_to_df(stock_data) # 종목별 데이터 프레임
-        # 시작날짜부터 종료날짜까지 그 날의 시가총액으로 상위 50개 종목을 선정한다. 내림차순 정렬.
-        daily_selected_data = {}
-        for date in pd.date_range(start=start_date, end=end_date):
-            date_str = date.strftime('%Y%m%d')
-            daily_data = stock_df[stock_df.index.strftime('%Y%m%d') == date_str]
-            if not daily_data.empty:
-                # 해당 날짜의 데이터가 있는 경우에만 정렬
-                sorted_tickers = daily_data.sort_values(by='market_cap', ascending=False)
-                if len(sorted_tickers) > 10:
-                    # 30위부터 50위까지 선정
-                    tickers_30_to_50 = sorted_tickers.iloc[30:50]
-                    daily_selected_data[date_str] = tickers_30_to_50
-        if not daily_selected_data:
-            print("데이터가 없습니다.")
-            return None
-        # 날짜별 30위부터 50위까지 종목을 선 그래프로 그린다.
-        plt.figure(figsize=(20, 12))
-
-        # 한글 폰트 설정
-        self._setup_korean_font()
-
-        # 시가총액을 추적할 딕셔너리
-        ticker_market_caps = {}
-        # 종목코드로 종목명을 찾기 위한 맵
-        ticker_to_name_map = {}
-        dates = sorted(daily_selected_data.keys())
-        # 각 종목별로 시가총액 데이터 수집
-        for date_str in dates:
-            daily_data = daily_selected_data[date_str]
-            for _, row in daily_data.iterrows():
-                ticker = row['ticker']
-                name = row['name']
-                market_cap = row['market_cap'] / 1e12  # 조 단위로 변환
-                if ticker not in ticker_market_caps:
-                    ticker_market_caps[ticker] = {}
-                    ticker_to_name_map[ticker] = name
-                ticker_market_caps[ticker][date_str] = market_cap
-        # 각 종목별로 선 그래프 그리기
-        num_tickers = len(ticker_market_caps)
-        # 40개 이상의 종목을 구분하기 위해 viridis 컬러맵 사용
-        colors = plt.cm.get_cmap('viridis')(np.linspace(0, 1, num_tickers))
-        for i, (ticker, market_cap_data) in enumerate(ticker_market_caps.items()):
-            # 해당 종목의 시가총액 데이터 추출
-            ticker_dates = []
-            ticker_values = []
-            for date_str in dates:
-                if date_str in market_cap_data:
-                    ticker_dates.append(pd.to_datetime(date_str))
-                    ticker_values.append(market_cap_data[date_str])
-            if ticker_values:  # 데이터가 있는 경우만 그래프 그리기
-                name = ticker_to_name_map.get(ticker, ticker)
-                plt.plot([ticker_dates[0], ticker_dates[-1]], [ticker_values[0], ticker_values[-1]],
-                        linewidth=1.5, color=colors[i], alpha=0.8)
-
-                # 라인의 시작과 끝에 종목명 표시
-                plt.text(ticker_dates[0], ticker_values[0], name, fontsize=8, color=colors[i], ha='right', va='center')
-                plt.text(ticker_dates[-1], ticker_values[-1], name, fontsize=8, color=colors[i], ha='left', va='center')
-
-        # 그래프 꾸미기
-        plt.title(f'KOSPI200 시가총액 30~50위 종목 추이\n({start_date} ~ {end_date})', fontsize=14, fontweight='bold')
-        plt.xlabel('날짜', fontsize=12)
-        plt.ylabel('시가총액 (조원)', fontsize=12)
-        plt.grid(True, alpha=0.3)
-        # x축 날짜 포맷 설정
-        plt.gca().xaxis.set_major_locator(plt.matplotlib.dates.MonthLocator(interval=1))
-        plt.gca().xaxis.set_major_formatter(plt.matplotlib.dates.DateFormatter('%Y-%m'))
-        plt.xticks(rotation=45)
-        plt.tight_layout()
-        plt.savefig(image_path, dpi=300, bbox_inches='tight')
-        plt.close()
-        return image_path
-
-
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
         """
         여러 트렌드 분석을 통해 나온 종목들을 CSV 파일로 저장합니다.
@@ -1632,7 +1535,6 @@ class MarketTrend:
             print("\n시장 추세 확인 옵션:")
             print("1. KOSPI/KOSDAQ 시장 추세")
             print("2. 외국인 선물/현물 순매수")
-            print("3. KOSPI200 시가총액 추이")
             print("4. 오늘의 고거래량 종목")
             print("5. ROCE 계산")
             print("6. 주봉 이평선 정배열 종목")
@@ -1661,11 +1563,6 @@ class MarketTrend:
                 await send_image_func(self.foreign_net_buying_amount())
                 await send_image_func(self.future_index_trend())
                 print("외국인 선현물 순매수 확인 완료\n")
-            elif option == '3':
-                end_date = datetime.now().strftime("%Y%m%d")
-                start_date = (datetime.now() - timedelta(days=30)).strftime("%Y%m%d")
-                await send_image_func(self.plot_kospi200_top50_trend(start_date, end_date))
-                print("KOSPI200 시가총액 추이 확인 완료\n")
             elif option == '4':
                 tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
                 tele_msg += self._get_high_volume_stocks_message(kospi_tickers, "KOSPI")
@@ -1839,6 +1736,120 @@ class MarketTrend:
         print("외국인 누적 순매수 상위 종목 확인 완료\n")
 
 
+    def _plot_profit_trend_table(self, stock_list: List[Tuple[str, str]], data_df: pd.DataFrame, image_path: str, table_title: str):
+        """
+        주어진 종목 리스트와 데이터프레임을 사용하여 기간별 수익률을 테이블 이미지로 생성합니다.
+
+        Args:
+            stock_list (List[Tuple[str, str]]): (종목명, 종목코드) 튜플의 리스트
+            data_df (pd.DataFrame): 종목들의 시세 데이터가 포함된 데이터프레임
+            image_path (str): 생성된 이미지를 저장할 경로
+            table_title (str): 테이블 상단에 표시될 제목
+        """
+        # 기간별 계산 (거래일 기준)
+        periods = {
+            '1D': 1, '1W': 5, '1M': 20, '3M': 60, '6M': 120, '9M': 180, '1Y': 240
+        }
+        results = []  # 수익률 데이터 수집
+
+        for i, (stock_name, stock_code) in enumerate(stock_list):
+            # 현재가를 조회
+            time.sleep(0.3)
+            current_stock_data = self.ls_openapi.get_current_stock_data(stock_code)
+            if not current_stock_data or 'price' not in current_stock_data:
+                print(f"Warning: {stock_name}({stock_code}) 현재 주가 정보를 가져올 수 없습니다.")
+                continue
+            current_price = current_stock_data['price']
+
+            # 종목별 데이터 필터링
+            stock_df = data_df[data_df['ticker'] == stock_code]
+
+            # 각 기간별 수익률 계산
+            stock_display_name = f"{stock_name} ({stock_code})"
+            row_data = [stock_display_name]
+
+            for _, days_ago in periods.items():
+                if len(stock_df) >= days_ago:
+                    past_price = stock_df['close'].iloc[-days_ago]
+                    return_rate = ((current_price - past_price) / past_price) * 100
+                    row_data.append(f"{return_rate:.1f}%")
+                else:
+                    row_data.append("N/A")
+            results.append(row_data)
+            progress = (i + 1) / len(stock_list) * 100
+            print(f"\r진행 상황: {progress:.1f}%", end="")
+
+        # 테이블 이미지 생성
+        today_date = datetime.now()
+        if today_date.weekday() >= 5:  # 주말이면 금요일로
+            today_date -= timedelta(days=today_date.weekday() - 4)
+        analysis_time = today_date.strftime('%Y-%m-%d')
+
+        unique_dates = sorted(data_df.index.unique())
+        period_labels = []
+        for period_name, days_ago in periods.items():
+            if len(unique_dates) >= days_ago:
+                past_date = unique_dates[-days_ago].strftime('%Y-%m-%d')
+                period_labels.append(f'{period_name}\n({past_date})')
+            else:
+                period_labels.append(f'{period_name}\n(N/A)')
+
+        headers = [f'{table_title}\n({analysis_time})'] + period_labels
+
+        _, ax = plt.subplots(figsize=(12, len(results) * 0.5 + 2))
+        ax.axis('tight')
+        ax.axis('off')
+
+        def get_1y_return_value(row):
+            try:
+                return_str = row[-1]
+                return float(return_str.replace('%', '')) if return_str != 'N/A' else -999999
+            except (ValueError, IndexError):
+                return -999999
+
+        sorted_data = sorted(results, key=get_1y_return_value, reverse=True)
+
+        table_data = [headers] + sorted_data
+        header_color = '#4472C4'
+        row_colors = ['#F2F2F2', '#FFFFFF']
+        col_widths = [0.35] + [0.11] * len(periods)
+
+        table = ax.table(cellText=table_data, cellLoc='center', loc='center', colWidths=col_widths)
+
+        for i in range(len(table_data)):
+            table[(i, 0)].set_text_props(ha='left')
+
+        table.auto_set_font_size(False)
+        table.set_fontsize(12)
+        table.scale(1.2, 2)
+
+        for i in range(len(headers)):
+            table[(0, i)].set_facecolor(header_color)
+            table[(0, i)].set_text_props(weight='bold', color='white')
+            table[(0, i)].set_height(0.08)
+
+        for row_index in range(1, len(table_data)):
+            alternating_row_color = row_colors[(row_index - 1) % 2]
+            for column_index in range(len(headers)):
+                table_cell = table[(row_index, column_index)]
+                table_cell.set_facecolor(alternating_row_color)
+                table_cell.set_height(0.06)
+                if 1 <= column_index < len(headers) and table_data[row_index][column_index] != 'N/A':
+                    try:
+                        return_rate_value = float(table_data[row_index][column_index].replace('%', ''))
+                        color = 'red' if return_rate_value > 0 else 'blue'
+                        table_cell.set_text_props(color=color, weight='bold')
+                    except (ValueError, TypeError):
+                        pass
+        plt.tight_layout()
+
+        plt.savefig(image_path, dpi=400, bbox_inches='tight', facecolor='white')
+        plt.close()
+
+        print(f"\n분석 완료: {len(results)}개 종목")
+        print(f"이미지 저장: {image_path}")
+
+
     def analyze_etf_profit_trend(self) -> str:
         """
         주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 테이블 이미지 생성
@@ -1880,20 +1891,6 @@ class MarketTrend:
             print("ETF 목록이 비어있습니다.")
             return None
 
-        # 수익률 데이터 수집
-        results = []
-        today_date = datetime.now()
-        
-        # 주말(토요일=5, 일요일=6)이면 가장 최근 금요일로 설정
-        if today_date.weekday() == 5:  # 토요일
-            today_date = today_date - timedelta(days=1)
-        elif today_date.weekday() == 6:  # 일요일
-            today_date = today_date - timedelta(days=2)
-            
-        today = today_date.strftime("%Y%m%d")
-
-
-
         print(f"{len(etf_list)}개 ETF 수익률 분석 중...")
 
         etf_codes = [etf_code for _, etf_code in etf_list]
@@ -1904,144 +1901,14 @@ class MarketTrend:
         db_start_date = (db_end_date - timedelta(days=400)).strftime("%Y%m%d") # 2년치 데이터 조회
         stock_data = db.get_stock_data(etf_codes, db_start_date, db_end_date.strftime("%Y%m%d"))
         db.close()
+
+        if not stock_data:
+            print("ETF 데이터를 DB에서 가져올 수 없습니다.")
+            return None
+
         data_df = self._convert_db_to_df(stock_data)
-
-        # 기간별 계산 (거래일 기준)
-        periods = {
-            '1D': 1, '1W': 5, '1M': 20, '3M': 60, '6M': 120, '9M': 180, '1Y': 240 
-        }
-
-        for i, (etf_name, etf_code) in enumerate(etf_list):
-            # 현재가를 조회
-            time.sleep(0.3)
-            current_stock_data = self.ls_openapi.get_current_stock_data(etf_code)
-            if not current_stock_data or 'price' not in current_stock_data:
-                print(f"Warning: {etf_name}({etf_code}) 현재 주가 정보를 가져올 수 없습니다.")
-                continue
-            current_price = current_stock_data['price']
-            
-            # ETF별 데이터 필터링
-            etf_data = data_df[data_df['ticker'] == etf_code]
-
-            # 각 기간별 수익률 계산 (종목코드를 이름에 포함)
-            etf_display_name = f"{etf_name} ({etf_code})"
-            row_data = [etf_display_name]
-
-            for period_name, days_ago in periods.items():
-                # 데이터가 충분한지 확인
-                if len(etf_data) >= days_ago:
-                    # N번째 이전 거래일의 종가
-                    past_price = etf_data['close'].iloc[-days_ago]
-                    return_rate = ((current_price - past_price) / past_price) * 100
-                    row_data.append(f"{return_rate:.1f}%")
-                else:
-                    row_data.append("N/A")
-            results.append(row_data)
-            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
-            progress = (i + 1) / len(etf_list) * 100
-            print(f"\r진행 상황: {progress:.1f}%", end="")
-
-        # 테이블 이미지 생성
-        # 컬럼 헤더 (현재가 제거, 분석 시간 포함)
-        analysis_time = today_date.strftime('%Y-%m-%d')
-        
-        # 각 기간별 날짜를 헤더에 포함 (두 줄로 표시)
-        unique_dates = sorted(data_df.index.unique())
-        period_labels = []
-        for period_name, days_ago in periods.items():
-            if len(unique_dates) >= days_ago:
-                # 실제 사용된 과거 데이터의 날짜를 가져옴
-                past_date = unique_dates[-days_ago].strftime('%Y-%m-%d')
-                period_labels.append(f'{period_name}\n({past_date})')
-            else:
-                period_labels.append(f'{period_name}\n(N/A)')
-
-        headers = [f'ETF명\n({analysis_time})'] + period_labels
-
-        # 이미지 크기 설정 (테이블에 맞게 조정)
-        _, ax = plt.subplots(figsize=(12, len(results) * 0.5 + 2))
-        ax.axis('tight')
-        ax.axis('off')
-
-        # 1Y 수익률 기준으로 정렬 (높은 것부터)
-        def get_1y_return_value(row):
-            """1Y 수익률 값을 추출하여 정렬용 숫자로 반환"""
-            try:
-                # 1Y는 마지막 컬럼 (인덱스 -1)
-                return_str = row[-1]
-                if return_str == 'N/A':
-                    return -999999  # N/A는 맨 아래로
-                return float(return_str.replace('%', ''))
-            except (ValueError, IndexError):  # pylint: disable=broad-except
-                return -999999  # 파싱 실패시 맨 아래로
-
-        # 데이터를 1Y 수익률 기준으로 내림차순 정렬
-        sorted_data = sorted(results, key=get_1y_return_value, reverse=True)
-
-        # 테이블 생성
-        table_data = [headers] + sorted_data
-
-        # 색상 설정
-        header_color = '#4472C4'
-        row_colors = ['#F2F2F2', '#FFFFFF']
-
-        col_widths = [0.35] + [0.11] * len(periods)
-        # 테이블 그리기
-        table = ax.table(cellText=table_data,
-                        cellLoc='center',
-                        loc='center',
-                        colWidths=col_widths)
-
-        # ETF명 컬럼을 왼쪽 정렬로 설정
-        for i in range(len(table_data)):
-            table[(i, 0)].set_text_props(ha='left')
-
-        # 테이블 스타일 설정
-        table.auto_set_font_size(False)
-        table.set_fontsize(12)
-        table.scale(1.2, 2)
-
-        # 헤더 스타일
-        for i in range(len(headers)):
-            table[(0, i)].set_facecolor(header_color)
-            table[(0, i)].set_text_props(weight='bold', color='white')
-            table[(0, i)].set_height(0.08)
-
-        # 데이터 행 스타일 설정
-        for row_index in range(1, len(table_data)):
-            # 행 색상 교대로 적용 (짝수/홀수 행)
-            alternating_row_color = row_colors[(row_index - 1) % 2]
-            for column_index in range(len(headers)):
-                table_cell = table[(row_index, column_index)]
-                table_cell.set_facecolor(alternating_row_color)
-                table_cell.set_height(0.06)
-                is_return_rate_column = 1 <= column_index < len(headers)
-                if is_return_rate_column:
-                    cell_content = table_data[row_index][column_index]
-                    is_valid_return_data = cell_content != 'N/A' and '%' in cell_content
-                    if is_valid_return_data:
-                        try:
-                            return_rate_value = float(cell_content.replace('%', ''))
-                            if return_rate_value > 0:
-                                # 양수 수익률: 빨간색
-                                table_cell.set_text_props(color='red', weight='bold')
-                            elif return_rate_value < 0:
-                                # 음수 수익률: 파란색
-                                table_cell.set_text_props(color='blue', weight='bold')
-                        except (ValueError, TypeError):  # pylint: disable=broad-except
-                            # 수익률 파싱 실패시 기본 스타일 유지
-                            pass
-        plt.tight_layout()
-
-        # 이미지 저장
         image_path = "etf_profit_trend_analysis.png"
-        plt.savefig(image_path, dpi=300, bbox_inches='tight', facecolor='white')
-        plt.close()
-
-        print()  # 줄바꿈
-        print(f"ETF 수익률 분석 완료: {len(results)}개 ETF")
-        print(f"이미지 저장: {image_path}")
-
+        self._plot_profit_trend_table(etf_list, data_df, image_path, "ETF명")
         return image_path
     ############################################################################
     # PRIVATE METHODS
