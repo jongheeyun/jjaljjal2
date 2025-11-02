@@ -847,11 +847,15 @@ class MarketTrend:
                 for i in range(min(3, len(data_rows))):
                     row = data_rows[i]
                     cols = row.find_all('td')
-
-                    foreigner_volume = int(cols[2].get_text(strip=True).replace(',', ''))
-                    institution_volume = int(cols[3].get_text(strip=True).replace(',', ''))
-
-                    daily_data.append({'foreigner': foreigner_volume, 'institution': institution_volume})
+                    try:
+                        # 데이터가 비어있거나, 예상치 못한 형식일 경우를 대비
+                        foreigner_text = cols[2].get_text(strip=True).replace(',', '')
+                        institution_text = cols[3].get_text(strip=True).replace(',', '')
+                        foreigner_volume = int(foreigner_text) if foreigner_text else 0
+                        institution_volume = int(institution_text) if institution_text else 0
+                        daily_data.append({'foreigner': foreigner_volume, 'institution': institution_volume})
+                    except (ValueError, IndexError):
+                        daily_data.append({'foreigner': 0, 'institution': 0})
 
                 # 3일치 데이터가 있고, 모두 순매수인지 확인
                 if len(daily_data) == 3:
@@ -1236,10 +1240,11 @@ class MarketTrend:
         여러 트렌드 분석을 통해 나온 종목들을 CSV 파일로 저장합니다.
         이 종목들은 트레이딩할 때 사용된다. 종목 후보 리스트를 저장하는 용도이다.
         새로운 종목이 발견되면 기존 리스트에 추가를 한다.
-        - 주봉 이평선 정배열 종목
-        - 외국인과 기관의 3일 연속 순매수 종목
-        - 52주 신고가 종목
-        - 고거래량 종목
+            - 주봉 이평선 정배열 종목
+            - 외국인과 기관의 3일 연속 순매수 종목
+            - 52주 신고가 종목
+            - 고거래량 종목
+            - TODO: 더 없는지 검토할 것
         """
 
         all_tickers = kospi_tickers + kosdaq_tickers
@@ -1747,13 +1752,13 @@ class MarketTrend:
         print("외국인 누적 순매수 상위 종목 확인 완료\n")
 
         print("KOSPI200 시총 하위 종목 수익률 분석을 시작합니다.\n")
-        bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers)
+        bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers, "KOSPI200")
         if bottom30_img:
             await send_image_func(bottom30_img)
             print("KOSPI200 시총 하위 30 수익률 분석 완료.\n")
 
         print("KOSDAQ150 시총 하위 종목 수익률 분석을 시작합니다.\n")
-        bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers)
+        bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kosdaq_tickers, "KOSDAQ150")
         if bottom30_img:
             await send_image_func(bottom30_img)
             print("KOSPI200 시총 하위 30 수익률 분석 완료.\n")
