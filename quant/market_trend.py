@@ -350,7 +350,8 @@ class MarketTrend:
         2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
         2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
         '''
-        ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
+        jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
+
         '''
         fundamentals is DataFrame:
                     종가            등락률       PER          선행PER       PBR       배당수익률
@@ -362,7 +363,7 @@ class MarketTrend:
         fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
         fundamentals = fundamentals[fundamentals['PBR'] > 0]
 
-        data = ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
+        data = jisu_ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
         data.reset_index(inplace=True)
 
         # 그래프 그리기
@@ -374,18 +375,22 @@ class MarketTrend:
 
         # PBR 그래프 (왼쪽 y축)
         ax1.plot(data['날짜'], data['PBR'], label='PBR', color='green')
-        # 마지막 그래프 끝에 PBR 값 표시
-        ax1.text(data['날짜'].iloc[-1], data['PBR'].iloc[-1], f"{data['PBR'].iloc[-1]:.2f}",
-                fontsize=9, color='green', ha='right', va='center')
+        # 마지막 PBR 값 표시 (겹침 방지를 위해 위로 살짝 이동)
+        ax1.annotate(f" {data['PBR'].iloc[-1]:.2f}",
+                     xy=(data['날짜'].iloc[-1], data['PBR'].iloc[-1]),
+                     xytext=(5, 2), textcoords='offset points',
+                     fontsize=9, color='green', ha='left', va='bottom')
 
-        # data 종가 그래프 (오른쪽 y축)
+        # KOSPI, KOSDAQ 지수 그래프 (오른쪽 y축)
         ax2 = ax1.twinx()
         ax2.plot(data['날짜'], data['종가'], label='Close', color='red')
         ax2.set_ylabel(f'{market_type} Close', color='red', fontsize=9)
         ax2.tick_params(axis='y', labelcolor='red', labelsize=9)
-        # 마지막 그래프 끝에 종가 값 표시
-        ax2.text(data['날짜'].iloc[-1], data['종가'].iloc[-1], f"{int(data['종가'].iloc[-1])}",
-                fontsize=9, color='red', ha='left', va='center')
+        # 마지막 지수 값 표시 (겹침 방지를 위해 아래로 살짝 이동)
+        ax2.annotate(f" {int(data['종가'].iloc[-1])}",
+                     xy=(data['날짜'].iloc[-1], data['종가'].iloc[-1]),
+                     xytext=(5, -5), textcoords='offset points',
+                     fontsize=9, color='red', ha='left', va='top')
         fig.tight_layout()
 
         title = f'{market_type} PBR Trends ({data["날짜"].iloc[0].strftime("%Y.%m.%d")} - {data["날짜"].iloc[-1].strftime("%Y.%m.%d")})'
