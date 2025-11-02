@@ -1009,27 +1009,30 @@ class MarketTrend:
         # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
         # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
         kospi_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_MARKET_CODE)
+
+
+        # 첫 번째 그래프: KOSPI 외국인 순매수
+        kospi_end_date = kospi_ohlcv.index[-1].strftime("%Y%m%d")
         axes[0].bar(kospi_df.index, kospi_df['외국인합계'], label='KOSPI 외국인 순매수 (억)',
                 color=['red' if x > 0 else 'blue' for x in kospi_df['외국인합계']])
         ax1_twin = axes[0].twinx()
         ax1_twin.plot(kospi_ohlcv.index, kospi_ohlcv['종가'], label='KOSPI 종가', color='green')
-        axes[0].set_title('KOSPI 외국인 순매수 추이')
+        axes[0].set_title(f'KOSPI 외국인 순매수 추이 ({start_date} ~ {kospi_end_date})')
         axes[0].set_ylabel('KOSPI 순매수 금액 (억)')
         axes[0].set_xlabel('Date')
         axes[0].grid(True)
-        ax1_twin.legend(loc='upper right')
 
         # 두 번째 그래프: KOSDAQ 외국인 순매수
         kosdaq_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSDAQ_MARKET_CODE)
+        kosdaq_end_date = kosdaq_ohlcv.index[-1].strftime("%Y%m%d")
         axes[1].bar(kosdaq_df.index, kosdaq_df['외국인합계'], label='KOSDAQ 외국인 순매수 (억)',
                 color=['red' if x > 0 else 'blue' for x in kosdaq_df['외국인합계']])
         ax2_twin = axes[1].twinx()
         ax2_twin.plot(kosdaq_ohlcv.index, kosdaq_ohlcv['종가'], label='KOSDAQ 종가', color='green')
-        axes[1].set_title('KOSDAQ 외국인 순매수 추이')
+        axes[1].set_title(f'KOSDAQ 외국인 순매수 추이 ({start_date} ~ {kosdaq_end_date})')
         axes[1].set_ylabel('KOSDAQ 순매수 금액 (억)')
         axes[1].set_xlabel('Date')
         axes[1].grid(True)
-        ax2_twin.legend(loc='upper right')
 
         plt.tight_layout()
         plt.savefig(image_path, dpi=300)
@@ -1073,7 +1076,6 @@ class MarketTrend:
         ax1.plot(kospi200.index, kospi200['종가'], label='KOSPI200', color='green')
         ax1.set_ylabel('KOSPI200', color='green')
         ax1.tick_params(axis='y', labelcolor='green')
-        ax1.legend(loc='upper left')
         ax1.grid(True)
 
         # 외국인 순매수 금액과 누적 금액 (오른쪽 Y축)
@@ -1087,14 +1089,8 @@ class MarketTrend:
         ax2.set_ylabel('외국인 순매수/누적 금액(억)', color='blue')
         ax2.tick_params(axis='y', labelcolor='blue')
         ax2.axhline(0, color='black', linestyle='-', linewidth=2)  # 0원에 굵은 가로줄 추가
-        ax2.legend(loc='upper right')
 
-        # '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다'를 노트로 남겨줘
-        plt.text(0.5, 1.05,
-            '외국인이 선물을 대량으로 매수하면 고점일 가능성이 있다',
-            fontsize=10, color='black', ha='center', va='bottom', transform=ax1.transAxes, fontweight='bold')
-
-        plt.title('외국인 선물 순매수와 KOSPI200 지수')
+        plt.title(f'외국인 선물 순매수와 KOSPI200 지수 ({start} ~ {end})')
         plt.xlabel('Date')
         fig.tight_layout()
         plt.savefig(image_path, dpi=300)
