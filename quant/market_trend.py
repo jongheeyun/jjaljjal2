@@ -1761,7 +1761,7 @@ class MarketTrend:
         bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kosdaq_tickers, "KOSDAQ150")
         if bottom30_img:
             await send_image_func(bottom30_img)
-            print("KOSPI200 시총 하위 30 수익률 분석 완료.\n")
+            print("KOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
 
 
     def _plot_profit_trend_table(self, stock_list: List[Tuple[str, str]], data_df: pd.DataFrame, image_path: str, table_title: str):
