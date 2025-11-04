@@ -57,8 +57,9 @@ class JjalJjalE:
         for idx, (ticker, name) in enumerate(self.all_tickers, 1):
             progress = (idx / total_stocks) * 100
             print(f"\r주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}")
-            price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
-            self.db.store_stock_data(price_data)
+            price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days) # price_data['data']는 [] 일 수 있음
+            if price_data and price_data['data']: # price_data가 유효하고 'data' 필드가 비어있지 않을 경우에만 저장
+                self.db.store_stock_data(price_data)
         self.db.close()
         print("\r최근 주식 정보가 업데이트되었습니다.")
 
