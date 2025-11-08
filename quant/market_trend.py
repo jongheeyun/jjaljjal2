@@ -610,7 +610,7 @@ class MarketTrend:
 
         # 그래프 생성
         image_path = 'rebounding_stocks_from_52_week_low_and_kospi200.png'
-        fig, ax1 = plt.subplots(figsize=(15, 7))
+        fig, ax1 = plt.subplots(figsize=(18, 7))
 
         # 한글 폰트 설정
         self._setup_korean_font()
