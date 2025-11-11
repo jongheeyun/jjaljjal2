@@ -29,8 +29,10 @@ class LSSecurityOpenAPI:
             "base_url": "https://openapi.ls-sec.co.kr:8080",
             #"app_key": "PSPvLuMqMyMFmCLml8ZXHEeQrrvhjDEUxnpw",
             #"app_secret": "Eb03t3lOaWyttvT93XnidkVg1XogwOiQ"
-            "app_key": "PSpCvVD1TIfeJZhBHbYkaiYC6DxGTOrEEw33",
-            "app_secret": "eIDzDWC94I5WDhO5HwrBNDYCzLvMnYms"
+            #"app_key": "PSpCvVD1TIfeJZhBHbYkaiYC6DxGTOrEEw33",
+            "app_key": "PS0rpVmTmYDIpEViS4XUopXMSqMLCrE5pwbZ",
+            #"app_secret": "eIDzDWC94I5WDhO5HwrBNDYCzLvMnYms",
+            "app_secret": "Fv8BkSJfzUb5N9ozQvoavlrjIY9CXpRy",
         }
         # 토큰 관련 변수
         self.token_info = {
@@ -746,6 +748,7 @@ class LSSecurityOpenAPI:
             # 응답 처리
             if response.status_code == 200:
                 data = response.json()
+                # TODO: data에 오류 메시지가 있는지 확인 필요
                 account_balance = {
                     "account_number": data['CSPAQ12200OutBlock1']['AcntNo'],
                     "ord_able_amount": data['CSPAQ12200OutBlock2']['MnyOrdAbleAmt'],
@@ -759,10 +762,11 @@ class LSSecurityOpenAPI:
                 return account_balance
             else:
                 self.logger.error(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회 중 오류 발생: %s", response.text)
-                raise ValueError(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회에 실패했습니다.")
+                return {}
         except Exception as e:
             self.logger.error(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회 중 오류 발생: %s", str(e))
-            raise ValueError(f"{func_name} 현물계좌 예수금 및 주문가능 금액 조회에 실패했습니다.") from e
+            return {}
+
 
     def get_current_stock_data(self, symbol: str) -> dict[str, (str, float)]:
         """
