@@ -215,13 +215,13 @@ class QuantStrategy:
             print(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
             reason = "60주 이평선 1% 하회"
-        # 5% 급락
-        elif curr_price <= prev_close * 0.95:
+        # 10% 급락
+        elif curr_price <= prev_close * 0.90:
             sell_signal = True
-            print(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
-            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
-            reason = "5% 급락"
-        # 삼일째 일봉 5일 이평선 하회
+            print(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
+            reason = "10% 급락"
+        # 현재가가 5일 이평선 아래에 있고, 과거 2일간 5일 이평선 하회
         elif curr_price < self.daily_data["close"].rolling(window=5).mean().iloc[-1] and \
              self.daily_data["close"].iloc[-2] < self.daily_data["close"].rolling(window=5).mean().iloc[-2] and \
              self.daily_data["close"].iloc[-3] < self.daily_data["close"].rolling(window=5).mean().iloc[-3]:

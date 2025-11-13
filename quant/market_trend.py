@@ -668,55 +668,36 @@ class MarketTrend:
         if not stock_data:
             return "데이터가 없습니다."
 
-        # 1. Historical data DataFrame (MultiIndex: date, ticker)
-        historical_df = self._convert_db_to_df(stock_data)
+        # 데이터를 DataFrame으로 변환
+        data_df = self._convert_db_to_df(stock_data)
 
-        # 2. Get today's data and create a DataFrame for it
+        # 각 종목에 대해 현재가 추가 (오늘의 종가 포함)
         print("각 종목의 현재가 조회 및 추가 중...")
-        all_updated_ticker_dfs = [] # Collect all updated ticker_dfs (simple date index)
+        updated_data_frames = []
         success_count = 0
-        # current_date_no_time = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) # 이 변수는 _update_ticker_daily_data 내부에서 사용
 
         for i, (ticker, name) in enumerate(tickers):
             # 해당 종목의 데이터 추출
-            # historical_df (MultiIndex: date, ticker)에서 특정 종목의 데이터를 추출
-            # droplevel('ticker')를 통해 date를 단일 인덱스로 만듦
-            ticker_specific_df = historical_df.loc[pd.IndexSlice[:, ticker], :].droplevel(level='ticker')
-
-            # _update_ticker_daily_data는 date 인덱스를 가진 DataFrame을 기대하므로, 복사본을 전달
-            if not ticker_specific_df.empty:
+            ticker_df = data_df[data_df['ticker'] == ticker].copy()
+            if not ticker_df.empty:
                 time.sleep(0.4)  # API 호출 간격 제한 고려하여 sleep 추가
                 try:
-                    # _update_ticker_daily_data는 date 인덱스를 가진 DataFrame을 반환
-                    updated_ticker_df = self._update_ticker_daily_data(ticker, name, ticker_specific_df.copy())
-                    if updated_ticker_df is not None and not updated_ticker_df.empty:
-                        all_updated_ticker_dfs.append(updated_ticker_df)
+                    updated_ticker_df = self._update_ticker_daily_data(ticker, name, ticker_df)
+                    if updated_ticker_df is not None:
+                        updated_data_frames.append(updated_ticker_df)
                         success_count += 1
                     else:
                         print(f"\n{name}({ticker}) 현재가 추가 실패 (업데이트 함수가 None 반환).")
+                        updated_data_frames.append(ticker_df)
                 except Exception as e:
                     # 오류 발생 시 기존 데이터 사용
                     print(f"\n{name}({ticker}) 현재가 추가 실패: {str(e)}")
+                    updated_data_frames.append(ticker_df)
             print(f"\r현재가 추가 진행률: {i+1}/{len(tickers)} ({(i+1)/len(tickers)*100:.1f}%) [성공: {success_count}]", end="")
 
-        # 3. Combine historical and current data, ensuring uniqueness and MultiIndex
-        if all_updated_ticker_dfs:
-            # 모든 업데이트된 ticker_df (각각 date 인덱스, ticker/name 컬럼)를 연결
-            combined_updated_df = pd.concat(all_updated_ticker_dfs)
-            # MultiIndex (date, ticker)를 다시 생성
-            # 'ticker'는 이미 combined_updated_df의 컬럼이므로, 이를 활용하여 인덱스에 추가
-            combined_updated_df.set_index(['ticker'], append=True, inplace=True)
-            combined_updated_df.index.names = ['date', 'ticker'] # 인덱스 이름 설정
-            # 'name'은 컬럼으로 유지되며, historical_df와 일관성 유지
-        else:
-            # 업데이트된 데이터가 없는 경우, historical_df와 동일한 컬럼을 가진 빈 DataFrame 생성
-            combined_updated_df = pd.DataFrame(columns=historical_df.columns, index=pd.MultiIndex.from_tuples([], names=['date', 'ticker']))
-
-        # historical_df와 combined_updated_df를 결합
-        # concat 후 중복된 인덱스(date, ticker)가 있다면 최신(last) 데이터를 유지
-        data_df = pd.concat([historical_df, combined_updated_df])
-        data_df = data_df.loc[~data_df.index.duplicated(keep='last')]
-        data_df.sort_index(inplace=True) # 효율적인 슬라이싱을 위해 정렬
+        # 업데이트된 데이터 통합, 인덱스를 datetime으로 변환 확인
+        data_df = pd.concat(updated_data_frames, ignore_index=False)
+        data_df.index = pd.to_datetime(data_df.index)
 
         # KOSPI200 지수 데이터 가져오기 (pykrx 사용 - 지수는 별도 API 필요)
         print("KOSPI200 지수 조회 중...")
@@ -737,24 +718,15 @@ class MarketTrend:
         for i, date in enumerate(weekdays):
             count = 0
             # 해당 날짜까지의 데이터 필터링
-            # MultiIndex 슬라이싱을 위해 pd.IndexSlice 사용
-            date_filtered_df = data_df.loc[pd.IndexSlice[:date, :], :]
-
+            date_filtered_df = data_df.loc[data_df.index <= date]
             if date_filtered_df.empty:
                 continue
             for ticker in ticker_list:
                 try:
                     # 특정 종목의 데이터 필터링
-                    # date_filtered_df (MultiIndex)에서 특정 종목의 데이터를 선택하고,
-                    # droplevel('ticker')를 통해 date를 단일 인덱스로 만듦
-                    ticker_df = date_filtered_df.loc[pd.IndexSlice[:, ticker], :].droplevel(level='ticker')
-
+                    ticker_df = date_filtered_df[date_filtered_df['ticker'] == ticker]
                     if ticker_df.empty:
                         continue
-                    # QuantStrategy에 전달하기 전에 ticker_df의 인덱스가 고유하고 정렬되어 있는지 확인
-                    ticker_df = ticker_df.loc[~ticker_df.index.duplicated(keep='last')]
-                    ticker_df.sort_index(inplace=True)
-
                     # 지정한 개월수 전 날짜 계산
                     months_ago = date - timedelta(days=months * 30)
                     # 지정한 개월수간의 데이터 필터링
@@ -764,13 +736,14 @@ class MarketTrend:
                     if len(period_df) < min_required_days:
                         continue
 
-                    quant = QuantStrategy(ticker, name, ticker_df) # ticker_df는 date 인덱스를 가짐
                     # 지정한 개월수 평균 계산
                     month_avg = period_df['close'].mean()
 
                     # 해당 날짜의 종가 확인
-                    current_price_for_ticker = ticker_df.loc[date, 'close'] if date in ticker_df.index else np.nan
-                    if not pd.isna(current_price_for_ticker) and current_price_for_ticker < month_avg:
+                    current_data = period_df.loc[period_df.index == date]
+                    if not current_data.empty:
+                        current_price = current_data['close'].iloc[0]
+                        if current_price < month_avg:
                             count += 1
                 except Exception as e:
                     print(f"Error: {e}")
@@ -2196,65 +2169,46 @@ class MarketTrend:
         columns = ['ticker', 'name', 'date', 'close', 'open', 'high', 'low', 'volume',
                    'diff_volume', 'value', 'diff', 'market_cap', 'foreign_investor_volume',
                    'institution_volume', 'individual_volume', 'sign']
-        data_df = pd.DataFrame(stock_data, columns=columns) # 모든 컬럼을 포함하여 DataFrame 생성
+        data_df = pd.DataFrame(stock_data, columns=columns)
         data_df['date'] = pd.to_datetime(data_df['date'], format='%Y%m%d')
-        # MultiIndex (date, ticker)를 사용하여 인덱스의 고유성 보장
-        data_df.set_index(['date', 'ticker'], inplace=True)
-        data_df.sort_index(inplace=True) # 효율적인 슬라이싱을 위해 정렬
+        data_df.set_index('date', inplace=True)
         return data_df
 
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame):
         """
-        현재 주가 정보를 구하고 ticker_daily_data에 추가/업데이트하는 메서드
+        현재 주가 정보를 구하고 ticker_daily_data에 추가하는 메서드
         Args:
             ticker (str): 주식 티커
             name (str): 주식 이름
-            ticker_daily_data (DataFrame): 기존의 주식 데이터 (date를 인덱스로 가짐)
+            ticker_daily_data (DataFrame): 기존의 주식 데이터
         Returns:
             DataFrame: 업데이트된 ticker_daily_data
         """
         # 현재의 주가 정보를 구함
         curr_data = self.ls_openapi.get_current_stock_data(ticker)
-        # curr_data가 {} 빈 딕셔너리일 경우 None 반환
+        # curr_data가 {} 빈 딕셔너리일 경우 None으로 반환
         if not curr_data:
             return None
 
-        # 현재 날짜를 datetime 객체로 생성 (시간 정보 제거하여 일 단위로 통일)
-        current_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        # curr_data와 ticker_daily_data의 데이터 형식을 맞추기 위해 추가
+        curr_data['ticker'] = ticker
+        curr_data['name'] = name
+        curr_data['date'] = datetime.now().strftime("%Y%m%d")
+        curr_data['close'] = curr_data['price']
+        del curr_data['price']
+        curr_data['diff_volume'] = 0
+        curr_data['market_cap'] = 0
+        curr_data['foreign_investor_volume'] = 0
+        curr_data['institution_volume'] = 0
+        curr_data['individual_volume'] = 0
+        curr_data['sign'] = '0'
+        curr_data['diff'] = 0
+        del curr_data['change']
 
-        # 새로운 데이터 행을 딕셔너리 형태로 준비
-        new_data_dict = {
-            'ticker': ticker, # ticker와 name은 컬럼으로 유지
-            'name': name,
-            'close': curr_data.get('price'),
-            'open': curr_data.get('open'),
-            'high': curr_data.get('high'),
-            'low': curr_data.get('low'),
-            'volume': curr_data.get('volume'),
-            'value': curr_data.get('value'),
-            'diff': curr_data.get('diff'),
-            'sign': curr_data.get('sign'),
-            'diff_volume': 0, # get_current_stock_data에서 제공되지 않으므로 기본값 설정
-            'market_cap': 0,
-            'foreign_investor_volume': 0,
-            'institution_volume': 0,
-            'individual_volume': 0,
-        }
-
-        # 현재 날짜의 데이터를 담은 새로운 DataFrame 생성
-        new_row_df = pd.DataFrame([new_data_dict], index=[current_date])
-
-        # ticker_daily_data의 인덱스가 datetime인지 확인 및 변환
-        if not pd.api.types.is_datetime64_any_dtype(ticker_daily_data.index):
-            ticker_daily_data.index = pd.to_datetime(ticker_daily_data.index)
-
-        # 현재 날짜가 이미 인덱스에 존재하면 해당 행을 삭제하여 중복 방지
-        if current_date in ticker_daily_data.index:
-            ticker_daily_data = ticker_daily_data.drop(current_date)
-
-        # 기존 데이터와 새로운 데이터를 연결하고 날짜 순으로 정렬
-        ticker_daily_data = pd.concat([ticker_daily_data, new_row_df])
-        ticker_daily_data.sort_index(inplace=True)
+        new_row = pd.DataFrame([curr_data])
+        new_row['date'] = pd.to_datetime(new_row['date'], format='%Y%m%d')
+        new_row.set_index('date', inplace=True)
+        ticker_daily_data = pd.concat([ticker_daily_data, new_row])
 
         return ticker_daily_data
 
