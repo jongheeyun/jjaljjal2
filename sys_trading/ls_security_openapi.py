@@ -851,6 +851,11 @@ class LSSecurityOpenAPI:
         return {}
 
 
+
+
+
+
+
     def get_historical_stock_data(self, ticker: str, name: str, cnt: int) -> dict[str, (str, float)]:
         """
         지난 5년 동안의 주가 데이터를 DB에 저장하는 메서드
@@ -949,11 +954,7 @@ class LSSecurityOpenAPI:
                 # 응답 처리
                 if response.status_code == 200:
                     data = response.json()
-                    # 't1305OutBlock' 키가 있는지 확인
-                    if 't1305OutBlock' not in data:
-                        self.logger.warning(f"{func_name} 응답에 't1305OutBlock'이 없습니다. {ticker} 데이터 조회를 중단합니다. 응답: {data}")
-                        break # 더 이상 데이터가 없으므로 루프 종료
-                    next_date = data['t1305OutBlock'].get('date', '')
+                    next_date = data['t1305OutBlock']['date']
                     if 't1305OutBlock1' in data:
                         for item in data['t1305OutBlock1']:
                             price_data = {
@@ -974,9 +975,6 @@ class LSSecurityOpenAPI:
                             }
                             all_data.append(price_data)
                     # 마지막 데이터의 날짜를 다음 요청의 기준일자로 설정
-                    if not next_date:
-                        self.logger.info(f"{func_name} 다음 조회 날짜가 없습니다. {ticker} 데이터 조회를 중단합니다.")
-                        break
                     request_body["t1305InBlock"]["date"] = next_date
             # 전체 수집된 데이터를 결과 딕셔너리에 저장
             result = {
@@ -997,14 +995,8 @@ class LSSecurityOpenAPI:
 
             return result
         except Exception as e:
-            self.logger.error(f"{func_name} {ticker}({name}) 주가 데이터 조회 중 오류 발생: {e}")
-            # 오류 발생 시 시스템이 멈추지 않고 다음 종목을 처리할 수 있도록
-            # 비어 있는 결과를 반환합니다.
-            return {
-                'ticker': ticker,
-                'name': name,
-                'data': []
-            }
+            self.logger.error(f"{func_name} 주가 데이터 조회 중 오류 발생: %s", str(e))
+            raise ValueError(f"{func_name} 주가 데이터 조회에 실패했습니다.") from e
 
     ##########################################################
     # PRIVATE METHODS
