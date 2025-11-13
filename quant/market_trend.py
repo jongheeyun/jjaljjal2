@@ -514,9 +514,7 @@ class MarketTrend:
         high_volume_stocks = []
 
         for i, (ticker, name) in enumerate(tickers):
-            if data_df.index.empty:
-                continue
-            ticker_data = data_df.loc[pd.IndexSlice[:, ticker], :].droplevel('ticker')
+            ticker_data = data_df[data_df['ticker'] == ticker]
             if len(ticker_data) < 21: # VSR 계산(20일 평균) 및 RVpR 계산(20일 + 오늘)을 위해 최소 21일 데이터 필요
                 continue
             time.sleep(0.5)
@@ -566,25 +564,24 @@ class MarketTrend:
 
     def plot_rebounding_stocks_and_kospi200(self, tickers: List[Tuple[str, str]]) -> str:
         """
-        TODO: 시장의 강도를 확인하는 방법 찾기
-              어제부터 과거 1년전 주가(52주)에서 최저가에서 30% 이상 반등한 종목 수와 KOSPI200 지수를 그래프로 그린다.
+        오늘 종가가 52주 최저가에서 30% 이상 반등한 종목 수를 막대그래프로 그리고, KOSPI200 지수를 선 그래프로 그린다.
+        그래프는 올해 1월 2일부터 오늘까지 52주 최저가에서 30% 이상 반등한 종목 수와 KOSPI200 지수를 그래프로 그린다.
         """
 
         ticker_list = [ticker for ticker, _ in tickers]
+        # 데이터 조회 기간 설정 (작년 1월 1일부터 오늘까지)
         today = datetime.now()
-        start_date = today - timedelta(days=365)  # 52주 최저가 계산을 위해 1년
+        start_of_year = datetime(today.year - 1, 1, 1)
         db = StockDB()
-        stock_data = db.get_stock_data(ticker_list, start_date.strftime("%Y%m%d"), today.strftime("%Y%m%d"))
+        stock_data = db.get_stock_data(ticker_list, start_of_year.strftime("%Y%m%d"), today.strftime("%Y%m%d"))
         db.close()
         if not stock_data:
             return "데이터가 없습니다."
         data_df = self._convert_db_to_df(stock_data)
-        # data_df에서 가장 오래 된 날짜가 start_date 보다 이후인 경우 데이터가 불충분하므로 해당 종목 데이터는 제거
-        data_df = data_df[data_df.index.get_level_values('date') >= start_date]
         # KOSPI200 지수 데이터 가져오기
-        kospi200_df = stock.get_index_ohlcv_by_date(start_date.strftime("%Y%m%d"), today.strftime("%Y%m%d"), "1028")
+        kospi200_df = stock.get_index_ohlcv_by_date(start_of_year.strftime("%Y%m%d"), today.strftime("%Y%m%d"), "1028")
         kospi200_df.index = pd.to_datetime(kospi200_df.index)
-
+        # 올해 1월 2일부터 오늘까지의 날짜 범위 생성
         start_of_this_year = datetime(today.year, 1, 2)
         date_range = pd.date_range(start=start_of_this_year, end=today)
         rebounding_counts = []
@@ -592,11 +589,10 @@ class MarketTrend:
         for date in date_range:
             count = 0
             # 해당 날짜의 데이터만 필터링
-            if date not in data_df.index.get_level_values('date'):
+            if date not in data_df.index.unique():
                 rebounding_counts.append(0)
                 continue
-            # MultiIndex에서 날짜를 기준으로 슬라이싱
-            daily_df = data_df.loc[pd.IndexSlice[:date, :], :]
+            daily_df = data_df.loc[data_df.index <= date]
             for ticker in ticker_list:
                 ticker_df = daily_df[daily_df['ticker'] == ticker]
                 if ticker_df.empty:
@@ -1624,6 +1620,10 @@ class MarketTrend:
                 tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("외국인과 기관의 3일 연속 순매수 종목 확인 완료\n")
+            elif option == '9':
+                img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
+                await send_image_func(img)
+                print("KOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료\n")
             elif option == '10':
                 tele_msg = "💰 오늘 52주 신고가 종목 💰\n"
                 tele_msg += self._get_52_week_high_stocks_message(kospi_tickers, "KOSPI")
@@ -1720,6 +1720,11 @@ class MarketTrend:
         await send_message_func(tele_msg)
         await asyncio.sleep(1)
         print("고거래량 종목 확인 완료.\n")
+
+        img = self.plot_rebounding_stocks_and_kospi200(kospi_tickers)
+        await send_image_func(img)
+        await asyncio.sleep(1)
+        print("\nKOSPI 종목중에서 52주 최저가에서 30% 이상 반등 종목 수와 KOSPI200 지수 확인 완료\n")
 
         tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
         tele_msg += self._get_weekly_bullish_alignment_message(kospi_tickers, "KOSPI")
