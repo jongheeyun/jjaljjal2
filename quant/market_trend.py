@@ -247,73 +247,21 @@ class MarketTrend:
         return image_path
 
 
-    def stock_up_down_count(self, tickers) -> str:
+    def stock_up_down_count(self, tickers, market: str) -> str:
         """
-        일봉 상승/하락 종목 수 조회
+        TODO:
+        tickers 종목들의 상승한 종목의 수를 하락한 종목의 수로 나누고 곱하기 100을 한다.
+        100보다 크다면 상승장, 100보다 작다면 하락장이다.
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+            market (str): market type (KOSPI, KOSDAQ)
         Returns:
-            str: 이미지 파일 경로
+            image (str): 이미지 파일 경로
         """
+        image_path = "stock_up_down_ratio.png"
         ticker_list = []
         for (ticker, _) in tickers:
             ticker_list.append(ticker)
-
-        db = StockDB()
-        end_date = datetime.now().date()
-        start_date = (end_date - timedelta(days=365)).strftime("%Y%m%d")
-        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
-        db.close()
-
-        columns = ['ticker', 'name', 'date', 'open', 'high', 'low', 'close', 'volume', 'value',
-                   'diff_volume', 'market_cap', 'foreign_investor_volume',
-                   'institution_volume', 'individual_volume', 'sign', 'diff']
-        data_df = pd.DataFrame(stock_data, columns=columns)
-        data_df['date'] = pd.to_datetime(data_df['date'], format='%Y%m%d')
-        data_df.set_index('date', inplace=True)
-
-        # 전일 대비 등락 계산
-        daily_changes = data_df['close'].pct_change()
-        data_df['daily_change'] = daily_changes  # 날짜별 등락률 저장
-
-        # 일별 상승/하락 비율 계산
-        up_counts = (daily_changes > 0).groupby(data_df.index).sum()  # 날짜별 상승 종목 수
-        down_counts = (daily_changes < 0).groupby(data_df.index).sum()  # 날짜별 하락 종목 수
-        up_down_ratio = up_counts / down_counts
-
-        # Kospi200 지수 조회
-        start_date = pd.to_datetime(start_date, format='%Y%m%d').strftime('%Y-%m-%d')
-        today = datetime.today().strftime('%Y-%m-%d')
-        kospi200 = yf.download("^KS11", start=start_date, end=today)
-
-        # 그래프 그리기
-        image_path = "stock_up_down_ratio.png"
-        plt.figure(figsize=(20, 7))
-
-        # 왼쪽 y축: 종목 수
-        ax1 = plt.gca()  # 현재 축 가져오기
-        ax1.plot(up_down_ratio.index, up_down_ratio, label="Up/Down Ratio", color="blue")
-        ax1.set_ylabel("Up/Down Ratio")  # 왼쪽 y축 레이블
-        ax1.legend(loc='upper right', bbox_to_anchor=(1, 1))  # 왼쪽 y축의 범례
-
-        # 오른쪽 y축: Kospi200 지수
-        ax2 = ax1.twinx()  # 오른쪽 y축 생성
-        ax2.plot(kospi200.index, kospi200['Close'], label="Kospi200", color="green")
-        ax2.set_ylabel("Kospi200 Index")  # 오른쪽 y축 레이블
-        ax2.legend(loc='upper right', bbox_to_anchor=(1, 0.9))  # 오른쪽 y축의 범례를 약간 아래로 이동
-
-        plt.title("Up/Down Ratio")
-        plt.xlabel("Date")
-        plt.tight_layout()  # 레이블이 잘리지 않도록 여백 조정
-
-        # 왼쪽 y축에 0에 가로줄 추가
-        ax1.axhline(0, color='blue', linestyle='--', linewidth=1)  # 0에 가로줄 추가
-
-        # 오른쪽 y축에 2600에 가로줄 추가
-        ax2.axhline(2600, color='green', linestyle='--', linewidth=1)  # 2600에 가로줄 추가
-
-        plt.savefig(image_path, dpi=300)  # 해상도를 300으로 설정
-        plt.close()
 
         return image_path
 
@@ -488,15 +436,16 @@ class MarketTrend:
             for rs in rs_all:
                 f.write(','.join(map(str, rs)) + '\n')
 
-    def high_volume_today_stocks(self, tickers, target_vsr=4.0, target_rvpr=0.90) -> List[Tuple[str, str]]:
+    def high_volume_today_stocks(self, tickers, target_vsr=4.0, top=20) -> List[Tuple[str, str]]:
         """
         거래량이 높은 종목 조회:
             Volume Surge Ratio (VSR)와 Relative Volume Percent Rank (RVpR)를 사용하여 거래량이 높은 종목을 찾는다.
-            VSR = (오늘의 거래량 / 지난 20일 평균 거래량)이 2 배 이상이고,
-            RVpR = (오늘의 거래량 / 지난 20일 평균 거래량)의 순위가 상위 90% 이하인 종목을 찾는다.
-            VSR과 RVpR 모두 만족하는 종목을 찾는다.
+            순위가 높은 종목을 섹터별로 구분하면 어떤 섹터가 주목을 받고 있는지 파악할 수 있다.
+            VSR = 오늘의 거래량 / 지난 20일 평균 거래량
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+            vsr (float): VSR (기본값 4.0)
+            top (int): 상위 몇 개의 종목을 반환할지 갯수를 지정 (기본값 20)
         Returns:
             (str, str, str): 종목코드, 종목명, 네이버증권의 종목 페이지 URL
         """
@@ -505,8 +454,9 @@ class MarketTrend:
             ticker_list.append(ticker)
 
         db = StockDB()
-        end_date = datetime.now().date()
-        start_date = (end_date - timedelta(days=40)).strftime("%Y%m%d")
+        today = datetime.now().date().strftime("%Y%m%d")
+        end_date = today - timedelta(days=1)
+        start_date = (end_date - timedelta(days=30)).strftime("%Y%m%d")
         stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
@@ -515,52 +465,26 @@ class MarketTrend:
 
         for i, (ticker, name) in enumerate(tickers):
             ticker_data = data_df[data_df['ticker'] == ticker]
-            if len(ticker_data) < 21: # VSR 계산(20일 평균) 및 RVpR 계산(20일 + 오늘)을 위해 최소 21일 데이터 필요
+            if len(ticker_data) < 20: # VSR 계산(20일 평균) 데이터 필요
                 continue
-            time.sleep(0.5)
+            time.sleep(0.3)
 
-            # VSR 계산 지난 20일의 평균 거래량
+            # VSR 계산: 오늘의 거래량 / 20일의 평균 거래량
             volume_mean_20days = ticker_data.iloc[-20:]['volume'].mean()
-            # 오늘의 거래량은 ls_security_openapi.py의 get_current_stock_data 함수를 사용하여 가져온다.
-            current_stock_data = self.ls_openapi.get_current_stock_data(ticker)
-            # 종가가 하락이면 다음 종목을 확인 (상승 종목만 거래량 확인)
-            if float(current_stock_data['diff']) < 0:
-                continue
-            if not current_stock_data or 'volume' not in current_stock_data:
-                continue
-            today_volume = current_stock_data['volume']
-
-            vsr = 0
-            if volume_mean_20days > 0: # 0으로 나누는 것을 방지
-                vsr = today_volume / volume_mean_20days
-
-            # RVpR 계산
-            # 지난 20일 거래량과 오늘의 거래량을 합친 리스트 (총 21일)
-            last_20_days_volume = ticker_data.iloc[-20:]['volume'].tolist()
-
-            # 오늘의 거래량이 지난 20일 중 몇 번째로 높은지 백분위로 계산
-            # rankdata는 기본적으로 오름차순 순위이므로, 오늘의 거래량 순위를 전체 개수로 나누어 백분위 계산
-            # 예를 들어, [10, 20, 30, 40, 100] 에서 100의 순위는 5.  5/5 = 1.0 (상위 100%)
-            # [10, 20, 30, 100, 40] 에서 40의 순위는 4. (정렬 후) [10,20,30,40,100] -> 40은 4번째
-            # scipy.stats.rankdata를 사용하면 더 직관적일 수 있으나, numpy로 구현
-            sorted_volumes = np.sort(np.array(last_20_days_volume))
-            # today_volume이 sorted_volumes에서 몇 번째 인덱스에 위치하는지 확인 (0-indexed)
-            # np.searchsorted는 정렬된 배열에서 값이 들어갈 위치를 반환
-            # 같은 값이 여러 개 있을 경우, 가장 오른쪽 위치를 반환하도록 side='right' 사용
-            rank = np.searchsorted(sorted_volumes, today_volume, side='right')
-            rvpr = rank / len(sorted_volumes) # 백분위 (0.0 ~ 1.0)
-
-            # VSR 조건과 RVpR 조건을 모두 만족하는 종목 필터링
-            if vsr >= target_vsr and rvpr >= target_rvpr:
+            today_volume = stock.get_market_ohlcv_by_date(today, today, ticker)['거래량'].iloc[-1]
+            today_vsr = round(today_volume / volume_mean_20days, 2)
+            if today_vsr >= target_vsr:
                 high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
 
-        if tickers: # tickers 리스트가 비어있지 않은 경우에만 print 실행
-            print() # 루프 완료 후 줄바꿈
+        # 내림차순으로 정렬하고 상위 20개 종목만 리스트에 남긴다.
+        high_volume_stocks.sort(key=lambda x: x[0], reverse=True)
+        high_volume_stocks = high_volume_stocks[:top]
         return high_volume_stocks
+
 
     def plot_rebounding_stocks_and_kospi200(self, tickers: List[Tuple[str, str]]) -> str:
         """

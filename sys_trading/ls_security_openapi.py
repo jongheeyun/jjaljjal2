@@ -29,8 +29,10 @@ class LSSecurityOpenAPI:
             "base_url": "https://openapi.ls-sec.co.kr:8080",
             #"app_key": "PSPvLuMqMyMFmCLml8ZXHEeQrrvhjDEUxnpw",
             #"app_secret": "Eb03t3lOaWyttvT93XnidkVg1XogwOiQ"
-            "app_key": "PSpCvVD1TIfeJZhBHbYkaiYC6DxGTOrEEw33",
-            "app_secret": "eIDzDWC94I5WDhO5HwrBNDYCzLvMnYms"
+            #"app_key": "PSpCvVD1TIfeJZhBHbYkaiYC6DxGTOrEEw33",
+            "app_key": "PS0rpVmTmYDIpEViS4XUopXMSqMLCrE5pwbZ",
+            #"app_secret": "eIDzDWC94I5WDhO5HwrBNDYCzLvMnYms"
+            "app_secret": "Fv8BkSJfzUb5N9ozQvoavlrjIY9CXpRy"
         }
         # 토큰 관련 변수
         self.token_info = {
@@ -954,7 +956,11 @@ class LSSecurityOpenAPI:
                 # 응답 처리
                 if response.status_code == 200:
                     data = response.json()
-                    next_date = data['t1305OutBlock']['date']
+                    if 't1305OutBlock' not in data:
+                        print(f"{func_name} 't1305OutBlock' not in response data: {data}")
+                        self.logger.warning(f"{func_name} 't1305OutBlock' not in response data: {data}")
+                        break  # 더 이상 진행할 수 없으므로 루프를 중단합니다.
+                    next_date = data['t1305OutBlock'].get('date')
                     if 't1305OutBlock1' in data:
                         for item in data['t1305OutBlock1']:
                             price_data = {
@@ -975,7 +981,11 @@ class LSSecurityOpenAPI:
                             }
                             all_data.append(price_data)
                     # 마지막 데이터의 날짜를 다음 요청의 기준일자로 설정
-                    request_body["t1305InBlock"]["date"] = next_date
+                    if next_date:
+                        request_body["t1305InBlock"]["date"] = next_date
+                    else:
+                        # next_date가 없으면 더 이상 조회할 데이터가 없는 것이므로 중단합니다.
+                        break
             # 전체 수집된 데이터를 결과 딕셔너리에 저장
             result = {
                 'ticker': ticker,
