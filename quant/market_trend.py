@@ -604,50 +604,38 @@ class MarketTrend:
 
         ticker_list = [ticker for ticker, _ in tickers]
 
+        today = datetime.now().date().strftime("%Y%m%d")
         db = StockDB()
-        end_date_dt = datetime.now().date()
-        # 52주 전 데이터 (거래일 기준이 아니므로 365일로 설정)
-        start_date_dt = end_date_dt - timedelta(days=465)
+        end_date_dt = datetime.now().date() - timedelta(days=1)
+        start_date_dt = end_date_dt - timedelta(days=365)
 
         stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
-        db.close()
-
-        if not stock_data:
-            return []
-
         data_df = self._convert_db_to_df(stock_data)
+        db.close()
 
         for i, (ticker, name) in enumerate(tickers):
             ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
-
             if ticker_specific_data.empty or len(ticker_specific_data) < 200:
                 continue
-
             # 종가 중에서 52주 최저가 계산
             low_52wk = ticker_specific_data['close'].dropna().min()
             if pd.isna(low_52wk): # 모든 'close' 값이 NaN인 경우
                 continue
-
             # 현재가
             time.sleep(0.5)
-            current_stock_data = self.ls_openapi.get_current_stock_data(ticker)
-            if not current_stock_data or 'price' not in current_stock_data:
-                print(f"Warning: {name}({ticker}) 현재 주가 정보를 가져올 수 없습니다.")
-                continue
-            current_price = current_stock_data['price']
+            today_close = stock.get_market_ohlcv_by_date(today, today, ticker)['종가'].iloc[-1]
 
             # 반등률 계산
             rebound_percentage = 0
             if low_52wk > 0: # 0으로 나누는 것 방지
-                rebound_percentage = ((current_price - low_52wk) / low_52wk) * 100
+                rebound_percentage = ((today_close - low_52wk) / low_52wk) * 100
             if 25 <= rebound_percentage <= 35:
                 naver_url = self._get_naver_finance_url(ticker)
                 rebounding_stocks_messages.append((ticker, name, naver_url))
 
-            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
-
+        print()
         return rebounding_stocks_messages
 
 
@@ -868,45 +856,6 @@ class MarketTrend:
             except Exception as e:
                 message += f"  데이터 조회 중 오류 발생: {e}\n"
         return message
-
-
-    def calculate_roce_for_stocks(self, tickers: List[Tuple[str, str]]) -> str:
-        """
-        종목 리스트의 ROCE(Return on Capital Employed)를 계산하고 CSV 파일로 저장
-        Args:
-            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
-        Returns:
-            str: 생성된 CSV 파일 경로
-        """
-        roce_data = [('종목명', '종목코드', 'ROCE-22', 'ROCE-23', 'ROCE-24')]
-
-        for i, (ticker, name) in enumerate(tickers):
-            print(f"\r진행 상황: {i+1}/{len(tickers)} - {name}({ticker})", end="")
-
-            try:
-                roce_values = self._get_roce_from_fnguide(ticker)
-                if roce_values:
-                    roce_data.append((name, ticker, roce_values[0], roce_values[1], roce_values[2]))
-                else:
-                    roce_data.append((name, ticker, 'N/A', 'N/A', 'N/A'))
-
-                # FnGuide 서버에 과부하를 주지 않기 위해 딜레이
-                time.sleep(1)
-
-            except Exception as e:
-                print(f"\n오류 발생: {name}({ticker}) - {str(e)}")
-                roce_data.append((name, ticker, 'N/A', 'N/A', 'N/A'))
-
-        print()  # 줄바꿈
-
-        # CSV 파일로 저장
-        csv_filename = f"roce_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-        with open(csv_filename, 'w', encoding='utf-8-sig') as f:
-            for row in roce_data:
-                f.write(','.join(map(str, row)) + '\n')
-
-        print(f"ROCE 데이터가 {csv_filename} 파일로 저장되었습니다.")
-        return csv_filename
 
 
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
@@ -1215,15 +1164,12 @@ class MarketTrend:
             print("1. KOSPI/KOSDAQ 시장 추세")
             print("2. 외국인 선물/현물 순매수")
             print("4. 오늘의 고거래량 종목")
-            print("5. ROCE 계산")
             print("6. 주봉 이평선 정배열 종목")
             print("7. 52주 최저가 반등 종목")
             print("8. 외국인과 기관의 3일 연속 순매수 종목")
-            print("9. KOSPI: 52주 최저가에서 30% 이상 반등 종목")
             print("10. 오늘 52주 신고가 종목")
             print("11. 시장 신용융자 추이")
             print("12. 종목 조건 모니터링")
-            print("13. 6개월 평균 가격보다 낮은 종목 수와 KOSPI200 지수 확인")
             print("14. 주요 산업 ETF 수익률 분석")
             print("15. 최근 5일 외국인 순매수")
             print("16. 외국인 누적 순매수 상위 10")
@@ -1257,6 +1203,13 @@ class MarketTrend:
                 tele_msg += self._get_weekly_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("주봉 이평선 정배열 종목 확인 완료\n")
+            elif option == '7':
+                tele_msg = "📈 오늘의 52주 최저가 반등 종목 📈\n"
+                tele_msg += self._get_52_week_low_stocks_message(kospi_tickers, "KOSPI")
+                tele_msg += "\n"
+                tele_msg += self._get_52_week_low_stocks_message(kosdaq_tickers, "KOSDAQ")
+                await send_message_func(tele_msg)
+                print("오늘의 52주 최저가 반등 종목 확인 완료\n")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
@@ -1804,6 +1757,15 @@ class MarketTrend:
         strong_buy_list = self.find_foreign_institution_buy_trend(tickers)
         if strong_buy_list:
             for ticker, name, url in strong_buy_list:
+                message += f"{ticker} {name} {url}\n"
+        return message
+
+    
+    def _get_52_week_low_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        message = f"[{market_title}]\n"
+        low_52_week_stocks = self.find_rebounding_stocks_from_52_week_low(tickers)
+        if low_52_week_stocks:
+            for ticker, name, url in low_52_week_stocks:
                 message += f"{ticker} {name} {url}\n"
         return message
 
