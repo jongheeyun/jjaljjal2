@@ -732,10 +732,8 @@ class MarketTrend:
     def find_foreign_institution_buy_trend(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
         """
         주어진 종목 리스트에서 최근 3일간 외국인과 기관이 모두 순매수한 종목을 찾습니다.
-
         Args:
             tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
-
         Returns:
             List[str]: "종목명: URL" 형식의 문자열 리스트.
                     조건에 맞는 종목이 없으면 빈 리스트를 반환합니다.
@@ -744,10 +742,6 @@ class MarketTrend:
 
         for i, (code, name) in enumerate(tickers):
             try:
-                # 퍼센트로 현재 진행 상태를 표시한다.
-                progress = (i + 1) / len(tickers) * 100
-                print(f"\r진행 상황: {progress:.1f}%", end="")
-
                 # 1. 웹 페이지 요청
                 stock_url = f"https://finance.naver.com/item/main.naver?code={code}"
                 headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36'}
@@ -763,10 +757,8 @@ class MarketTrend:
                     continue
 
                 rows = trading_trend_table.select('tbody tr')
-
                 daily_data = []
                 data_rows = [row for row in rows if row.find('th') and len(row.find_all('td')) >= 4]
-
                 # 3일치 데이터만 추출
                 for i in range(min(3, len(data_rows))):
                     row = data_rows[i]
@@ -780,19 +772,20 @@ class MarketTrend:
                         daily_data.append({'foreigner': foreigner_volume, 'institution': institution_volume})
                     except (ValueError, IndexError):
                         daily_data.append({'foreigner': 0, 'institution': 0})
-
                 # 3일치 데이터가 있고, 모두 순매수인지 확인
                 if len(daily_data) == 3:
                     is_strong_buy = all(d['foreigner'] > 0 and d['institution'] > 0 for d in daily_data)
-
                     if is_strong_buy:
                         strong_buy_list.append((code, name, stock_url))
-
+                # 퍼센트로 현재 진행 상태를 표시한다.
+                progress = (i + 1) / len(tickers) * 100
+                print(f"\r진행 상황: {progress:.1f}%", end="")
             except requests.exceptions.RequestException as e:
                 print(f"{name} ({code}) 요청 오류: {e}")
             except Exception as e:
                 print(f"{name} ({code}) 처리 중 오류 발생: {e}")
         return strong_buy_list
+
 
     def find_52_week_high_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
         """
@@ -1500,9 +1493,6 @@ class MarketTrend:
                 tele_msg += self._get_high_volume_stocks_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("고거래량 종목 확인 완료")
-            elif option == '5': # TODO
-                csv_file = self.calculate_roce_for_stocks(all_tickers)
-                print(f"ROCE 데이터가 {csv_file}에 저장되었습니다.\n")
             elif option == '6':
                 tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
                 tele_msg += self._get_weekly_bullish_alignment_message(kospi_tickers, "KOSPI")
