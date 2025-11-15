@@ -497,50 +497,50 @@ class MarketTrend:
         """
         strong_buy_list = []
 
-        for i, (code, name) in enumerate(tickers):
+        today_dt = datetime.now().date()
+        # 오늘이 주말이면 가장 최근 영업일(금요일)로 설정
+        if today_dt.weekday() == 5:  # 토요일
+            today_dt -= timedelta(days=1)
+        elif today_dt.weekday() == 6:  # 일요일
+            today_dt -= timedelta(days=2)
+
+        today = today_dt.strftime("%Y%m%d")
+        start_date = (today_dt - timedelta(days=3)).strftime("%Y%m%d")
+
+        for i, (ticker, name) in enumerate(tickers):
+            # pykrx는 연속 호출 시 오류가 발생할 수 있으므로 약간의 지연시간을 둡니다.
+            time.sleep(0.3)
+            '''
+            get_market_trading_value_by_date()
+                        기관합계        기타법인          개인      외국인합계          전체
+            날짜
+            2021-01-15 -440769209300  25442287800  661609085600 -246282164100     0
+            2021-01-18   42323535000  22682344800   14829121700  -79835001500     0
+            2021-01-19   95523053500  -3250422500 -173484213300   81211582300     0
+            2021-01-20 -364476214000  22980632900  430115581000  -88619999900     0
+            2021-01-21  -60637506300 -27880854000  250285510000 -161767149700     0
+            '''
             try:
-                # 1. 웹 페이지 요청
-                stock_url = f"https://finance.naver.com/item/main.naver?code={code}"
-                headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36'}
-                response = requests.get(stock_url, headers=headers, timeout=5)
-                response.raise_for_status()
+                stock_df = stock.get_market_trading_value_by_date(start_date, today, ticker)
+            except ValueError as e:
+                # pykrx에서 데이터를 가져오지 못하는 경우 (예: 상장 폐지, 거래 정지 등)
+                print(f"\nError processing {name}({ticker}): {e}")
+                continue
+            # 데이터가 3일치 미만이면 건너뜁니다.
+            if len(stock_df) < 3:
+                continue
+            # 가장 최근 3일 데이터 선택
+            recent_3_days = stock_df.tail(3)
 
-                # 2. HTML 파싱 및 데이터 추출
-                soup = BeautifulSoup(response.text, 'html.parser')
-                trading_trend_table = soup.select_one('div.sub_section.right table.tb_type1')
+            # 3일 모두 기관과 외국인이 순매수했는지 확인
+            if (recent_3_days['기관합계'] > 0).all() and (recent_3_days['외국인합계'] > 0).all():
+                stock_url = self._get_naver_finance_url(ticker)
+                strong_buy_list.append((ticker, name, stock_url))
 
-                if not trading_trend_table:
-                    print(f"{name}: 매매 동향 테이블을 찾을 수 없습니다.")
-                    continue
-
-                rows = trading_trend_table.select('tbody tr')
-                daily_data = []
-                data_rows = [row for row in rows if row.find('th') and len(row.find_all('td')) >= 4]
-                # 3일치 데이터만 추출
-                for i in range(min(3, len(data_rows))):
-                    row = data_rows[i]
-                    cols = row.find_all('td')
-                    try:
-                        # 데이터가 비어있거나, 예상치 못한 형식일 경우를 대비
-                        foreigner_text = cols[2].get_text(strip=True).replace(',', '')
-                        institution_text = cols[3].get_text(strip=True).replace(',', '')
-                        foreigner_volume = int(foreigner_text) if foreigner_text else 0
-                        institution_volume = int(institution_text) if institution_text else 0
-                        daily_data.append({'foreigner': foreigner_volume, 'institution': institution_volume})
-                    except (ValueError, IndexError):
-                        daily_data.append({'foreigner': 0, 'institution': 0})
-                # 3일치 데이터가 있고, 모두 순매수인지 확인
-                if len(daily_data) == 3:
-                    is_strong_buy = all(d['foreigner'] > 0 and d['institution'] > 0 for d in daily_data)
-                    if is_strong_buy:
-                        strong_buy_list.append((code, name, stock_url))
-                # 퍼센트로 현재 진행 상태를 표시한다.
-                progress = (i + 1) / len(tickers) * 100
-                print(f"\r진행 상황: {progress:.1f}%", end="")
-            except requests.exceptions.RequestException as e:
-                print(f"{name} ({code}) 요청 오류: {e}")
-            except Exception as e:
-                print(f"{name} ({code}) 처리 중 오류 발생: {e}")
+            # 퍼센트로 현재 진행 상태를 표시한다.
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r진행 상황: {progress:.1f}%", end="")
+        print()
         return strong_buy_list
 
 
