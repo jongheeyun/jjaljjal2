@@ -454,10 +454,16 @@ class MarketTrend:
             ticker_list.append(ticker)
 
         db = StockDB()
-        today = datetime.now().date().strftime("%Y%m%d")
-        end_date = today - timedelta(days=1)
-        start_date = (end_date - timedelta(days=30)).strftime("%Y%m%d")
-        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
+        today_dt = datetime.now().date()
+        # 주말인 경우 가장 최근의 영업일(금요일)로 조정
+        if today_dt.weekday() == 5:  # 토요일
+            today_dt -= timedelta(days=1)
+        elif today_dt.weekday() == 6:  # 일요일
+            today_dt -= timedelta(days=2)
+        today_str = today_dt.strftime("%Y%m%d")
+        end_date_dt = today_dt - timedelta(days=1)
+        start_date_dt = end_date_dt - timedelta(days=40)
+        stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
 
@@ -471,8 +477,13 @@ class MarketTrend:
 
             # VSR 계산: 오늘의 거래량 / 20일의 평균 거래량
             volume_mean_20days = ticker_data.iloc[-20:]['volume'].mean()
-            today_volume = stock.get_market_ohlcv_by_date(today, today, ticker)['거래량'].iloc[-1]
-            today_vsr = round(today_volume / volume_mean_20days, 2)
+            today_ohlcv = stock.get_market_ohlcv_by_date(today_str, today_str, ticker)
+            if today_ohlcv.empty:
+                # 오늘이 거래일이 아니거나 데이터가 없는 경우 건너뜁니다.
+                continue
+            today_volume = today_ohlcv['거래량'].iloc[-1]
+            # 20일 평균 거래량이 0인 경우 VSR 계산을 건너뜁니다.
+            today_vsr = round(today_volume / volume_mean_20days, 2) if volume_mean_20days > 0 else 0
             if today_vsr >= target_vsr:
                 high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
 
@@ -1324,11 +1335,6 @@ class MarketTrend:
         await send_message_func(tele_msg)
         await asyncio.sleep(1)
         print("오늘 52주 신고가 종목 확인 완료.\n")
-
-        tele_msg = "💰 시장 신용융자 추이 💰\n"
-        await send_image_func(self.market_credit_trend())
-        await asyncio.sleep(1)
-        print("시장 신용융자 추이 확인 완료.\n")
 
         tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
         tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
