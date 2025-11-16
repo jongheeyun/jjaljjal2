@@ -1013,6 +1013,41 @@ class MarketTrend:
             message += "  - 해당 종목 없음\n"
         return message
 
+    def _get_stratagy3_stock_candidates(self, tickers: List[Tuple[str, str]]) -> str:
+        """
+        QuantStrategy의 strategy3를 실행하여 "BUY" 신호가 나온 종목을 찾아 메시지로 반환합니다.
+        """
+        buy_signal_stocks = []
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date = datetime.now().date()
+        # strategy3에 필요한 데이터 기간을 고려하여 1년치 데이터를 가져옵니다.
+        start_date = (end_date - timedelta(days=365)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+        data_df = self._convert_db_to_df(stock_data)
+
+        for i, (ticker, name) in enumerate(tickers):
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            if len(ticker_daily_data) < 60:  # 최소 데이터 요구량 (필요시 조정)
+                continue
+
+            # 현재가 데이터를 추가하여 최신 데이터로 분석
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            time.sleep(1)
+            if ticker_daily_data is None:
+                continue
+
+            quant = QuantStrategy(ticker, name, ticker_daily_data)
+            if quant.strategy3() == "BUY":
+                buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r전략3 후보 종목 분석 중: {progress:.1f}%", end="")
+
+        return "".join([f"{ticker} {name} {url}\n" for ticker, name, url in buy_signal_stocks])
+
     def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
         """
         개별 조건을 검사하는 헬퍼 함수
@@ -1126,6 +1161,7 @@ class MarketTrend:
             print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
+            print("c. 전략3 후보 종목")
             print("q. 종료")
             option = input("옵션 숫자를 입력하세요: ").strip()
 
@@ -1202,12 +1238,17 @@ class MarketTrend:
                 if img:
                     await send_image_func(img)
                     print("\rKOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
-            elif option == 'b':
-                csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
-                print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
             elif option == 'a':
                 await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func)
                 print("모든 시장 추세 확인 완료.\n")
+            elif option == 'b':
+                csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
+                print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
+            elif option == 'c':
+                tele_msg = "[전략3 후보 종목]\n"
+                tele_msg = self._get_stratagy3_stock_candidates(kospi_tickers)
+                await send_message_func(tele_msg)
+                print(f"전략3 후보 리스트가 전송 되었습니다.\n")
 
             elif option == 'q':
                 print("시장 추세 확인 종료.\n")

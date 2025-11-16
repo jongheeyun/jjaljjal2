@@ -148,6 +148,39 @@ class QuantStrategy:
 
         return "SELL"
 
+        
+    def strategy3(self) -> str:
+        """
+        전략3: 
+            - 주봉 데이터를 사용
+            - MACD Osilliator가 2일간 음수 영역에서 상승하고, 오늘 종가 기준으로 stochastic slow에 매수 신호가 발생하면 "BUY"를 반환
+        """
+
+        # 데이터가 충분한지 확인
+        if len(self.daily_data) < 60:
+            return "NONE"  # 데이터가 부족하면 매수 신호를 보내지 않음
+
+        # MACD Osillilator: 2일간 음수 영역에서 상승
+        macd_osc = self._cal_macd_oscillator(12, 26, 9, self.weekly_data)
+        if len(macd_osc.dropna()) < 3:  # MACD 계산에 필요한 데이터가 부족한 경우
+            return "NONE"
+        macd_osc_values = np.round(macd_osc.iloc[-3:].values, 1)
+        macd_osc_trend = False
+        if (macd_osc_values[-1] < 0 and macd_osc_values[-2] < 0) and \
+           (macd_osc_values[-1] > macd_osc_values[-2]):
+            macd_osc_trend = True
+        
+        # Stochastic Slow에 과매수 이고 매수 신호 발생
+        stoch_slow = self._cal_stochastic_slow(14, 5, 3, self.weekly_data)
+        stoch_slow_trend = False
+        if stoch_slow["Stoch_Status"].iloc[-1] == "OVERSOLD" and \
+           stoch_slow["Stoch_Signal"].iloc[-1] == "BUY":
+            stoch_slow_trend = True
+        
+        if macd_osc_trend and stoch_slow_trend:
+            return "BUY"
+        return "NONE"
+
 
     def check_buy_signal(self, curr_price, prev_close, curr_high) -> bool:
         """
@@ -481,46 +514,52 @@ class QuantStrategy:
         return close > daily_5ma
     
 
-    def _cal_stochastic_slow(self, P, K, D) -> pd.DataFrame:
+    def _cal_stochastic_slow(self, P, K, D, weekly_data = None) -> pd.DataFrame:
         """
         pandas-ta를 사용하여 스토캐스틱 슬로우 지표를 계산하는 함수
         Args:
             P: Fast %K 계산을 위한 기간 (fastk_period)
             K: Slow %K 계산을 위한 이동평균 기간 (slowk_period)
             D: Slow %D 계산을 위한 이동평균 기간 (slowd_period)
+            weekly_data: 주봉 데이터 (Optional)
         Returns:
             Stoch_K, Stoch_D, Stoch_Signal, Stoch_Status 컬럼이 추가된 DataFrame
         """
-        # pandas-ta로 Stochastic Slow 계산
-        stoch_data = ta.stoch(
-            high=self.daily_data["high"],
-            low=self.daily_data["low"],
-            close=self.daily_data["close"],
+        data_to_use = self.daily_data
+        if weekly_data is not None:
+            data_to_use = weekly_data.copy() # 원본 수정을 방지하기 위해 복사본 사용
+
+        # pandas-ta를 사용하여 스토캐스틱 지표를 계산하고 data_to_use에 직접 추가합니다.
+        data_to_use.ta.stoch(
+            high=data_to_use["high"],
+            low=data_to_use["low"],
+            close=data_to_use["close"],
             k=P,          # Fast %K 기간 (fastk_period)
             d=D,          # Slow %D 기간 (slowd_period)
-            smooth_k=K    # Slow %K 기간 (slowk_period)
+            smooth_k=K,   # Slow %K 기간 (slowk_period)
+            append=True
         )
 
-        # pandas-ta stoch 함수는 컬럼명을 STOCHk_{k}_{d}_{smooth_k} 형태로 생성
-        self.daily_data["Stoch_K"] = stoch_data['STOCHk_' + str(P) + '_' + str(D) + '_' + str(K)]
-        self.daily_data["Stoch_D"] = stoch_data['STOCHd_' + str(P) + '_' + str(D) + '_' + str(K)]
+        data_to_use["Stoch_K"] = data_to_use[f'STOCHk_{P}_{D}_{K}']
+        data_to_use["Stoch_D"] = data_to_use[f'STOCHd_{P}_{D}_{K}']
 
-        # 매수/매도 신호 생성
-        self.daily_data["Stoch_Signal"] = None
-        for i in range(1, len(self.daily_data)):
-            if (self.daily_data["Stoch_K"].iloc[i-1] < self.daily_data["Stoch_D"].iloc[i-1]) and \
-               (self.daily_data["Stoch_K"].iloc[i] > self.daily_data["Stoch_D"].iloc[i]):
-                self.daily_data.loc[self.daily_data.index[i], "Stoch_Signal"] = "BUY"
-            elif (self.daily_data["Stoch_K"].iloc[i-1] > self.daily_data["Stoch_D"].iloc[i-1]) and \
-                 (self.daily_data["Stoch_K"].iloc[i] < self.daily_data["Stoch_D"].iloc[i]):
-                self.daily_data.loc[self.daily_data.index[i], "Stoch_Signal"] = "SELL"
+        # 매수/매도 신호 생성 (벡터화 연산 사용)
+        buy_signal = (data_to_use["Stoch_K"].shift(1) < data_to_use["Stoch_D"].shift(1)) & \
+                     (data_to_use["Stoch_K"] > data_to_use["Stoch_D"])
+        sell_signal = (data_to_use["Stoch_K"].shift(1) > data_to_use["Stoch_D"].shift(1)) & \
+                      (data_to_use["Stoch_K"] < data_to_use["Stoch_D"])
+
+        data_to_use["Stoch_Signal"] = np.where(buy_signal, "BUY", np.where(sell_signal, "SELL", None))
 
         # 과매수/과매도 구간 체크
-        self.daily_data["Stoch_Status"] = "NEUTRAL"
-        self.daily_data.loc[self.daily_data["Stoch_K"] >= 80, "Stoch_Status"] = "OVERBOUGHT"
-        self.daily_data.loc[self.daily_data["Stoch_K"] <= 20, "Stoch_Status"] = "OVERSOLD"
+        conditions = [
+            data_to_use["Stoch_K"] >= 80,
+            data_to_use["Stoch_K"] <= 30
+        ]
+        choices = ["OVERBOUGHT", "OVERSOLD"]
+        data_to_use["Stoch_Status"] = np.select(conditions, choices, default="NEUTRAL")
         
-        return self.daily_data
+        return data_to_use
 
     def _cal_rsi(self, period=14) -> pd.Series:
         """
@@ -530,22 +569,36 @@ class QuantStrategy:
         return rsi
 
 
-    def _cal_macd_oscillator(self, short_span = 10, long_span = 20, signal_span = 9) -> pd.Series:
+    def _cal_macd_oscillator(self, short_span = 10, long_span = 20, signal_span = 9, weekly_data = None) -> pd.Series:
         """
-        pandas-ta를 사용하여 MACD 오실레이터를 계산하는 함수
-        - MACD Line = short_span일 EMA - long_span일 EMA
-        - Signal Line = MACD Line의 signal_span일 EMA
-        - MACD Oscillator = MACD Line - Signal Line
-        
+        MACD Oscillator 지표를 계산하는 함수
+            - self.daily_data: 일봉 데이터
+            - weekly_data: 주봉 데이터 (Optional)
+            - MACD Line = short_span일 EMA - long_span일 EMA
+            - Signal Line = MACD Line의 signal_span일 EMA
+            - MACD Oscillator = MACD Line - Signal Line
         Returns:
-            pd.Series: MACD Oscillator (히스토그램) 값
+            - pd.Series: MACD Oscillator (히스토그램) 값
         """
-        # pandas-ta로 MACD 계산
-        macd_data = ta.macd(self.daily_data['close'], fast=short_span, slow=long_span, signal=signal_span)
+        data_to_use = self.daily_data
+        if weekly_data is not None:
+            data_to_use = weekly_data
+
+        # pandas-ta를 사용하여 MACD 계산
+        # DataFrame에 직접 macd 함수를 적용
+        data_to_use.ta.macd(
+            close='close',
+            fast=short_span,
+            slow=long_span,
+            signal=signal_span,
+            append=True) # data_to_use에 직접 컬럼 추가
         
         # MACDh_{fast}_{slow}_{signal} 컬럼이 MACD Histogram (Oscillator)
         histogram_col = f'MACDh_{short_span}_{long_span}_{signal_span}'
-        return macd_data[histogram_col]
+        if histogram_col in data_to_use.columns:
+            return data_to_use[histogram_col]
+        return pd.Series() # 해당 컬럼이 없으면 빈 Series 반환
+
 
     def _check_disparity_ratio(self, days: int) -> int:
         """

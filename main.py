@@ -180,6 +180,7 @@ class JjalJjalE:
                 if __is_buy_time__() and (len(holdings) > 0 and ticker in holdings):
                     continue
             
+                # 기존 주가 데이터에 현재 주가를 추가해서 실시간 주가 데이터 업데이트
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
                 if ticker_daily_data is None:
