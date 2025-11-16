@@ -207,6 +207,7 @@ class MarketTrend:
 
         # KOSPI 지수 데이터 가져오기
         kospi_index = stock.get_index_ohlcv_by_date(start_date, end_date, "1001") # 1001 for KOSPI
+        time.sleep(1)
 
         # 그래프 생성
         fig, ax1 = plt.subplots(figsize=(14, 7))
@@ -299,6 +300,7 @@ class MarketTrend:
         2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
         '''
         jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
+        time.sleep(1)
 
         '''
         fundamentals is DataFrame:
@@ -310,6 +312,7 @@ class MarketTrend:
         '''
         fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
         fundamentals = fundamentals[fundamentals['PBR'] > 0]
+        time.sleep(1)
 
         data = jisu_ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
         data.reset_index(inplace=True)
@@ -384,7 +387,9 @@ class MarketTrend:
         elif datetime.today().weekday() == 6:  # 일요일
             today = (datetime.today() - timedelta(days=2)).strftime("%Y%m%d")
         kospi_today = stock.get_index_ohlcv(today, today, KOSPI_MARKET_CODE)['종가'].iloc[-1]
+        time.sleep(1)
         kosdaq_today = stock.get_index_ohlcv(today, today, KOSDAQ_MARKET_CODE)['종가'].iloc[-1]
+        time.sleep(1)
         for i in range(2):
             market_code = KOSPI_MARKET_CODE if i == 0 else KOSDAQ_MARKET_CODE
             tickers = kospi_tickers if i == 0 else kosdaq_tickers
@@ -392,6 +397,7 @@ class MarketTrend:
             for (ticker, name) in tickers:
                 # ticker의 종가 데이터 가져오기
                 ticker_today = stock.get_market_ohlcv_by_date(today, today, ticker)['종가'].iloc[-1]
+                time.sleep(1)
 
                 def calculate_rs_score(period_days):
                     period_ago = (datetime.now() - timedelta(days=period_days)).strftime("%Y%m%d")
@@ -402,7 +408,9 @@ class MarketTrend:
                     elif period_ago_date.weekday() == 6:  # 일요일
                         period_ago = (period_ago_date - timedelta(days=2)).strftime("%Y%m%d")
                     index_period_ago = stock.get_index_ohlcv(period_ago, period_ago, market_code)['종가'].iloc[-1]
+                    time.sleep(1)
                     ticker_period_ago = stock.get_market_ohlcv_by_date(period_ago, period_ago, ticker)['종가'].iloc[-1]
+                    time.sleep(1)
 
                     # ticker의 상승률
                     ticker_return = ((ticker_today - ticker_period_ago) / ticker_period_ago) * 100
@@ -478,6 +486,7 @@ class MarketTrend:
             # VSR 계산: 오늘의 거래량 / 20일의 평균 거래량
             volume_mean_20days = ticker_data.iloc[-20:]['volume'].mean()
             today_ohlcv = stock.get_market_ohlcv_by_date(today_str, today_str, ticker)
+            time.sleep(1)
             if today_ohlcv.empty:
                 # 오늘이 거래일이 아니거나 데이터가 없는 경우 건너뜁니다.
                 continue
@@ -491,7 +500,7 @@ class MarketTrend:
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
 
-        # 내림차순으로 정렬하고 상위 20개 종목만 리스트에 남긴다.
+        # 내림차순으로 정렬하고 상위 종목만 리스트에 남긴다.
         high_volume_stocks.sort(key=lambda x: x[0], reverse=True)
         high_volume_stocks = high_volume_stocks[:top]
         return high_volume_stocks
@@ -533,6 +542,7 @@ class MarketTrend:
             '''
             try:
                 stock_df = stock.get_market_trading_value_by_date(start_date, today, ticker)
+                time.sleep(1)
             except ValueError as e:
                 # pykrx에서 데이터를 가져오지 못하는 경우 (예: 상장 폐지, 거래 정지 등)
                 print(f"\nError processing {name}({ticker}): {e}")
@@ -602,54 +612,6 @@ class MarketTrend:
         return high_52_week_stocks
 
 
-    def find_rebounding_stocks_from_52_week_low(self, tickers: List[Tuple[str, str]]) -> List[str]:
-        """
-        52주 최저가에서 25% ~ 35% 반등한 종목을 찾아 반환합니다.
-        Args:
-            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트 (코스피200)
-        Returns:
-            List[str]: "종목명: 네이버 증권 URL" 형식의 문자열 리스트
-        """
-
-        rebounding_stocks_messages = []
-
-        ticker_list = [ticker for ticker, _ in tickers]
-
-        today = datetime.now().date().strftime("%Y%m%d")
-        db = StockDB()
-        end_date_dt = datetime.now().date() - timedelta(days=1)
-        start_date_dt = end_date_dt - timedelta(days=365)
-
-        stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
-        data_df = self._convert_db_to_df(stock_data)
-        db.close()
-
-        for i, (ticker, name) in enumerate(tickers):
-            ticker_specific_data = data_df[data_df['ticker'] == ticker].copy()
-            if ticker_specific_data.empty or len(ticker_specific_data) < 200:
-                continue
-            # 종가 중에서 52주 최저가 계산
-            low_52wk = ticker_specific_data['close'].dropna().min()
-            if pd.isna(low_52wk): # 모든 'close' 값이 NaN인 경우
-                continue
-            # 현재가
-            time.sleep(0.5)
-            today_close = stock.get_market_ohlcv_by_date(today, today, ticker)['종가'].iloc[-1]
-
-            # 반등률 계산
-            rebound_percentage = 0
-            if low_52wk > 0: # 0으로 나누는 것 방지
-                rebound_percentage = ((today_close - low_52wk) / low_52wk) * 100
-            if 25 <= rebound_percentage <= 35:
-                naver_url = self._get_naver_finance_url(ticker)
-                rebounding_stocks_messages.append((ticker, name, naver_url))
-
-            progress = (i + 1) / len(tickers) * 100
-            print(f"\r진행 상황: {progress:.1f}%", end="")
-        print()
-        return rebounding_stocks_messages
-
-
     def foreign_net_buying_amount(self) -> str:
         """
         외국인 순매수 금액 추이 그래프
@@ -686,6 +648,7 @@ class MarketTrend:
         # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
         # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
         kospi_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_MARKET_CODE)
+        time.sleep(1)
 
 
         # 첫 번째 그래프: KOSPI 외국인 순매수
@@ -701,6 +664,7 @@ class MarketTrend:
 
         # 두 번째 그래프: KOSDAQ 외국인 순매수
         kosdaq_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSDAQ_MARKET_CODE)
+        time.sleep(1)
         kosdaq_end_date = kosdaq_ohlcv.index[-1].strftime("%Y%m%d")
         axes[1].bar(kosdaq_df.index, kosdaq_df['외국인합계'], label='KOSDAQ 외국인 순매수 (억)',
                 color=['red' if x > 0 else 'blue' for x in kosdaq_df['외국인합계']])
@@ -742,6 +706,7 @@ class MarketTrend:
         start = data.index[0].strftime('%Y%m%d')
         end = data.index[-1].strftime('%Y%m%d')
         kospi200 = stock.get_index_ohlcv_by_date(start, end, market_code)
+        time.sleep(1)
 
         # KOSPI200 그래프 그리기
         fig, ax1 = plt.subplots(figsize=(15, 6))
@@ -778,7 +743,7 @@ class MarketTrend:
     def get_investor_trade_trends_top_stocks_by_ticker(self, tickers: List[Tuple[str, str]],
                                                   fromdate: str, todate: str, who: str, top: int = 20) -> List[Tuple[str, str, str]]:
         """
-        주어진 기간 동안 외국인과 기관의 누적 순매수 금액이 가장 큰 상위 20개 종목을 찾습니다.
+        주어진 기간 동안 외국인과 기관의 누적 순매수 금액이 가장 큰 상위 종목을 찾습니다.
         - Args:
             tickers: 종목코드 리스트
             fromdate: 조회시작일자 (YYYYMMDD)
@@ -787,7 +752,7 @@ class MarketTrend:
             top: 상위 몇 개 종목을 반환할지 지정 (기본값: 20)
         - Note:
             PyKRX의 get_market_trading_value_by_date()를 사용하여 조회
-            get_market_trading_value_by_date()는 지정된 기간 동안의 일자별로 정렬된 (순매수) 거래량을 얻어옵니다.
+            get_market_trading_value_by_date()는 지정된 기간 동안의 일자별로 정렬된 순매수 금액을 얻어옵니다.
             1초 간격으로 호출되어야 한다. (연속해서 호출 시 오류 발생 가능성 있음)
             당일자 최종 매매내역은 오후 6시 이후에 제공됩니다.
             다음은 삼성전자 (005930)의 2021-01-15부터 2021-01-22까지의 거래대금을 얻어옵니다.
@@ -810,6 +775,7 @@ class MarketTrend:
             try:
                 # pykrx를 사용하여 기간별 거래대금 조회
                 trading_data = stock.get_market_trading_value_by_date(fromdate, todate, ticker)
+                time.sleep(1) # 서버 부하를 줄이기 위해 1초 대기
                 if not trading_data.empty:
                     if who == 'foreign':
                         total_net_buy = trading_data['외국인합계'].sum()
@@ -823,7 +789,6 @@ class MarketTrend:
             # 진행 상황 출력
             progress = (i + 1) / len(tickers) * 100
             print(f"\r투자자별 매매동향 분석 중: {progress:.1f}% ({i+1}/{len(tickers)})", end="")
-            time.sleep(1) # 서버 부하를 줄이기 위해 1초 대기
         print("\n투자자별 매매동향 분석 완료.\n")
 
         # 누적 순매수 금액 기준으로 내림차순 정렬
@@ -838,37 +803,6 @@ class MarketTrend:
         return top_stocks
 
 
-    def get_foreign_net_buy_last_5days(self) -> str:
-        """
-        최근 5일간 KOSPI와 KOSDAQ의 외국인 순매수 금액을 조회하여 문자열로 반환합니다.
-        LS증권 OpenAPI(t1664)를 사용합니다.
-        Returns:
-            str: KOSPI와 KOSDAQ의 최근 5일간 외국인 순매수 금액을 포함한 문자열
-        """
-
-        message = "📈 최근 5일 외국인 순매수 동향 (단위: 백만원)\n"
-        for market in ["kospi", "kosdaq"]:
-            market_name = "KOSPI" if market == "kospi" else "KOSDAQ"
-            message += f"\n[{market_name}]\n"
-            try:
-                # LS증권 OpenAPI를 통해 투자자별 매매 동향 조회
-                # get_investor_trade_trends(market, qty_amnt, time_day, cnt)
-                # market: "kospi", "kosdaq"
-                # qty_amnt: "amnt" (금액)
-                # time_day: "day" (일별)
-                # cnt: 5 (조회 건수)
-                trends = self.ls_openapi.get_investor_trade_trends(market, "amnt", "day", 5)
-                if not trends:
-                    message += "  데이터를 가져올 수 없습니다.\n"
-                    continue
-                for date, data in sorted(trends.items()):
-                    net_buy = data.get('foreign_net_buy', 0)
-                    message += f"  - {date}: {net_buy:,.0f}백만원\n"
-            except Exception as e:
-                message += f"  데이터 조회 중 오류 발생: {e}\n"
-        return message
-
-
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
         """
         여러 트렌드 분석을 통해 나온 종목들을 CSV 파일로 저장합니다.
@@ -877,8 +811,8 @@ class MarketTrend:
             - 주봉 이평선 정배열 종목
             - 외국인과 기관의 3일 연속 순매수 종목
             - 52주 신고가 종목
-            - 고거래량 종목
-            - TODO: 더 없는지 검토할 것
+            - 오늘 고거래량 종목
+            - 외국인 순매수 금액 상위 종목
         """
 
         all_tickers = kospi_tickers + kosdaq_tickers
@@ -914,6 +848,15 @@ class MarketTrend:
         for ticker, name, _ in high_volume_stocks:
             candidate_stocks.add((ticker, name))
         print("고거래량 종목 분석 완료.\n")
+
+        print("외국인 순매수 금액 상위 종목 분석 중...\n")
+        end_date_dt = datetime.now()
+        start_date_dt = end_date_dt - timedelta(days=10)
+        start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
+        foriegner_net_buying_stocks = self.get_investor_trade_trends_top_stocks_by_ticker(kospi_tickers, start_date, end_date, "foreign", 10)
+        for ticker, name, _ in foriegner_net_buying_stocks:
+            candidate_stocks.add((ticker, name))
+        print("외국인 순매수 금액 상위 종목 분석 완료.\n")
 
         # 2. 새로운 후보 종목 리스트를 DataFrame으로 변환 후 CSV로 저장
         df = pd.DataFrame(list(candidate_stocks), columns=['ticker', 'name'])
@@ -1060,7 +1003,7 @@ class MarketTrend:
     def _get_top_stocks_investor_trend_message(self, tickers: List[Tuple[str, str]],
                                           start_date: str, end_date: str,
                                           who: str, market_title: str, top: int = 20) -> str:
-        """지정된 기간 동안 투자자(외국인/기관)별 누적 순매수 상위 10개 종목을 찾아 포맷된 메시지를 반환합니다."""
+        """지정된 기간 동안 투자자(외국인/기관)별 누적 순매수 금액 상위 종목을 찾아 포맷된 메시지를 반환합니다."""
         message = f"\n[{market_title}]\n"
         top_stocks = self.get_investor_trade_trends_top_stocks_by_ticker(tickers, start_date, end_date, who, top)
         if top_stocks:
@@ -1176,15 +1119,11 @@ class MarketTrend:
             print("2. 외국인 선물/현물 순매수")
             print("4. 오늘의 고거래량 종목")
             print("6. 주봉 이평선 정배열 종목")
-            print("7. 52주 최저가 반등 종목")
             print("8. 외국인과 기관의 3일 연속 순매수 종목")
             print("10. 오늘 52주 신고가 종목")
-            print("11. 시장 신용융자 추이")
-            print("12. 종목 조건 모니터링")
             print("14. 주요 산업 ETF 수익률 분석")
-            print("15. 최근 5일 외국인 순매수")
             print("16. 외국인 누적 순매수 상위 10")
-            print("17. KOSPI200 시총 하위 30 수익률")
+            print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("q. 종료")
@@ -1235,21 +1174,6 @@ class MarketTrend:
                 tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("\n오늘 52주 신고가 종목 확인 완료\n")
-            elif option == '11':
-                await send_image_func(self.market_credit_trend())
-                print("\n시장 신용융자 추이 확인 완료\n")
-            elif option == '12':
-                print("종목 조건 모니터링을 시작합니다.\n")
-                matching_stocks = self.monitor_stock_conditions()
-                if matching_stocks:
-                    tele_msg = "🎯 조건을 만족하는 종목 🎯\n"
-                    for ticker, name, url in matching_stocks:
-                        tele_msg += f"{name}({ticker}) {url}\n"
-                    await send_message_func(tele_msg)
-                    print(f"조건을 만족하는 {len(matching_stocks)}개 종목을 텔레그램으로 전송했습니다.\n")
-                else:
-                    print("조건을 만족하는 종목이 없습니다.\n")
-                    await send_message_func("🎯 조건을 만족하는 종목이 없습니다.\n")
             elif option == '14':
                 print("주요 산업 ETF 수익률 분석을 시작합니다...\n")
                 img = self.analyze_etf_profit_trend()
@@ -1258,16 +1182,12 @@ class MarketTrend:
                     print("ETF 수익률 분석 완료.\n")
                 else:
                     print("ETF 수익률 분석 실패.\n")
-            elif option == '15':
-                message = self.get_foreign_net_buy_last_5days()
-                await send_message_func(message)
-                print("최근 5일 외국인 순매수 동향 확인 완료\n")
             elif option == '16':
                 print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
                 end_date_dt = datetime.now()
                 start_date_dt = end_date_dt - timedelta(days=10)
                 start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
-                tele_msg = f"💰 외국인 누적 순매수 상위 종목 ({start_date[4:]}~{end_date[4:]})\n"
+                tele_msg = f"💰 외국인 누적 순매수 금액 상위 종목 ({start_date[4:]}~{end_date[4:]})\n"
                 tele_msg += self._get_top_stocks_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
                 tele_msg += self._get_top_stocks_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
                 await send_message_func(tele_msg)
@@ -1767,15 +1687,6 @@ class MarketTrend:
         return message
 
     
-    def _get_52_week_low_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        low_52_week_stocks = self.find_rebounding_stocks_from_52_week_low(tickers)
-        if low_52_week_stocks:
-            for ticker, name, url in low_52_week_stocks:
-                message += f"{ticker} {name} {url}\n"
-        return message
-
-
     def _get_naver_finance_chart_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
         return f"{naver_finance_url}{ticker[0:6]}"
