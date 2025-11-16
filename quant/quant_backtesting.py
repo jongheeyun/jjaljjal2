@@ -120,7 +120,8 @@ class QuantBacktesting:
                         
                         # 매도
                         #sell_signal, reason = quant.check_sell_signal(ticker, "", curr_price, buy_price, prev_close)
-                        sell_signal, reason = quant.check_sell_signal2(ticker, "", curr_price, buy_price, prev_close)
+                        #sell_signal, reason = quant.check_sell_signal2(ticker, "", curr_price, buy_price, prev_close)
+                        sell_signal, reason = quant.check_sell_signal3(ticker, "", curr_price, buy_price, prev_close)
                         if sell_signal:
                             if reason == "손절":
                                 curr_price = buy_price * 0.97

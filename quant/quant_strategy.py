@@ -172,6 +172,50 @@ class QuantStrategy:
         if limit_up_down_rate and gap_curr_high:
             buy_signal = True
         return buy_signal
+    
+
+    def check_sell_signal3(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
+        """
+        매도 신호를 체크하는 메서드 3
+        Args:
+            ticker (str): 주식 티커
+            name (str): 주식 이름
+            curr_price (float): 현재 주가
+            buy_price (float): 매입가
+            prev_close (float): 이전 종가
+        매도 조건:
+            - 손절가에 도달
+            - 주봉 5주 이평선을 2% 하회
+            - 주봉 60주 이평선을 1% 하회
+            - 현재가가 일봉 5일 이평선 아래에 있고, 지난 2일간 일봉 5일 이평선 하회
+            - 급락
+        Returns:
+            bool: 매도 신호 여부
+        """
+
+        func_name = inspect.currentframe().f_code.co_name
+        sell_signal = False
+        reason = 0
+
+        # 손절가에 도달
+        if curr_price <= buy_price * 0.97:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
+            reason = "손절"
+        # 주봉 5주 이평선을 2% 하회
+        elif self.weekly_data["close"].iloc[-1] < self.weekly_data["w_5_ma"].iloc[-1] * 0.98:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
+            reason = "5주 이평선 2% 하회"
+        # 급락
+        elif curr_price <= prev_close * 0.95:
+            sell_signal = True
+            print(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
+            reason = "5% 급락"
+        return (sell_signal, reason)
 
 
     def check_sell_signal2(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
@@ -188,7 +232,7 @@ class QuantStrategy:
             - 주봉 5주 이평선을 2% 하회
             - 주봉 60주 이평선을 1% 하회
             - 현재가가 일봉 5일 이평선 아래에 있고, 지난 2일간 일봉 5일 이평선 하회
-            - 10% 급락
+            - 급락
         Returns:
             bool: 매도 신호 여부
         """
@@ -215,12 +259,12 @@ class QuantStrategy:
             print(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 60주 이평선 1% 하회 매도 신호")
             reason = "60주 이평선 1% 하회"
-        # 10% 급락
-        elif curr_price <= prev_close * 0.90:
+        # 급락
+        elif curr_price <= prev_close * 0.95:
             sell_signal = True
-            print(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
-            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 10% 하락 매도 신호")
-            reason = "10% 급락"
+            print(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
+            reason = "5% 급락"
         # 현재가가 5일 이평선 아래에 있고, 과거 2일간 5일 이평선 하회
         elif curr_price < self.daily_data["close"].rolling(window=5).mean().iloc[-1] and \
              self.daily_data["close"].iloc[-2] < self.daily_data["close"].rolling(window=5).mean().iloc[-2] and \

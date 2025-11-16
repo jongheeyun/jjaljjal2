@@ -207,7 +207,8 @@ class JjalJjalE:
                 if __is_sell_time__() and ticker in holdings:
                     buy_price = holdings[ticker]['price']
                     #sell_signal, _ = quant.check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
-                    sell_signal, _ = quant.check_sell_signal2(ticker, name, curr_price, buy_price, prev_close)
+                    #sell_signal, _ = quant.check_sell_signal2(ticker, name, curr_price, buy_price, prev_close)
+                    sell_signal, _ = quant.check_sell_signal3(ticker, name, curr_price, buy_price, prev_close)
                     if sell_signal:
                         result = self._execute_sell(ticker, holdings)
                         if result is not None:
