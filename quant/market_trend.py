@@ -783,7 +783,7 @@ class MarketTrend:
                         total_net_buy = trading_data['기관합계'].sum()
                     else:
                         total_net_buy = trading_data['기관합계'].sum() + trading_data['외국인합계'].sum()
-                    cumulative_buys.append((name, ticker, total_net_buy))
+                    cumulative_buys.append((ticker, name, total_net_buy))
             except Exception as e:
                 print(f"\nError processing {name}({ticker}): {e}\n")
             # 진행 상황 출력
@@ -796,9 +796,9 @@ class MarketTrend:
 
         # 상위 종목의 (종목명, URL) 리스트 생성
         top_stocks = []
-        for name, ticker, _ in cumulative_buys[:top]: # _는 누적순매수 금액
+        for ticker, name, _ in cumulative_buys[:top]: # _는 누적순매수 금액
             url = self._get_naver_finance_url(ticker)
-            top_stocks.append((name, ticker, url))
+            top_stocks.append((ticker, name, url))
 
         return top_stocks
 
