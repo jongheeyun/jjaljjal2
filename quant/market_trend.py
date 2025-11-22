@@ -1727,7 +1727,7 @@ class MarketTrend:
                 message += f"{ticker} {name} {url}\n"
         return message
 
-    
+
     def _get_naver_finance_chart_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
         return f"{naver_finance_url}{ticker[0:6]}"
@@ -1782,48 +1782,3 @@ class MarketTrend:
         ticker_daily_data = pd.concat([ticker_daily_data, new_row])
 
         return ticker_daily_data
-
-
-if __name__ == '__main__':
-    # get_investor_trade_trends_by_ticker 함수 테스트를 위한 main 함수
-    
-    # 1. LSSecurityOpenAPI 및 MarketTrend 클래스 인스턴스 생성
-    # ls_security_openapi.py가 sys_trading 폴더에 있으므로 경로 추가
-    import sys
-    sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-    
-    from sys_trading.ls_security_openapi import LSSecurityOpenAPI
-    from datetime import datetime, timedelta
-    import pandas as pd
-
-    ls_openapi = LSSecurityOpenAPI()
-    market_trend = MarketTrend(ls_openapi)
-
-    # 2. 테스트 파라미터 설정 (삼성전자, 최근 10일)
-    ticker = "005930"
-    todate = datetime.now().strftime("%Y%m%d")
-    fromdate = (datetime.now() - timedelta(days=10)).strftime("%Y%m%d")
-
-    print(f"--- 종목별 투자자 매매 동향 테스트 ({ticker}) ---")
-    print(f"조회 기간: {fromdate} ~ {todate}\n")
-
-    # 3. 함수 호출
-    trade_trends = market_trend.get_investor_trade_trends_by_ticker(
-        ticker=ticker, fromdate=fromdate, todate=todate
-    )
-
-    # 4. 결과 출력
-    if trade_trends:
-        df = pd.DataFrame.from_dict(trade_trends, orient='index')
-        # 금액을 억원 단위로 변환하여 가독성 향상
-        df['institution_net_buy'] = (df['institution_net_buy'] / 100_000_000).round(1)
-        df['foreigner_net_buy'] = (df['foreigner_net_buy'] / 100_000_000).round(1)
-        df.rename(columns={
-            'institution_net_buy': '기관 순매수(억원)',
-            'foreigner_net_buy': '외국인 순매수(억원)'
-        }, inplace=True)
-        print(df)
-    else:
-        print("데이터를 가져오지 못했습니다.")
-
-    
