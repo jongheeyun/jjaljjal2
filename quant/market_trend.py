@@ -113,7 +113,7 @@ class MarketTrend:
         return image_path
 
 
-    def find_weekly_bullish_alignment(self, tickers) -> List[Tuple[str, str, str]]:
+    def find_weekly_bullish_alignment(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
         """
         주봉 정배열 종목 조회
         Args:
@@ -151,7 +151,7 @@ class MarketTrend:
         return weekly_bullish_stocks
 
 
-    def find_daily_bullish_alignment(self, tickers) -> List[Tuple[str, str, str]]:
+    def find_daily_bullish_alignment(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
         """
         일봉 정배열 종목 조회
         Args:
