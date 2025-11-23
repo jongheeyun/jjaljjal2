@@ -4,7 +4,6 @@ import re
 import time
 import asyncio
 import requests
-import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
@@ -14,7 +13,6 @@ from typing import List, Tuple, Callable
 from pykrx import stock
 from db.stock_db import StockDB
 from quant.quant_strategy import QuantStrategy
-from screener.stock_screener import StockScreener
 import sys_trading.ls_security_openapi
 import yfinance as yf
 
@@ -250,7 +248,6 @@ class MarketTrend:
 
     def stock_up_down_count(self, tickers, market: str) -> str:
         """
-        TODO:
         tickers 종목들의 상승한 종목의 수를 하락한 종목의 수로 나누고 곱하기 100을 한다.
         100보다 크다면 상승장, 100보다 작다면 하락장이다.
         Args:
@@ -291,14 +288,14 @@ class MarketTrend:
         # 오늘로부터 2년전
         start_date = (datetime.now() - timedelta(days=365*2)).strftime("%Y%m%d")
         end_date = datetime.now().strftime("%Y%m%d")
-        '''
-        ohlvc is DataFrame:
+        """ 
+        get_index_ohlcv_by_date() returns DataFrame:
                     시가      고가       저가      종가      거래량        거래대금
         날짜
         2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
         2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
         2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        '''
+        """ # pylint: disable=pointless-string-statement # noqa: W0105
         jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
         time.sleep(1)
 
@@ -309,7 +306,7 @@ class MarketTrend:
         2021-01-04  2944.45        2.47       30.200001    0.0          1.19      1.44
         2021-01-05  2990.57        1.57       30.680000    0.0          1.20      1.42
         2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
-        '''
+        ''' # pylint: disable=pointless-string-statement # noqa: W0105
         fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
         fundamentals = fundamentals[fundamentals['PBR'] > 0]
         time.sleep(1)
@@ -373,7 +370,7 @@ class MarketTrend:
         2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
         2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
         2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        '''
+        ''' # pylint: disable=pointless-string-statement # noqa: W0105
 
         rs_all = [('종목명', 'ticker', '1개월', '3개월', '6개월', '1년')]
 
@@ -539,7 +536,7 @@ class MarketTrend:
             2021-01-19   95523053500  -3250422500 -173484213300   81211582300     0
             2021-01-20 -364476214000  22980632900  430115581000  -88619999900     0
             2021-01-21  -60637506300 -27880854000  250285510000 -161767149700     0
-            '''
+            ''' # pylint: disable=pointless-string-statement # noqa: W0105
             try:
                 stock_df = stock.get_market_trading_value_by_date(start_date, today, ticker)
                 time.sleep(1)
@@ -1032,21 +1029,19 @@ class MarketTrend:
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
             if len(ticker_daily_data) < 60:  # 최소 데이터 요구량 (필요시 조정)
                 continue
-
             # 현재가 데이터를 추가하여 최신 데이터로 분석
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             time.sleep(1)
             if ticker_daily_data is None:
                 continue
-
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.strategy3() == "BUY":
                 buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
-
             progress = (i + 1) / len(tickers) * 100
             print(f"\r전략3 후보 종목 분석 중: {progress:.1f}%", end="")
 
         return "".join([f"{ticker} {name} {url}\n" for ticker, name, url in buy_signal_stocks])
+
 
     def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
         """
@@ -1189,13 +1184,6 @@ class MarketTrend:
                 tele_msg += self._get_weekly_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("주봉 이평선 정배열 종목 확인 완료\n")
-            elif option == '7':
-                tele_msg = "📈 오늘의 52주 최저가 반등 종목 📈\n"
-                tele_msg += self._get_52_week_low_stocks_message(kospi_tickers, "KOSPI")
-                tele_msg += "\n"
-                tele_msg += self._get_52_week_low_stocks_message(kosdaq_tickers, "KOSDAQ")
-                await send_message_func(tele_msg)
-                print("오늘의 52주 최저가 반등 종목 확인 완료\n")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
@@ -1246,9 +1234,9 @@ class MarketTrend:
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
             elif option == 'c':
                 tele_msg = "[전략3 후보 종목]\n"
-                tele_msg = self._get_stratagy3_stock_candidates(kospi_tickers)
+                tele_msg += self._get_stratagy3_stock_candidates(kospi_tickers)
                 await send_message_func(tele_msg)
-                print(f"전략3 후보 리스트가 전송 되었습니다.\n")
+                print("전략3 후보 리스트가 전송 되었습니다.\n")
 
             elif option == 'q':
                 print("시장 추세 확인 종료.\n")

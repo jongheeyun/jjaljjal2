@@ -153,7 +153,10 @@ class QuantStrategy:
         """
         전략3: 
             - 주봉 데이터를 사용
-            - MACD Osilliator가 2일간 음수 영역에서 상승하고, 오늘 종가 기준으로 stochastic slow에 매수 신호가 발생하면 "BUY"를 반환
+            - MACD Osilliator가 2일간 음수 영역에서 상승하고,
+              오늘 종가 기준으로 stochastic slow에 매수 신호가 발생하면 "BUY"를 반환
+        Returns:
+            str: "BUY" or "NONE"
         """
 
         # 데이터가 충분한지 확인
@@ -186,8 +189,6 @@ class QuantStrategy:
         """
         매수 신호를 체크하는 메서드
         Args:
-            ticker (str): 주식 티커
-            name (str): 주식 이름
             curr_price (float): 현재 주가
             prev_close (float): 이전 종가
             curr_high (float): 오늘 고가
@@ -223,7 +224,7 @@ class QuantStrategy:
             - 현재가가 일봉 5일 이평선 아래에 있고, 지난 2일간 일봉 5일 이평선 하회
             - 급락
         Returns:
-            bool: 매도 신호 여부
+            Tuple[bool, int]: 매도 신호 여부, 매도 이유
         """
 
         func_name = inspect.currentframe().f_code.co_name
@@ -273,7 +274,7 @@ class QuantStrategy:
         func_name = inspect.currentframe().f_code.co_name
         sell_signal = False
         reason = 0
-        
+
         # 손절가에 도달
         if curr_price <= buy_price * 0.97:
             sell_signal = True
