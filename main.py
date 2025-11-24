@@ -276,6 +276,32 @@ class JjalJjalE:
     def execute_backtesting(self, start_date: str, end_date: str, strategy: str):
         QuantBacktesting(start_date, end_date, strategy).run()
 
+    def check_db_data(self):
+        """
+        DB 점검: 삼성전자(005930) 주가 정보를 최근 날짜부터 20일치 출력
+        """
+        ticker = "005930" # 삼성전자
+        name = "삼성전자"
+ 
+        # 20일치 데이터를 얻기 위해 넉넉하게 40일 전부터 조회
+        end_date = datetime.now().strftime("%Y%m%d")
+        start_date = (datetime.now() - timedelta(days=40)).strftime("%Y%m%d")
+
+        db = StockDB()
+        stock_data = db.get_stock_data([ticker], start_date, end_date)
+        db.close()
+
+        if not stock_data:
+            print(f"{name}({ticker}) 데이터가 없습니다.")
+            return
+
+        df = db.convert_db_data_to_df(stock_data)
+        # 최근 20일치 데이터만 슬라이싱
+        recent_df = df.tail(20)
+
+        print(f"\n[{name}({ticker}) 최근 20일 주가 정보]")
+        print(recent_df[['close', 'open', 'high', 'low', 'volume', 'diff', 'sign']])
+
 
     ######################################################
     # Private Methods
@@ -481,10 +507,12 @@ async def main_menu():
         print("2. 종목 데이터 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
+        print("8. DB 점검")
         print("9. 백테스트 실행")
+
         print("10. 전체 매도")
         print("q. 종료")
-        
+
         choice = input("원하는 메뉴의 숫자를 입력하세요: ")
         if choice == '1':
             jje = JjalJjalE()
@@ -501,7 +529,11 @@ async def main_menu():
         elif choice == '4':
             jje = JjalJjalE()
             await jje.execute_strategy1()
+        elif choice == '8':
+            jje = JjalJjalE()
+            jje.check_db_data()
         elif choice == '9':
+
             default_start = "20250101"
             default_end = datetime.now().strftime("%Y%m%d")
             start_input = input(f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: ").strip()
