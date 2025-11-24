@@ -288,25 +288,22 @@ class MarketTrend:
         # 오늘로부터 2년전
         start_date = (datetime.now() - timedelta(days=365*2)).strftime("%Y%m%d")
         end_date = datetime.now().strftime("%Y%m%d")
-        """ 
-        get_index_ohlcv_by_date() returns DataFrame:
-                    시가      고가       저가      종가      거래량        거래대금
-        날짜
-        2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
-        2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
-        2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        """ # pylint: disable=pointless-string-statement # noqa: W0105
+
+        # get_index_ohlcv_by_date() returns DataFrame:
+        #             시가      고가       저가      종가      거래량        거래대금
+        # 날짜
+        # 2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
+        # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
+        # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
         jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
         time.sleep(1)
 
-        '''
-        fundamentals is DataFrame:
-                    종가            등락률       PER          선행PER       PBR       배당수익률
-        날짜
-        2021-01-04  2944.45        2.47       30.200001    0.0          1.19      1.44
-        2021-01-05  2990.57        1.57       30.680000    0.0          1.20      1.42
-        2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
-        ''' # pylint: disable=pointless-string-statement # noqa: W0105
+        # fundamentals is DataFrame:
+        #             종가            등락률       PER          선행PER       PBR       배당수익률
+        # 날짜
+        # 2021-01-04  2944.45        2.47       30.200001    0.0          1.19      1.44
+        # 2021-01-05  2990.57        1.57       30.680000    0.0          1.20      1.42
+        # 2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
         fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
         fundamentals = fundamentals[fundamentals['PBR'] > 0]
         time.sleep(1)
@@ -363,14 +360,14 @@ class MarketTrend:
             kospi_tickers (List[Tuple[str, str]]): KOSPI 종목코드와 종목명 리스트
             kosdaq_tickers (List[Tuple[str, str]]): KOSDAQ 종목코드와 종목명 리스트
         """
-        '''
-        ohlvc is DataFrame:
-                    시가      고가       저가      종가      거래량        거래대금
-        날짜
-        2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
-        2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
-        2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        ''' # pylint: disable=pointless-string-statement # noqa: W0105
+        # '''
+        # ohlvc is DataFrame:
+        #             시가      고가       저가      종가      거래량        거래대금
+        # 날짜
+        # 2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
+        # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
+        # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
+        # '''
 
         rs_all = [('종목명', 'ticker', '1개월', '3개월', '6개월', '1년')]
 
@@ -527,16 +524,16 @@ class MarketTrend:
         for i, (ticker, name) in enumerate(tickers):
             # pykrx는 연속 호출 시 오류가 발생할 수 있으므로 약간의 지연시간을 둡니다.
             time.sleep(0.3)
-            '''
-            get_market_trading_value_by_date()
-                        기관합계        기타법인          개인      외국인합계          전체
-            날짜
-            2021-01-15 -440769209300  25442287800  661609085600 -246282164100     0
-            2021-01-18   42323535000  22682344800   14829121700  -79835001500     0
-            2021-01-19   95523053500  -3250422500 -173484213300   81211582300     0
-            2021-01-20 -364476214000  22980632900  430115581000  -88619999900     0
-            2021-01-21  -60637506300 -27880854000  250285510000 -161767149700     0
-            ''' # pylint: disable=pointless-string-statement # noqa: W0105
+
+            # get_market_trading_value_by_date()
+            #             기관합계        기타법인          개인      외국인합계          전체
+            # 날짜
+            # 2021-01-15 -440769209300  25442287800  661609085600 -246282164100     0
+            # 2021-01-18   42323535000  22682344800   14829121700  -79835001500     0
+            # 2021-01-19   95523053500  -3250422500 -173484213300   81211582300     0
+            # 2021-01-20 -364476214000  22980632900  430115581000  -88619999900     0
+            # 2021-01-21  -60637506300 -27880854000  250285510000 -161767149700     0
+
             try:
                 stock_df = stock.get_market_trading_value_by_date(start_date, today, ticker)
                 time.sleep(1)
@@ -1234,10 +1231,9 @@ class MarketTrend:
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
             elif option == 'c':
                 tele_msg = "[전략3 후보 종목]\n"
-                tele_msg += self._get_stratagy3_stock_candidates(kospi_tickers)
+                tele_msg += self._get_stratagy3_stock_candidates(all_tickers)
                 await send_message_func(tele_msg)
                 print("전략3 후보 리스트가 전송 되었습니다.\n")
-
             elif option == 'q':
                 print("시장 추세 확인 종료.\n")
                 break
