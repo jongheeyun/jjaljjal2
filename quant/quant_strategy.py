@@ -232,10 +232,10 @@ class QuantStrategy:
         reason = 0
 
         # 손절가에 도달
-        if curr_price <= buy_price * 0.97:
+        if curr_price <= buy_price * 0.95:
             sell_signal = True
-            print(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
-            self.logger.info(f"{func_name} {ticker} {name} 3% 손절 매도 신호")
+            print(f"{func_name} {ticker} {name} 5% 손절 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 5% 손절 매도 신호")
             reason = "손절"
         # 주봉 5주 이평선을 2% 하회
         elif self.weekly_data["close"].iloc[-1] < self.weekly_data["w_5_ma"].iloc[-1] * 0.98:
