@@ -276,16 +276,16 @@ class JjalJjalE:
     def execute_backtesting(self, start_date: str, end_date: str, strategy: str):
         QuantBacktesting(start_date, end_date, strategy).run()
 
-    def check_db_data(self):
+    def check_db_data(self, days: int = 20):
         """
-        DB 점검: 삼성전자(005930) 주가 정보를 최근 날짜부터 20일치 출력
+        DB 점검: 삼성전자(005930) 주가 정보를 최근 날짜부터 days일치 출력
         """
         ticker = "005930" # 삼성전자
         name = "삼성전자"
  
-        # 20일치 데이터를 얻기 위해 넉넉하게 40일 전부터 조회
+        # days일치 데이터를 얻기 위해 넉넉하게 40일 전부터 조회
         end_date = datetime.now().strftime("%Y%m%d")
-        start_date = (datetime.now() - timedelta(days=40)).strftime("%Y%m%d")
+        start_date = (datetime.now() - timedelta(days=days)).strftime("%Y%m%d")
 
         db = StockDB()
         stock_data = db.get_stock_data([ticker], start_date, end_date)
@@ -296,10 +296,10 @@ class JjalJjalE:
             return
 
         df = db.convert_db_data_to_df(stock_data)
-        # 최근 20일치 데이터만 슬라이싱
-        recent_df = df.tail(20)
+        # 최근 days일치 데이터만 슬라이싱
+        recent_df = df.tail(days)
 
-        print(f"\n[{name}({ticker}) 최근 20일 주가 정보]")
+        print(f"\n[{name}({ticker}) 최근 {days}일 주가 정보]")
         print(recent_df[['close', 'open', 'high', 'low', 'volume', 'diff', 'sign']])
 
 
@@ -531,7 +531,9 @@ async def main_menu():
             await jje.execute_strategy1()
         elif choice == '8':
             jje = JjalJjalE()
-            jje.check_db_data()
+            days = input("점검할 일수를 입력하세요: ")
+            days = int(days) if days else 20
+            jje.check_db_data(days)
         elif choice == '9':
 
             default_start = "20250101"
