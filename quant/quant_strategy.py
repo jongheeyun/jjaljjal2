@@ -133,19 +133,18 @@ class QuantStrategy:
         전략2: 주봉 5주 이평선이 60주 이평선 위에 있으면서 오늘 종가가 5주 이평선 위에 있으면 매수
         Returns:
             str: "BUY" or "SELL"
+        Note:
+            - 삭제: 과거 4주 동안의 가장 낮은 종가보다 현재가가 50% 이하로 상승한 경우 -> 추세추종은 추세를 따라가야 함
+            - is_below_50_percent_rise = self._is_last_close_below_50_percent_rise()
         '''
         # 현재가가 주봉 60주 이평선 5% 이상 위에 있는지 확인
         is_above_60ma_5_percent = self._is_last_close_above_weekly_60ma(1.05)
         # 현재가가 주봉 5주 이평선 5% 이상 위에 있는지 확인
         is_above_5ma_5_percent = self._is_last_close_above_weekly_5ma(1.05)
-        # 과거 4주 동안의 가장 낮은 종가보다 현재가가 50% 이하로 상승한 경우
-        is_below_50_percent_rise = self._is_last_close_below_50_percent_rise()
 
         if is_above_60ma_5_percent and \
-           is_above_5ma_5_percent and \
-           is_below_50_percent_rise:
+           is_above_5ma_5_percent:
             return "BUY"
-
         return "SELL"
 
         
@@ -197,7 +196,7 @@ class QuantStrategy:
         """
         buy_signal = False
 
-        # 오늘 상승이 10% 이하 and 오늘 종가가 어제 종가보다 높아야 함
+        # 오늘 상승이 10% 이하 and 현재가가 어제 종가보다 높아야 함
         limit_up_down_rate = curr_price <= prev_close * 1.10 and curr_price >= prev_close
 
         # 고가와 현재가가 10% 이상 차이나면 매수하지 않음
@@ -220,9 +219,7 @@ class QuantStrategy:
         매도 조건:
             - 손절가에 도달
             - 주봉 5주 이평선을 2% 하회
-            - 주봉 60주 이평선을 1% 하회
-            - 현재가가 일봉 5일 이평선 아래에 있고, 지난 2일간 일봉 5일 이평선 하회
-            - 급락
+            - 급락 5%
         Returns:
             Tuple[bool, int]: 매도 신호 여부, 매도 이유
         """

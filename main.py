@@ -110,8 +110,8 @@ class JjalJjalE:
 
         await self._print_logger_telegram(f"{func_name} Start!")
 
-        # 8시 30분에 데이터 업데이트
-        while datetime.now().hour < 8 or (datetime.now().hour == 8 and datetime.now().minute < 30):
+        # 8시에 전일 주가 데이터 업데이트
+        while datetime.now().hour < 8:
             sleep(60)
         self.ls_openapi = ls_api.LSSecurityOpenAPI() # 매매 시작 전에 토큰 발급
         start_date = (datetime.now() - timedelta(weeks=65)).strftime("%Y%m%d") # 60주이평선 고려
@@ -140,7 +140,7 @@ class JjalJjalE:
             return datetime.now().hour < 15 or (datetime.now().hour >= 15 and datetime.now().minute < 15)
 
         def __is_buy_time__() -> bool:
-            return datetime.now().hour >= 15 and datetime.now().minute >= 15
+            return datetime.now().hour >= 15 and datetime.now().minute >= 10
 
         # 9시부터 매매 시작
         while datetime.now().hour < 9:
@@ -163,12 +163,12 @@ class JjalJjalE:
             for ticker, name in sel_tickers_and_names:
                 sleep(1)
                 # 매시 정각이 되면 보유종목 정보를 업데이트하고 heartbeat 메시지 전송
-                if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 3:
+                if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 2:
                     holdings = self.ls_openapi.get_holding_stocks()
                     msg = f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
                     await self._print_logger_telegram(msg)
 
-                # 3시 15분까지: 보유 종목이 아니면 다음 종목으로 넘어감
+                # 3시 10분까지: 보유 종목이 아니면 다음 종목으로 넘어감
                 if __is_sell_time__() and (len(holdings) == 0 or ticker not in holdings):
                     sell_cnt_log += 1
                     if sell_cnt_log % 1000 == 0:
@@ -176,10 +176,10 @@ class JjalJjalE:
                         sell_cnt_log = 0
                     continue
 
-                # 3시 15분부터: 보유주식이라면 다음 종목으로 넘어감
+                # 3시 10분부터: 보유주식이라면 다음 종목으로 넘어감
                 if __is_buy_time__() and (len(holdings) > 0 and ticker in holdings):
                     continue
-            
+
                 # 기존 주가 데이터에 현재 주가를 추가해서 실시간 주가 데이터 업데이트
                 ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
@@ -187,7 +187,7 @@ class JjalJjalE:
                     await self._print_logger_telegram(f"{func_name} {name} 주가 데이터 업데이트 실패")
                     sleep(10)
                     continue
-                if len(ticker_daily_data) < 300: # 60주 이평선을 고려하여 300일 이상 데이터가 필요
+                if len(ticker_daily_data) < 300: # 60주 이평선을 고려하여 영업일 기준 300일 이상 데이터가 필요
                     await self._print_logger_telegram(f"{func_name} {name} 주가 데이터 부족 (300일)")
                     continue
 
@@ -198,7 +198,7 @@ class JjalJjalE:
 
                 current_time = datetime.now().strftime("%H:%M:%S")
                 self._print_logger(f"{func_name} [{current_time}] {name} 전략2: {strategy2_signal}")
-                
+
                 curr_price = ticker_daily_data.iloc[-1]['close']
                 curr_high = ticker_daily_data.iloc[-1]['high']
                 prev_data = ticker_daily_data.iloc[-2]
@@ -228,11 +228,13 @@ class JjalJjalE:
                     is_update_holdings_at_buy_time = True
                     sleep(1)
 
-                # 매수 
+                # 매수
                 if __is_buy_time__() and ticker not in holdings:
                     buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
-                    #buy_condition = strategy1_signal == "BUY" and buy_signal and len(holdings) < self.max_num_buy_stocks
-                    buy_condition = strategy2_signal == "BUY" and buy_signal and len(holdings) < self.max_num_buy_stocks
+                    #buy_condition = (strategy1_signal == "BUY" and buy_signal and
+                    #                len(holdings) < self.max_num_buy_stocks)
+                    buy_condition = (strategy2_signal == "BUY" and buy_signal and
+                                     len(holdings) < self.max_num_buy_stocks)
                     if buy_condition:
                         result = self._execute_buy(ticker, name, curr_price)
                         if result:
@@ -247,8 +249,9 @@ class JjalJjalE:
 
         # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수, 수익 종목 수)
         with open("daily_profit_amount.csv", "a", encoding="utf-8") as f:
-            f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},{num_sell_stocks},{num_profit_stocks}\n")
-        
+            f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},"
+                    f"{num_sell_stocks},{num_profit_stocks}\n")
+
         # 보유 종목이 있다면 보유 종목의 네이버 증권 페이지 링크 전송
         if len(holdings) > 0:
             tele_msg = "💰 보유 종목\n"
@@ -427,7 +430,7 @@ class JjalJjalE:
         # self.amount_per_stock 보다 curr_price가 크면 1주만 매수
         if curr_price > self.amount_per_stock:
             quantity = 1
-        else: 
+        else:
             quantity = int(self.amount_per_stock / curr_price)
         # ls_openapi로 매수 체결을 요청
         buy_result = self.ls_openapi.order_stock(ticker, curr_price, quantity, "2", "03")
@@ -442,7 +445,8 @@ class JjalJjalE:
         # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
         while True:
             sleep(1)
-            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="2", sortgb="1", ord_no=buy_result['ord_no'])
+            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="2", sortgb="1",
+                                                                  ord_no=buy_result['ord_no'])
             print(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
             sleep(1)
