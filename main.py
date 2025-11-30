@@ -85,9 +85,10 @@ class JjalJjalE:
             self.kospi_tickers,
             self.kosdaq_tickers,
             self._send_telegram_message,
-            self._send_telegram_image
+            self._send_telegram_image,
+            self._send_telegram_document
         )
-    
+
     async def check_all_market_trends(self):
         market_trend = MarketTrend(self.ls_openapi)
         await market_trend.check_all_market_trends(
@@ -96,6 +97,8 @@ class JjalJjalE:
             self._send_telegram_image,
             self._send_telegram_message
         )
+
+
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
@@ -371,6 +374,42 @@ class JjalJjalE:
                     # 최종 실패 시에도 프로그램 중단하지 않음
                     return
 
+    async def _send_telegram_document(self, file_path: str):
+        """텔레그램 파일 전송"""
+        import os
+        
+        if not os.path.exists(file_path):
+            print(f"파일이 존재하지 않습니다: {file_path}")
+            return
+            
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                file_size = os.path.getsize(file_path)
+                print(f"파일 전송 시도 {attempt + 1}/{max_retries}: {file_path} ({file_size/1024:.1f}KB)")
+                
+                timeout_seconds = 60 if file_size > 1024*1024 else 30
+                
+                with open(file_path, 'rb') as doc_file:
+                    await self.t_bot.send_document(
+                        chat_id=self.t_chat_id, 
+                        document=doc_file,
+                        read_timeout=timeout_seconds,
+                        write_timeout=timeout_seconds,
+                        connect_timeout=30
+                    )
+                print(f"✅ 파일 전송 성공: {file_path}")
+                return
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    wait_time = 2 ** attempt
+                    print(f"❌ 파일 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
+                    await asyncio.sleep(wait_time)
+                else:
+                    print(f"💥 파일 전송 최종 실패: {str(e)}")
+                    return
+
+
     def _execute_sell(self, ticker: str, holdings: dict) -> tuple:
         """
         종목 매도
@@ -511,6 +550,7 @@ async def main_menu():
         print("2. 종목 데이터 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
+
         print("8. DB 점검")
         print("9. 백테스트 실행")
 
@@ -533,6 +573,7 @@ async def main_menu():
         elif choice == '4':
             jje = JjalJjalE()
             await jje.execute_strategy1()
+
         elif choice == '8':
             jje = JjalJjalE()
             days = input("점검할 일수를 입력하세요: ")

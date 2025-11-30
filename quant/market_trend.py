@@ -797,6 +797,100 @@ class MarketTrend:
         return top_stocks
 
 
+    def calculate_rs_index(self, tickers: List[Tuple[str, str]], market: str) -> str:
+        """
+        KOSPI 지수 대비 종목의 상대강도(RS)를 계산하고 엑셀 파일로 저장
+        RS = ((종목현재가 / 종목과거가) / (지수현재가 / 지수과거가)) * 100
+        기간: 1주, 1개월, 3개월, 6개월, 12개월
+        Args:
+            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+            market (str): "KOSPI200" 또는 "KOSDAQ150"
+        Returns:
+            str: 엑셀 파일 경로
+        """
+        print(f"RS 지표 계산 시작... ({market})")
+
+        # KOSPI 지수 데이터 가져오기
+        KOSPI_CODE = "1001"
+        KOSDAQ_CODE = "1002"
+        today = datetime.now()
+        # 주말 처리
+        if today.weekday() == 5: today -= timedelta(days=1)
+        elif today.weekday() == 6: today -= timedelta(days=2)
+
+        end_date = today.strftime("%Y%m%d")
+        start_date = (today - timedelta(days=370)).strftime("%Y%m%d") # 1년 조금 넘게 여유있게
+
+        if  market == "KOSPI200":
+            jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_CODE)
+        elif market == "KOSDAQ150":
+            jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSDAQ_CODE)
+        else:
+            raise ValueError(f"Invalid market: {market}")
+
+        # 영업일 기준 offset
+        periods = {
+            '1주': 5,
+            '1개월': 20,
+            '3개월': 60,
+            '6개월': 120,
+            '12개월': 240
+        }
+
+        results = []
+
+        total_tickers = len(tickers)
+        for i, (ticker, name) in enumerate(tickers):
+            try:
+                # 종목 데이터 가져오기
+                stock_ohlcv = stock.get_market_ohlcv_by_date(start_date, end_date, ticker)
+                if stock_ohlcv.empty:
+                    continue
+                current_price = stock_ohlcv['종가'].iloc[-1]
+                jisu_current = jisu_ohlcv['종가'].iloc[-1]
+
+                rs_data = {'종목이름': name, '종목코드': ticker}
+                is_stronger = False
+                for period_name, offset in periods.items():
+                    # 영업일 기준 과거 데이터 가져오기
+                    jisu_past = jisu_ohlcv['종가'].iloc[-(1 + offset)]
+                    if len(stock_ohlcv) > offset:
+                        stock_past = stock_ohlcv['종가'].iloc[-(1 + offset)]
+                    else:
+                        continue
+                    # Ratio Method: ((Stock_Current / Stock_Past) / (Index_Current / Index_Past)) * 100
+                    stock_ratio = current_price / stock_past
+                    jisu_ratio = jisu_current / jisu_past
+                    rs = (stock_ratio / jisu_ratio) * 100
+                    rs_data[period_name] = round(rs, 1)
+                    if rs > 100:
+                        is_stronger = True
+
+                if is_stronger:
+                    results.append(rs_data)
+            except Exception as e:
+                print(f"Error processing {name} ({ticker}): {e}")
+                continue
+
+            # Progress
+            if (i + 1) % 10 == 0:
+                print(f"\r진행률: {(i + 1) / total_tickers * 100:.1f}%", end="")
+        print(f"\n계산 완료. {market} 엑셀 저장 중...\n")
+
+        if not results:
+            print("\n조건을 만족하는 종목이 없습니다.\n")
+            return None
+
+        df = pd.DataFrame(results)
+        columns = ['종목이름', '종목코드', '1주', '1개월', '3개월', '6개월', '12개월']
+        df = df[columns]
+        file_path = f"rs_index_{market}_{today.strftime('%Y%m%d')}.xlsx"
+        df.to_excel(file_path, index=False)
+        print(f"저장 완료: {file_path}\n")
+
+        return file_path
+
+
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
         """
         여러 트렌드 분석을 통해 나온 종목들을 CSV 파일로 저장합니다.
@@ -1139,7 +1233,8 @@ class MarketTrend:
                                         kospi_tickers: List[Tuple[str, str]],
                                         kosdaq_tickers: List[Tuple[str, str]],
                                         send_message_func: Callable[[str], asyncio.Future],
-                                        send_image_func: Callable[[str], asyncio.Future]):
+                                        send_image_func: Callable[[str], asyncio.Future],
+                                        send_document_func: Callable[[str], asyncio.Future] = None):
         while True:
             print("\n시장 추세 확인 옵션:")
             print("1. KOSPI/KOSDAQ 시장 추세")
@@ -1151,6 +1246,7 @@ class MarketTrend:
             print("14. 주요 산업 ETF 수익률 분석")
             print("16. 외국인 누적 순매수 상위 10")
             print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
+            print("18. RS 지표 분석")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("c. 전략3 후보 종목")
@@ -1223,6 +1319,16 @@ class MarketTrend:
                 if img:
                     await send_image_func(img)
                     print("\rKOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
+            elif option == '18':
+                print("KOSPI 200 종목 RS 지표 분석 시작...")
+                file_path = self.calculate_rs_index(kospi_tickers, "KOSPI200")
+                if file_path:
+                    await send_document_func(file_path)
+                print("KOSDAQ 150 종목 RS 지표 분석 시작...")
+                file_path = self.calculate_rs_index(kosdaq_tickers, "KOSDAQ150")
+                if file_path:
+                    await send_document_func(file_path)
+                print("RS 지표 분석 완료.\n")
             elif option == 'a':
                 await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func)
                 print("모든 시장 추세 확인 완료.\n")
