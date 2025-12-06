@@ -158,10 +158,6 @@ class QuantStrategy:
             str: "BUY" or "NONE"
         """
 
-        # 데이터가 충분한지 확인
-        if len(self.daily_data) < 60:
-            return "NONE"  # 데이터가 부족하면 매수 신호를 보내지 않음
-
         # MACD Osillilator: 2일간 음수 영역에서 상승
         macd_osc = self._cal_macd_oscillator(12, 26, 9, self.weekly_data)
         if len(macd_osc.dropna()) < 3:  # MACD 계산에 필요한 데이터가 부족한 경우
@@ -171,7 +167,7 @@ class QuantStrategy:
         if (macd_osc_values[-1] < 0 and macd_osc_values[-2] < 0) and \
            (macd_osc_values[-1] > macd_osc_values[-2]):
             macd_osc_trend = True
-        
+
         # Stochastic Slow에 과매수 이고 매수 신호 발생
         stoch_slow = self._cal_stochastic_slow(14, 5, 3, self.weekly_data)
         stoch_slow_trend = False
@@ -512,7 +508,7 @@ class QuantStrategy:
         return close > daily_5ma
     
 
-    def _cal_stochastic_slow(self, P, K, D, weekly_data = None) -> pd.DataFrame:
+    def _cal_stochastic_slow(self, P: int, K: int, D: int, weekly_data: pd.DataFrame = None) -> pd.DataFrame:
         """
         pandas-ta를 사용하여 스토캐스틱 슬로우 지표를 계산하는 함수
         Args:
@@ -556,8 +552,8 @@ class QuantStrategy:
         ]
         choices = ["OVERBOUGHT", "OVERSOLD"]
         data_to_use["Stoch_Status"] = np.select(conditions, choices, default="NEUTRAL")
-        
         return data_to_use
+
 
     def _cal_rsi(self, period=14) -> pd.Series:
         """

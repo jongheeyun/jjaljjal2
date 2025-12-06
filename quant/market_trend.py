@@ -1182,6 +1182,7 @@ class MarketTrend:
 
         return False
 
+
     def _get_condition_value(self, value_str: str, current_price: float, quant: QuantStrategy) -> float:
         """
         조건 문자열을 실제 값으로 변환하는 헬퍼 함수

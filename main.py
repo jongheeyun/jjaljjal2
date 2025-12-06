@@ -41,7 +41,7 @@ class JjalJjalE:
         self.etf_tickers = self.screener.get_etf_all_tickers()
         self.all_tickers = self.kosdaq_tickers + self.kospi_tickers + self.etf_tickers
         self.amount_per_stock = 1000000 # 종목당 투자 금액
-        self.max_num_buy_stocks = 10 # 최대 매수 종목 수
+        self.max_num_buy_stocks = 15 # 최대 매수 종목 수
 
     ######################################################
     # Public Methods
@@ -112,6 +112,9 @@ class JjalJjalE:
             return
 
         await self._print_logger_telegram(f"{func_name} Start!")
+
+        # 투자할 최대 종목수와 종목당 금액을 출력한다.
+        print(f"최대 종목 수: {self.max_num_buy_stocks}, 종목당 투자금액: {self.amount_per_stock}")
 
         # 8시에 전일 주가 데이터 업데이트
         while datetime.now().hour < 8:
