@@ -7,6 +7,7 @@ import requests
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
+import matplotlib.dates as mdates
 from datetime import datetime, timedelta
 from bs4 import BeautifulSoup
 from typing import List, Tuple, Callable
@@ -1248,6 +1249,7 @@ class MarketTrend:
             print("16. 외국인 누적 순매수 상위 10")
             print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
             print("18. RS 지표 분석")
+            print("19. 나스닥 vs 코스피 vs 비트코인")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("c. 전략3 후보 종목")
@@ -1330,6 +1332,12 @@ class MarketTrend:
                 if file_path:
                     await send_document_func(file_path)
                 print("RS 지표 분석 완료.\n")
+            elif option == '19':
+                print("나스닥 vs 코스피 vs 비트코인 추세 비교 시작...")
+                img = self.compare_btc_nasdaq_kospi_trend()
+                if img:
+                    await send_image_func(img)
+                    print("추세 비교 완료.\n")
             elif option == 'a':
                 await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func)
                 print("모든 시장 추세 확인 완료.\n")
@@ -1597,6 +1605,77 @@ class MarketTrend:
         image_path = "etf_profit_trend_analysis.png"
         self._plot_profit_trend_table(etf_list, data_df, image_path, "ETF 기간별 수익률")
         return image_path
+
+
+    def compare_btc_nasdaq_kospi_trend(self) -> str:
+        """
+        나스닥, 코스피, 비트코인의 2년치 추세를 비교하는 그래프를 그립니다.
+        각 자산의 시작일 가격을 100으로 기준잡아 상대수익률을 비교합니다.
+        Returns:
+            str: 이미지 파일 경로
+        """
+        image_path = "btc_nasdaq_kospi_trend.png"
+
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=365*2)
+        start_str = start_date.strftime('%Y-%m-%d')
+        end_str = end_date.strftime('%Y-%m-%d')
+        print(f"데이터 다운로드 중... ({start_str} ~ {end_str})")
+
+        try:
+            # 데이터 다운로드 (yfinance)
+            nasdaq = yf.download('^IXIC', start=start_str, end=end_str)
+            kospi = yf.download('^KS11', start=start_str, end=end_str)
+            btc = yf.download('BTC-USD', start=start_str, end=end_str)
+
+            if nasdaq.empty or kospi.empty or btc.empty:
+                print("데이터를 가져오는데 실패했습니다.")
+                return None
+
+            # 데이터 정규화 (시작일 기준 100)
+            # yfinance 최신 버전에서는 'Close'가 아닐 수도 있으므로 확인 필요하지만 통상 'Close' 사용
+            # MultiIndex 컬럼일 경우 처리를 위해 xs 혹은 단순 접근
+            def normalize(df):
+                if isinstance(df.columns, pd.MultiIndex):
+                    s = df['Close'].iloc[:, 0]
+                else:
+                    s = df['Close']
+                return (s / s.iloc[0]) * 100
+
+            nasdaq_norm = normalize(nasdaq)
+            kospi_norm = normalize(kospi)
+            btc_norm = normalize(btc)
+
+            # 그래프 그리기
+            plt.figure(figsize=(14, 7))
+            self._setup_korean_font()
+
+            plt.plot(nasdaq_norm.index, nasdaq_norm, label='NASDAQ (Blue)', color='blue')
+            plt.plot(kospi_norm.index, kospi_norm, label='KOSPI (Red)', color='red')
+            plt.plot(btc_norm.index, btc_norm, label='Bitcoin (Black)', color='black')
+
+            title = f"BTC/NASDAQ/KOSPI Trend Comparison ({start_str} ~ {end_str})"
+            plt.title(title, fontsize=16)
+            plt.xlabel('Date')
+            plt.ylabel('Normalized Price (Start=100)')
+            plt.legend()
+            
+            # X축 월별 눈금 설정
+            ax = plt.gca()
+            ax.xaxis.set_major_locator(mdates.MonthLocator())
+            ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
+            plt.xticks(rotation=45)
+            
+            plt.grid(True)
+
+            plt.tight_layout()
+            plt.savefig(image_path, dpi=300)
+            plt.close()
+
+            return image_path
+        except Exception as e:
+            print(f"Error executing compare_market_trend: {e}")
+            return None
 
 
     def analyze_marketcap_bottom30_profit_trend(self, tickers: List[Tuple[str, str]], market_type: str) -> str:
