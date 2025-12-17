@@ -395,6 +395,7 @@ class QuantStrategy:
     def is_daily_bullish_alignment(self) -> bool:
         '''
         일봉 이동평균선 정배열 체크
+          - 5일 이평선, 10일 이평선, 20일 이평선, 60일 이평선이 정배열인 경우
         Returns:
             bool: 정배열이면 True, 아니면 False
         '''
@@ -403,7 +404,6 @@ class QuantStrategy:
         self.daily_data["d_10_ma"] = self.daily_data["close"].rolling(window=10).mean()
         self.daily_data["d_20_ma"] = self.daily_data["close"].rolling(window=20).mean()
         self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
-        self.daily_data["d_120_ma"] = self.daily_data["close"].rolling(window=120).mean()
 
         def _is_bullish_alignment(row):
             return (
@@ -412,7 +412,6 @@ class QuantStrategy:
                 > row["d_10_ma"]
                 > row["d_20_ma"]
                 > row["d_60_ma"]
-                > row["d_120_ma"]
             )
 
         # 정배열인지 확인

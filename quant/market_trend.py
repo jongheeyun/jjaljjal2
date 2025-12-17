@@ -173,7 +173,7 @@ class MarketTrend:
         for ticker, name in tickers:
             quant = QuantStrategy(ticker, name, data_df[data_df['ticker'] == ticker])
             if quant.is_daily_bullish_alignment():
-                daily_bullish_stocks.append((name, self._get_naver_finance_url(ticker)))
+                daily_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
         return daily_bullish_stocks
 
 
@@ -1242,6 +1242,7 @@ class MarketTrend:
             print("1. KOSPI/KOSDAQ 시장 추세")
             print("2. 외국인 선물/현물 순매수")
             print("4. 오늘의 고거래량 종목")
+            print("5. 일봉 이평선 정배열 종목")
             print("6. 주봉 이평선 정배열 종목")
             print("8. 외국인과 기관의 3일 연속 순매수 종목")
             print("10. 오늘 52주 신고가 종목")
@@ -1273,6 +1274,13 @@ class MarketTrend:
                 tele_msg += self._get_high_volume_stocks_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("고거래량 종목 확인 완료")
+            elif option == '5':
+                tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
+                tele_msg += self._get_daily_bullish_alignment_message(kospi_tickers, "KOSPI")
+                tele_msg += "\n"
+                tele_msg += self._get_daily_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
+                await send_message_func(tele_msg)
+                print("일봉 이평선 정배열 종목 확인 완료\n")
             elif option == '6':
                 tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
                 tele_msg += self._get_weekly_bullish_alignment_message(kospi_tickers, "KOSPI")
@@ -1379,6 +1387,14 @@ class MarketTrend:
         await send_message_func(tele_msg)
         await asyncio.sleep(1)
         print("고거래량 종목 확인 완료.\n")
+
+        tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
+        tele_msg += self._get_daily_bullish_alignment_message(kospi_tickers, "KOSPI")
+        tele_msg += "\n"
+        tele_msg += self._get_daily_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
+        await send_message_func(tele_msg)
+        await asyncio.sleep(1)
+        print("일봉 이평선 정배열 종목 확인 완료.\n")
 
         tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
         tele_msg += self._get_weekly_bullish_alignment_message(kospi_tickers, "KOSPI")
@@ -1879,6 +1895,13 @@ class MarketTrend:
                 message += f"{ticker} {name} ({weeks}주 연속) {url}\n"
         return message
 
+    def _get_daily_bullish_alignment_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        message = f"[{market_title}]\n"
+        bullish_alignment_stocks = self.find_daily_bullish_alignment(tickers)
+        if bullish_alignment_stocks:
+            for ticker, name, url in bullish_alignment_stocks:
+                message += f"{ticker} {name} {url}\n"
+        return message
 
     def _get_52_week_high_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
         message = f"[{market_title}]\n"
