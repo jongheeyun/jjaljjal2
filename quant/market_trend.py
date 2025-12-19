@@ -1244,6 +1244,7 @@ class MarketTrend:
             print("4. 오늘의 고거래량 종목")
             print("5. 일봉 이평선 정배열 종목")
             print("6. 주봉 이평선 정배열 종목")
+            print("7. 원달러/KOSPI 그래프")
             print("8. 외국인과 기관의 3일 연속 순매수 종목")
             print("10. 오늘 52주 신고가 종목")
             print("14. 주요 산업 ETF 수익률 분석")
@@ -1288,6 +1289,9 @@ class MarketTrend:
                 tele_msg += self._get_weekly_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("주봉 이평선 정배열 종목 확인 완료\n")
+            elif option == '7':
+                await send_image_func(self.krw_usd_kospi_trend())
+                print("원달러/KOSPI 그래프 확인 완료\n")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
@@ -1450,7 +1454,75 @@ class MarketTrend:
             print("KOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
 
 
-    def _plot_profit_trend_table(self, stock_list: List[Tuple[str, str]], data_df: pd.DataFrame, image_path: str, table_title: str):
+    def krw_usd_kospi_trend(self) -> str:
+        """
+        원/달러 환율과 KOSPI 지수를 그래프로 그린다.
+        - 왼쪽 축: 원/달러 환율 (파란색)
+        - 오른쪽 축: KOSPI 지수 (빨간색)
+        - 기간: 오늘 포함 3년 전부터
+        Returns:
+            str: 이미지 파일 경로
+        """
+        image_path = "krw_usd_kospi_trend.png"
+
+        # 날짜 설정 (오늘부터 3년 전)
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=365*3)
+
+        start_date_str = start_date.strftime("%Y%m%d")
+        end_date_str = end_date.strftime("%Y%m%d")
+
+        # KOSPI 데이터 가져오기 (pykrx)
+        # KOSPI code: 1001
+        kospi_df = stock.get_index_ohlcv_by_date(start_date_str, end_date_str, "1001")
+
+        # 원/달러 환율 데이터 가져오기 (yfinance)
+        # KRW=X
+        krw_usd_df = yf.download("KRW=X", start=start_date, end=end_date)
+
+        # 데이터프레임 인덱스 timezone 정리 (yfinance 데이터가 timezone-aware일 수 있음)
+        if krw_usd_df.index.tz is not None:
+            krw_usd_df.index = krw_usd_df.index.tz_localize(None)
+
+        # 그래프 그리기
+        fig, ax1 = plt.subplots(figsize=(14, 7))
+        self._setup_korean_font()
+
+        # 왼쪽 축: 원/달러 환율 (파란색)
+        ax1.plot(krw_usd_df.index, krw_usd_df['Close'], label='원/달러 환율', color='blue')
+        ax1.set_xlabel('Date')
+        ax1.set_ylabel('원/달러 환율', color='blue')
+        ax1.tick_params(axis='y', labelcolor='blue')
+
+        # 오른쪽 축: KOSPI 지수 (빨간색)
+        ax2 = ax1.twinx()
+        ax2.plot(kospi_df.index, kospi_df['종가'], label='KOSPI 지수', color='red')
+        ax2.set_ylabel('KOSPI 지수', color='red')
+        ax2.tick_params(axis='y', labelcolor='red')
+
+        # 제목 설정
+        title_start = start_date.strftime("%Y-%m-%d")
+        title_end = end_date.strftime("%Y-%m-%d")
+        plt.title(f'원달러 매매지수 & KOSPI ({title_start} ~ {title_end})', fontsize=16)
+
+        # 범례 설정 (왼쪽에 넣기)
+        lines1, labels1 = ax1.get_legend_handles_labels()
+        lines2, labels2 = ax2.get_legend_handles_labels()
+        ax1.legend(lines1 + lines2, labels1 + labels2, loc='upper left')
+
+        plt.grid(True)
+        fig.tight_layout()
+
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+
+        return image_path
+
+
+    def _plot_profit_trend_table(self, stock_list: List[Tuple[str, str]],
+                                 data_df: pd.DataFrame,
+                                 image_path: str,
+                                 table_title: str):
         """
         주어진 종목 리스트와 데이터프레임을 사용하여 기간별 수익률을 테이블 이미지로 생성합니다.
 
