@@ -16,6 +16,7 @@ class QuantStrategy:
         self.daily_data = daily_data.copy()
         self.daily_data = self._create_daily_ma()
         self.weekly_data = self._create_weekly_data()
+        self.monthly_data = self._create_monthly_data()
         self.logger = logging_config.get_logger("jjaljjal2")
 
     ##########################################################
@@ -147,19 +148,25 @@ class QuantStrategy:
             return "BUY"
         return "SELL"
 
-        
-    def strategy3(self) -> str:
+    def strategy3_weekly(self) -> str:
+        return self.strategy3(self.weekly_data)
+
+    def strategy3_monthly(self) -> str:
+        return self.strategy3(self.monthly_data)
+
+    def strategy3(self, data: pd.DataFrame) -> str:
         """
         전략3: 
-            - 주봉 데이터를 사용
             - MACD Osilliator가 2일간 음수 영역에서 상승하고,
-              오늘 종가 기준으로 stochastic slow에 매수 신호가 발생하면 "BUY"를 반환
+            - 오늘 종가 기준으로 stochastic slow에 매수 신호가 발생하면 "BUY"를 반환
+        Args:
+            data: 주가 데이터
         Returns:
             str: "BUY" or "NONE"
         """
 
         # MACD Osillilator: 2일간 음수 영역에서 상승
-        macd_osc = self._cal_macd_oscillator(12, 26, 9, self.weekly_data)
+        macd_osc = self._cal_macd_oscillator(12, 26, 9, data)
         if len(macd_osc.dropna()) < 3:  # MACD 계산에 필요한 데이터가 부족한 경우
             return "NONE"
         macd_osc_values = np.round(macd_osc.iloc[-3:].values, 1)
@@ -169,14 +176,16 @@ class QuantStrategy:
             macd_osc_trend = True
 
         # Stochastic Slow에 과매수 이고 매수 신호 발생
-        stoch_slow = self._cal_stochastic_slow(14, 5, 3, self.weekly_data)
+        stoch_slow = self._cal_stochastic_slow(14, 5, 3, data)
+        if stoch_slow.empty:
+            return "NONE"
         stoch_slow_trend = False
         if stoch_slow["Stoch_Status"].iloc[-1] == "OVERSOLD" and \
            stoch_slow["Stoch_Signal"].iloc[-1] == "BUY":
             stoch_slow_trend = True
-        
         if macd_osc_trend and stoch_slow_trend:
             return "BUY"
+
         return "NONE"
 
 
@@ -507,20 +516,25 @@ class QuantStrategy:
         return close > daily_5ma
     
 
-    def _cal_stochastic_slow(self, P: int, K: int, D: int, weekly_data: pd.DataFrame = None) -> pd.DataFrame:
+    def _cal_stochastic_slow(self, P: int, K: int, D: int, data: pd.DataFrame = None) -> pd.DataFrame:
         """
         pandas-ta를 사용하여 스토캐스틱 슬로우 지표를 계산하는 함수
         Args:
             P: Fast %K 계산을 위한 기간 (fastk_period)
             K: Slow %K 계산을 위한 이동평균 기간 (slowk_period)
             D: Slow %D 계산을 위한 이동평균 기간 (slowd_period)
-            weekly_data: 주봉 데이터 (Optional)
+            data: 주가 데이터 (Optional)
         Returns:
             Stoch_K, Stoch_D, Stoch_Signal, Stoch_Status 컬럼이 추가된 DataFrame
+        Note: data가 None이면 self.daily_data를 사용
         """
         data_to_use = self.daily_data
-        if weekly_data is not None:
-            data_to_use = weekly_data.copy() # 원본 수정을 방지하기 위해 복사본 사용
+        if data is not None:
+            data_to_use = data.copy() # 원본 수정을 방지하기 위해 복사본 사용
+
+        # data가 P + K + D + 2일 이상이어야 함
+        if len(data_to_use) < P + K + D + 2:
+            return pd.DataFrame()
 
         # pandas-ta를 사용하여 스토캐스틱 지표를 계산하고 data_to_use에 직접 추가합니다.
         data_to_use.ta.stoch(
@@ -562,20 +576,25 @@ class QuantStrategy:
         return rsi
 
 
-    def _cal_macd_oscillator(self, short_span = 10, long_span = 20, signal_span = 9, weekly_data = None) -> pd.Series:
+    def _cal_macd_oscillator(self, short_span = 10, long_span = 20, signal_span = 9, data = None) -> pd.Series:
         """
         MACD Oscillator 지표를 계산하는 함수
-            - self.daily_data: 일봉 데이터
-            - weekly_data: 주봉 데이터 (Optional)
+            - data: 주가 데이터
             - MACD Line = short_span일 EMA - long_span일 EMA
             - Signal Line = MACD Line의 signal_span일 EMA
             - MACD Oscillator = MACD Line - Signal Line
         Returns:
             - pd.Series: MACD Oscillator (히스토그램) 값
+        Note: data가 None이면 self.daily_data를 사용
         """
+
         data_to_use = self.daily_data
-        if weekly_data is not None:
-            data_to_use = weekly_data
+        if data is not None:
+            data_to_use = data
+
+        # data가 long_span + signal_span + 2일 이상이어야 함
+        if len(data_to_use) < long_span + signal_span + 2:
+            return pd.Series()
 
         # pandas-ta를 사용하여 MACD 계산
         # DataFrame에 직접 macd 함수를 적용
@@ -776,6 +795,37 @@ class QuantStrategy:
         
         return weekly_data
 
+
+    def _create_monthly_data(self) -> pd.DataFrame:
+        ''' 
+        일봉 데이터를 월봉 데이터로 변환하는 함수
+        Returns:
+            monthly_data: 월봉 데이터
+        '''
+        # self.daily_data의 복사본 생성
+        daily_copy = self.daily_data.copy()
+        
+        # 인덱스를 datetime으로 변환
+        if not pd.api.types.is_datetime64_any_dtype(daily_copy.index):
+            daily_copy.index = pd.to_datetime(daily_copy.index, errors='coerce')
+        
+        # 월별 데이터 생성
+        monthly_data = daily_copy.resample("ME").agg({
+            "open": "first", 
+            "high": "max", 
+            "low": "min", 
+            "close": "last", 
+            "volume": "sum"
+        })
+        
+        # 이동평균선 계산
+        monthly_data["m_5_ma"] = monthly_data["close"].rolling(window=5).mean()
+        monthly_data["m_10_ma"] = monthly_data["close"].rolling(window=10).mean()
+        monthly_data["m_20_ma"] = monthly_data["close"].rolling(window=20).mean()
+        monthly_data["m_60_ma"] = monthly_data["close"].rolling(window=60).mean()
+        
+        return monthly_data
+
     def _is_today_close_over_60ma(self) -> bool:
         '''
         오늘 종가가 60일 이동평균선 보다 상승했는지 체크
@@ -901,3 +951,57 @@ def test_cal_stochastic_slow():
 
 # 테스트 실행
 #test_cal_stochastic_slow()
+
+def test_create_monthly_data():
+    """월봉 데이터 생성 테스트 함수"""
+    # 테스트용 일봉 데이터 생성 (3달치 데이터, 약 90일)
+    dates = pd.date_range(start='2024-01-01', end='2024-03-31', freq='D')
+    # 랜덤 데이터 생성 (간단하게)
+    np.random.seed(42)
+    daily_data = pd.DataFrame({
+        'open': np.random.randint(10000, 11000, size=len(dates)),
+        'high': np.random.randint(11000, 12000, size=len(dates)),
+        'low': np.random.randint(9000, 10000, size=len(dates)),
+        'close': np.random.randint(10000, 11000, size=len(dates)),
+        'volume': np.random.randint(1000, 10000, size=len(dates))
+    }, index=dates)
+
+    # QuantStrategy 인스턴스 생성
+    strategy = QuantStrategy('TEST', 'dummy', daily_data)
+    monthly_data = strategy.monthly_data
+
+    # 테스트 결과 출력
+    print("=== 월봉 데이터 생성 테스트 ===")
+    
+    # 1. 월봉 데이터 기본 검증
+    print("\n1. 월봉 데이터 기본 검증:")
+    print(f"월봉 데이터 행 수: {len(monthly_data)} (예상: 3달)")
+    print(f"월봉 데이터 컬럼: {monthly_data.columns.tolist()}")
+    
+    # 2. 첫 번째 달의 OHLC 검증
+    first_month = monthly_data.iloc[0]
+    # 1월 데이터
+    first_month_daily = daily_data['2024-01-01':'2024-01-31']
+    print("\n2. 첫 번째 달 OHLC 검증:")
+    print(f"시가(예상: {first_month_daily['open'].iloc[0]}, 실제: {first_month['open']})")
+    print(f"고가(예상: {first_month_daily['high'].max()}, 실제: {first_month['high']})")
+    print(f"저가(예상: {first_month_daily['low'].min()}, 실제: {first_month['low']})")
+    print(f"종가(예상: {first_month_daily['close'].iloc[-1]}, 실제: {first_month['close']})")
+    print(f"거래량(예상: {first_month_daily['volume'].sum()}, 실제: {first_month['volume']})")
+
+    # 3. 이동평균선 검증
+    print("\n3. 이동평균선 존재 여부 검증:")
+    ma_columns = ['m_5_ma', 'm_10_ma', 'm_20_ma', 'm_60_ma']
+    for col in ma_columns:
+        print(f"{col} 존재: {col in monthly_data.columns}")
+
+    # 4. 데이터 타입 검증
+    print("\n4. 데이터 타입 검증:")
+    print(monthly_data.dtypes)
+
+    # 5. 월봉 기간 검증
+    print("\n5. 월봉 기간 검증:")
+    print(f"시작일: {monthly_data.index[0]}")
+    print(f"종료일: {monthly_data.index[-1]}")
+
+    return monthly_data

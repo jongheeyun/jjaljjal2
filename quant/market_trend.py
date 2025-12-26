@@ -133,13 +133,13 @@ class MarketTrend:
         data_df = self._convert_db_to_df(stock_data)
 
         for i, (ticker, name) in enumerate(tickers):
-            time.sleep(0.5)
             # 주봉 데이터가 60주 보다 적다. (데이터 불충분)
             if len(data_df[data_df['ticker'] == ticker]) < 60:
                 continue
             # 현재 가격 데이터를 구하고 data_df에 추가
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            time.sleep(0.5) # LS OpenAPI 연속 호출을 막기위한 대기 시간
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_weekly_bullish_alignment():
                 weeks = quant.count_weekly_bullish_alignment_weeks()
@@ -1060,6 +1060,7 @@ class MarketTrend:
 
                 # 현재 데이터를 추가하여 최신 상태로 업데이트
                 ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+                time.sleep(0.5)
                 if ticker_daily_data is None:
                     print(f"  - {name}: 현재 데이터 업데이트 실패")
                     continue
@@ -1084,10 +1085,8 @@ class MarketTrend:
             except Exception as e:
                 print(f"  - {name}: 데이터 처리 중 오류 발생 - {str(e)}")
                 continue
-
-            time.sleep(0.5)
-
         return matching_stocks
+
 
     def _get_top_stocks_investor_trend_message(self, tickers: List[Tuple[str, str]],
                                           start_date: str, end_date: str,
@@ -1106,33 +1105,38 @@ class MarketTrend:
         """
         QuantStrategy의 strategy3를 실행하여 "BUY" 신호가 나온 종목을 찾아 메시지로 반환합니다.
         """
-        buy_signal_stocks = []
+        weekly_buy_signal_stocks = []
+        monthly_buy_signal_stocks = []
         ticker_list = [ticker for ticker, _ in tickers]
 
         db = StockDB()
         end_date = datetime.now().date()
-        # strategy3에 필요한 데이터 기간을 고려하여 1년치 데이터를 가져옵니다.
-        start_date = (end_date - timedelta(days=365)).strftime("%Y%m%d")
+        # strategy3에 필요한 데이터 기간을 고려하여 3년치 데이터를 가져옵니다.
+        start_date = (end_date - timedelta(days=365 * 4)).strftime("%Y%m%d")
         stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
 
         for i, (ticker, name) in enumerate(tickers):
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-            if len(ticker_daily_data) < 60:  # 최소 데이터 요구량 (필요시 조정)
-                continue
             # 현재가 데이터를 추가하여 최신 데이터로 분석
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
-            time.sleep(1)
+            time.sleep(0.5) # LS OpenAPI 연속 호출을 막기위한 대기 시간
             if ticker_daily_data is None:
                 continue
             quant = QuantStrategy(ticker, name, ticker_daily_data)
-            if quant.strategy3() == "BUY":
-                buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+            if quant.strategy3_weekly() == "BUY":
+                weekly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+            if quant.strategy3_monthly() == "BUY":
+                monthly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
             progress = (i + 1) / len(tickers) * 100
             print(f"\r전략3 후보 종목 분석 중: {progress:.1f}%", end="")
 
-        return "".join([f"{ticker} {name} {url}\n" for ticker, name, url in buy_signal_stocks])
+        weekly_msg = "[주봉 기준]\n"
+        weekly_msg += "\n".join([f"{ticker} {name} {url}\n" for ticker, name, url in weekly_buy_signal_stocks])
+        monthly_msg = "[월봉 기준]\n"
+        monthly_msg += "\n".join([f"{ticker} {name} {url}\n" for ticker, name, url in monthly_buy_signal_stocks])
+        return weekly_msg + "\n" + monthly_msg
 
 
     def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
@@ -1244,10 +1248,11 @@ class MarketTrend:
             print("4. 오늘의 고거래량 종목")
             print("5. 일봉 이평선 정배열 종목")
             print("6. 주봉 이평선 정배열 종목")
-            print("7. 원달러/KOSPI 그래프")
+            print("7. 환율과 KOSPI 그래프")
             print("8. 외국인과 기관의 3일 연속 순매수 종목")
             print("10. 오늘 52주 신고가 종목")
             print("14. 주요 산업 ETF 수익률 분석")
+            print("15. 60주 이동평균선 돌파 종목")
             print("16. 외국인 누적 순매수 상위 10")
             print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
             print("18. RS 지표 분석")
@@ -1291,7 +1296,9 @@ class MarketTrend:
                 print("주봉 이평선 정배열 종목 확인 완료\n")
             elif option == '7':
                 await send_image_func(self.krw_usd_kospi_trend())
-                print("원달러/KOSPI 그래프 확인 완료\n")
+                time.sleep(1)
+                await send_image_func(self.krw_yen_kospi_trend())
+                print("환율과 KOSPI 그래프 확인 완료\n")
             elif option == '8':
                 tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
@@ -1314,6 +1321,13 @@ class MarketTrend:
                     print("ETF 수익률 분석 완료.\n")
                 else:
                     print("ETF 수익률 분석 실패.\n")
+            elif option == '15':
+                tele_msg = "🚀 60주 이동평균선 돌파 종목 🚀\n"
+                tele_msg += self._get_60w_ma_breakout_stocks_message(kospi_tickers, "KOSPI")
+                tele_msg += "\n"
+                tele_msg += self._get_60w_ma_breakout_stocks_message(kosdaq_tickers, "KOSDAQ")
+                await send_message_func(tele_msg)
+                print("60주 이동 평균선 돌파 종목 전송 완료.\n")
             elif option == '16':
                 print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
                 end_date_dt = datetime.now()
@@ -1416,6 +1430,13 @@ class MarketTrend:
         await asyncio.sleep(1)
         print("오늘 52주 신고가 종목 확인 완료.\n")
 
+        tele_msg = "🚀 60주 이동평균선 돌파 종목 🚀\n"
+        tele_msg += self._get_60w_ma_breakout_stocks_message(kospi_tickers, "KOSPI")
+        tele_msg += "\n"
+        tele_msg += self._get_60w_ma_breakout_stocks_message(kosdaq_tickers, "KOSDAQ")
+        await send_message_func(tele_msg)
+        print("60주 이동 평균선 돌파 종목 전송 완료.\n")
+
         tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
         tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
         tele_msg += "\n"
@@ -1452,6 +1473,67 @@ class MarketTrend:
         if bottom30_img:
             await send_image_func(bottom30_img)
             print("KOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
+
+
+
+    def find_60w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
+        """
+        주봉 60주 이동평균선을 돌파한 종목을 찾는다.
+        조건:
+        1. 이번주 돌파: 현재가 > 60주선 and 지난주 < 60주선
+        2. 지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 지지난주 < 60주선
+        3. 지지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 지지난주 > 60주선 and 3주전 < 60주선
+        """
+        breakout_stocks = []
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date = datetime.now().date()
+        # 주봉 60주 계산을 위해 넉넉히 2년치 데이터 가져옴
+        start_date = (end_date - timedelta(days=730)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+        data_df = self._convert_db_to_df(stock_data)
+
+        for i, (ticker, name) in enumerate(tickers):
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            # 데이터가 너무 적으면 패스 (60주 계산 불가)
+            if len(ticker_daily_data) < 300: # 대략적인 일봉 수
+                continue
+            # 현재가 업데이트 (장중 실시간 반영을 위해)
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            time.sleep(0.5)
+            if ticker_daily_data is None:
+                continue
+            quant = QuantStrategy(ticker, name, ticker_daily_data)
+            w_data = quant.weekly_data
+            if len(w_data) < 4:
+                continue
+            if w_data['w_60_ma'].iloc[-4:].isnull().any():
+                continue
+
+            current_close = w_data['close'].iloc[-1]
+            current_ma60 = w_data['w_60_ma'].iloc[-1]
+            prev1_close = w_data['close'].iloc[-2]
+            prev1_ma60 = w_data['w_60_ma'].iloc[-2]
+            prev2_close = w_data['close'].iloc[-3]
+            prev2_ma60 = w_data['w_60_ma'].iloc[-3]
+            prev3_close = w_data['close'].iloc[-4]
+            prev3_ma60 = w_data['w_60_ma'].iloc[-4]
+
+            # 조건 1: 이번주 돌파
+            cond1 = (current_close > current_ma60) and (prev1_close < prev1_ma60)
+            # 조건 2: 지난주 돌파 (현재도 유지)
+            cond2 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close < prev2_ma60)
+            # 조건 3: 지지난주 돌파 (현재도 유지)
+            cond3 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close > prev2_ma60) and (prev3_close < prev3_ma60)
+            if cond1 or cond2 or cond3:
+                naver_url = self._get_naver_finance_url(ticker)
+                breakout_stocks.append((ticker, name, naver_url))
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r60주 이평선 돌파 분석 중: {progress:.1f}%", end="")
+        print("\n")
+        return breakout_stocks
 
 
     def krw_usd_kospi_trend(self) -> str:
@@ -1519,7 +1601,75 @@ class MarketTrend:
         return image_path
 
 
+    def krw_yen_kospi_trend(self) -> str:
+        """
+        원/엔 환율과 KOSPI 지수를 그래프로 그린다.
+        - 왼쪽 축: 원/엔 환율 (파란색)
+        - 오른쪽 축: KOSPI 지수 (빨간색)
+        - 기간: 오늘 포함 2년 전부터
+        Returns:
+            str: 이미지 파일 경로
+        """
+        image_path = "krw_yen_kospi_trend.png"
+
+        # 날짜 설정 (오늘부터 2년 전)
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=365*2)
+
+        start_date_str = start_date.strftime("%Y%m%d")
+        end_date_str = end_date.strftime("%Y%m%d")
+
+        # KOSPI 데이터 가져오기 (pykrx)
+        # KOSPI code: 1001
+        kospi_df = stock.get_index_ohlcv_by_date(start_date_str, end_date_str, "1001")
+
+        # 원/엔 환율 데이터 가져오기 (yfinance)
+        # JPYKRW=X
+        yen_krw_df = yf.download("JPYKRW=X", start=start_date, end=end_date)
+
+        # 데이터프레임 인덱스 timezone 정리
+        if yen_krw_df.index.tz is not None:
+            yen_krw_df.index = yen_krw_df.index.tz_localize(None)
+
+        # 그래프 그리기
+        fig, ax1 = plt.subplots(figsize=(14, 7))
+        self._setup_korean_font()
+
+        # 왼쪽 축: 원/엔 환율 (파란색)
+        ax1.plot(yen_krw_df.index, yen_krw_df['Close'], label='원/엔 환율', color='blue')
+        ax1.set_xlabel('Date')
+        ax1.set_ylabel('원/엔 환율', color='blue')
+        ax1.tick_params(axis='y', labelcolor='blue')
+
+        # 오른쪽 축: KOSPI 지수 (빨간색)
+        ax2 = ax1.twinx()
+        ax2.plot(kospi_df.index, kospi_df['종가'], label='KOSPI 지수', color='red')
+        ax2.set_ylabel('KOSPI 지수', color='red')
+        ax2.tick_params(axis='y', labelcolor='red')
+
+        # 제목 설정
+        # User requested: "2023년 1월 1일 ~ 2025년 1월 1일" format
+        t_start_str = start_date.strftime("%Y년 %-m월 %-d일")
+        t_end_str = end_date.strftime("%Y년 %-m월 %-d일")
+        
+        plt.title(f'원/엔 환율 & KOSPI ({t_start_str} ~ {t_end_str})', fontsize=16)
+
+        # 범례 설정 (왼쪽에 넣기)
+        lines1, labels1 = ax1.get_legend_handles_labels()
+        lines2, labels2 = ax2.get_legend_handles_labels()
+        ax1.legend(lines1 + lines2, labels1 + labels2, loc='upper left')
+
+        plt.grid(True)
+        fig.tight_layout()
+
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+
+        return image_path
+
+
     def _plot_profit_trend_table(self, stock_list: List[Tuple[str, str]],
+
                                  data_df: pd.DataFrame,
                                  image_path: str,
                                  table_title: str):
@@ -1992,6 +2142,17 @@ class MarketTrend:
                 message += f"{ticker} {name} {url}\n"
         return message
 
+
+    def _get_60w_ma_breakout_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        message = f"[{market_title}]\n"
+        print(f"{market_title} 60주 이동평균선 돌파 종목 분석 중...\n")
+        breakout_stocks = self.find_60w_ma_breakout_stocks(tickers)
+        if breakout_stocks:
+            for ticker, name, url in breakout_stocks:
+                message += f"{ticker} {name} {url}\n"
+        else:
+            message += "  - 없음\n"
+        return message
 
     def _get_naver_finance_chart_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
