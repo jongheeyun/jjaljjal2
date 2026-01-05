@@ -1386,17 +1386,17 @@ class MarketTrend:
                                      kosdaq_tickers: List[Tuple[str, str]],
                                      send_image_func: Callable[[str], asyncio.Future],
                                      send_message_func: Callable[[str], asyncio.Future]):
-        await send_image_func(self.market_index_pbr_trend("KOSPI"))
-        print("KOSPI 시장 추세 확인 완료.\n")
+        #await send_image_func(self.market_index_pbr_trend("KOSPI"))
+        #print("KOSPI 시장 추세 확인 완료.\n")
 
-        await send_image_func(self.market_index_pbr_trend("KOSDAQ"))
-        print("KOSDAQ 시장 추세 확인 완료.\n")
+        #await send_image_func(self.market_index_pbr_trend("KOSDAQ"))
+        #print("KOSDAQ 시장 추세 확인 완료.\n")
 
-        await send_image_func(self.foreign_net_buying_amount())
-        print("외국인 현물 순매수 확인 완료.\n")
+        #await send_image_func(self.foreign_net_buying_amount())
+        #print("외국인 현물 순매수 확인 완료.\n")
 
-        await send_image_func(self.future_index_trend())
-        print("외국인 선물 순매수 확인 완료\n")
+        #await send_image_func(self.future_index_trend())
+        #print("외국인 선물 순매수 확인 완료\n")
 
         tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
         tele_msg += self._get_high_volume_stocks_message(kospi_tickers, "KOSPI")
@@ -1452,15 +1452,15 @@ class MarketTrend:
             await asyncio.sleep(1)
             print("ETF 수익률 분석 완료\n")
 
-        print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
-        end_date_dt = datetime.now()
-        start_date_dt = end_date_dt - timedelta(days=10)
-        start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
-        tele_msg = f"💰 외국인 누적 순매수 상위 종목 ({start_date[4:]}~{end_date[4:]})\n"
-        tele_msg += self._get_top_stocks_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
-        tele_msg += self._get_top_stocks_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
-        await send_message_func(tele_msg)
-        print("외국인 누적 순매수 상위 종목 확인 완료\n")
+        #print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
+        #end_date_dt = datetime.now()
+        #start_date_dt = end_date_dt - timedelta(days=10)
+        #start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
+        #tele_msg = f"💰 외국인 누적 순매수 상위 종목 ({start_date[4:]}~{end_date[4:]})\n"
+        #tele_msg += self._get_top_stocks_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
+        #tele_msg += self._get_top_stocks_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
+        #await send_message_func(tele_msg)
+        #print("외국인 누적 순매수 상위 종목 확인 완료\n")
 
         print("KOSPI200 시총 하위 종목 수익률 분석을 시작합니다.\n")
         bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers, "KOSPI200")
