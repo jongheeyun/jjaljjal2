@@ -439,76 +439,6 @@ class MarketTrend:
         return evaluation_results
 
 
-    def market_credit_trend(self) -> str:
-        """
-        시장 신용융자 추이를 PNG로 저장하고 파일 경로를 반환하는 함수
-        KOSPI, KOSDAQ 신용융자 추이를 그래프로 그립니다. (왼쪽 y축: 코스피와 코스닥 융자금액)
-        KOSPI 지수를 오른쪽 y축에 그립니다.
-        """
-        image_path = "market_credit_trend.png"
-
-        try:
-            # credit_trend.csv 파일 읽기
-            credit_df = pd.read_csv('credit_trend.csv')
-            credit_df['날짜'] = pd.to_datetime(credit_df['날짜'], format='%Y/%m/%d')
-            credit_df.set_index('날짜', inplace=True)
-
-            # 쉼표 제거 및 숫자형으로 변환 (백만원 -> 억원)
-            credit_df['전체'] = credit_df['전체'].str.replace(',', '').astype(float) / 100
-            credit_df['코스피'] = credit_df['코스피'].str.replace(',', '').astype(float) / 100
-            credit_df['코스닥'] = credit_df['코스닥'].str.replace(',', '').astype(float) / 100
-            credit_df.sort_index(inplace=True)
-
-            # start_date와 end_date를 credit_df의 최소/최대 날짜로 설정
-            start_date = credit_df.index.min().strftime('%Y%m%d')
-            end_date = credit_df.index.max().strftime('%Y%m%d')
-        except FileNotFoundError:
-            print("credit_trend.csv 파일을 찾을 수 없습니다.")
-            return None
-
-        # KOSPI 지수 데이터 가져오기
-        kospi_index = stock.get_index_ohlcv_by_date(start_date, end_date, "1001") # 1001 for KOSPI
-        time.sleep(1)
-
-        # 그래프 생성
-        fig, ax1 = plt.subplots(figsize=(14, 7))
-
-        # 한글 폰트 설정
-        self._setup_korean_font()
-
-        # 왼쪽 y축 (신용융자)
-        ax1.plot(credit_df.index, credit_df['코스피'], label='KOSPI 신용융자 (억원)', color='blue')
-        ax1.plot(credit_df.index, credit_df['코스닥'], label='KOSDAQ 신용융자 (억원)', color='orange')
-        ax1.set_xlabel('Date')
-        ax1.set_ylabel('신용융자 잔고 (억원)', color='black')
-        ax1.tick_params(axis='y', labelcolor='black')
-
-        # 오른쪽 y축 (KOSPI 지수)
-        ax2 = ax1.twinx()
-        ax2.plot(kospi_index.index, kospi_index['종가'], label='KOSPI 지수', color='red')
-        ax2.set_ylabel('KOSPI 지수', color='red')
-        ax2.tick_params(axis='y', labelcolor='red')
-
-        # 그래프 제목 및 레이아웃
-        start_date_str = pd.to_datetime(start_date, format='%Y%m%d').strftime('%Y.%m.%d')
-        end_date_str = pd.to_datetime(end_date, format='%Y%m%d').strftime('%Y.%m.%d')
-        plt.title(f'시장 신용융자 추이와 KOSPI 지수 ({start_date_str} ~ {end_date_str})', fontsize=16)
-
-        # 범례 합치기
-        lines, labels = ax1.get_legend_handles_labels()
-        lines2, labels2 = ax2.get_legend_handles_labels()
-        ax1.legend(lines + lines2, labels + labels2, loc='upper left')
-
-        fig.tight_layout()
-        plt.grid(True)
-
-        # 이미지 파일로 저장
-        plt.savefig(image_path, dpi=300)
-        plt.close()
-
-        return image_path
-
-
     def stock_up_down_count(self, tickers, market: str) -> str:
         """
         tickers 종목들의 상승한 종목의 수를 하락한 종목의 수로 나누고 곱하기 100을 한다.
@@ -535,87 +465,14 @@ class MarketTrend:
         Returns:
             str: 이미지 파일 경로
         """
-        if market_type == "KOSPI":
-            MARKET_CODE = "1001"
-        elif market_type == "KOSPI200":
-            MARKET_CODE = "1028"
-        elif market_type == "KOSDAQ":
-            MARKET_CODE = "2001"
-        elif market_type == "KOSDAQ150":
-            MARKET_CODE = "2203"
-        else:
-            print(f"Invalid market type: {market_type}")
-            return None
-
-        image_path = f"{market_type}_pbr.png"
-        # 오늘로부터 2년전
-        start_date = (datetime.now() - timedelta(days=365*2)).strftime("%Y%m%d")
-        end_date = datetime.now().strftime("%Y%m%d")
-
-        # get_index_ohlcv_by_date() returns DataFrame:
-        #             시가      고가       저가      종가      거래량        거래대금
-        # 날짜
-        # 2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
-        # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
-        # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, MARKET_CODE)
-        time.sleep(1)
-
-        # fundamentals is DataFrame:
-        #             종가            등락률       PER          선행PER       PBR       배당수익률
-        # 날짜
-        # 2021-01-04  2944.45        2.47       30.200001    0.0          1.19      1.44
-        # 2021-01-05  2990.57        1.57       30.680000    0.0          1.20      1.42
-        # 2021-01-06  2968.21       -0.75       30.450001    0.0          1.20      1.43
-        fundamentals = stock.get_index_fundamental_by_date(start_date, end_date, MARKET_CODE)
-        fundamentals = fundamentals[fundamentals['PBR'] > 0]
-        time.sleep(1)
-
-        data = jisu_ohlcv.drop(columns=['종가']).merge(fundamentals, left_index=True, right_index=True)
-        data.reset_index(inplace=True)
-
-        # 그래프 그리기
-        plt.figure(figsize=(12, 5))  # 그래프 크기 조정
-
-        fig, ax1 = plt.subplots(figsize=(14, 5))
-        ax1.set_ylabel('PBR', color='green', fontsize=9)
-        ax1.tick_params(axis='y', labelcolor='green', labelsize=9)
-
-        # PBR 그래프 (왼쪽 y축)
-        ax1.plot(data['날짜'], data['PBR'], label='PBR', color='green')
-        # 마지막 PBR 값 표시 (겹침 방지를 위해 위로 살짝 이동)
-        ax1.annotate(f" {data['PBR'].iloc[-1]:.2f}",
-                     xy=(data['날짜'].iloc[-1], data['PBR'].iloc[-1]),
-                     xytext=(5, 2), textcoords='offset points',
-                     fontsize=9, color='green', ha='left', va='bottom')
-
-        # KOSPI, KOSDAQ 지수 그래프 (오른쪽 y축)
-        ax2 = ax1.twinx()
-        ax2.plot(data['날짜'], data['종가'], label='Close', color='red')
-        ax2.set_ylabel(f'{market_type} Close', color='red', fontsize=9)
-        ax2.tick_params(axis='y', labelcolor='red', labelsize=9)
-        # 마지막 지수 값 표시 (겹침 방지를 위해 아래로 살짝 이동)
-        ax2.annotate(f" {int(data['종가'].iloc[-1])}",
-                     xy=(data['날짜'].iloc[-1], data['종가'].iloc[-1]),
-                     xytext=(5, -5), textcoords='offset points',
-                     fontsize=9, color='red', ha='left', va='top')
-        fig.tight_layout()
-
-        title = f'{market_type} PBR Trends ({data["날짜"].iloc[0].strftime("%Y.%m.%d")} - {data["날짜"].iloc[-1].strftime("%Y.%m.%d")})'
-        plt.title(title, fontsize=9)
-        plt.xlabel('Date', fontsize=9)
-        plt.grid(True)
-
-        # 타이틀이 짤리지 않도록 여백 조정
-        plt.subplots_adjust(top=0.9)
-
-        plt.savefig(image_path, dpi=300)
-        plt.close()
+        image_path = "market_index_pbr_trend.png"
+        # TODO : 구현 필요
         return image_path
+
 
     def rs_trend(self, kospi_tickers, kosdaq_tickers):
         """
-        상대강도(RS)를 계산하고 csv 파일로 저장 (PyKRX 사용)
+        상대강도(RS)를 계산하고 csv 파일로 저장
             KOSPI, KOSDAQ 종목별로 상대강도를 계산.
             1개월, 3개월, 6개월, 1년 상대강도 추세를 계산.
             csv 파일 컬럼은 종목명, 1개월, 3개월, 6개월, 1년 상대강도.
@@ -623,143 +480,53 @@ class MarketTrend:
             kospi_tickers (List[Tuple[str, str]]): KOSPI 종목코드와 종목명 리스트
             kosdaq_tickers (List[Tuple[str, str]]): KOSDAQ 종목코드와 종목명 리스트
         """
-        # '''
-        # ohlvc is DataFrame:
-        #             시가      고가       저가      종가      거래량        거래대금
-        # 날짜
-        # 2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
-        # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
-        # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        # '''
+        # TODO : 구현 필요
 
-        rs_all = [('종목명', 'ticker', '1개월', '3개월', '6개월', '1년')]
 
-        # KOSPI/KOSDAQ 종목별 상대강도 계산
-        KOSPI_MARKET_CODE = "1001"
-        KOSDAQ_MARKET_CODE = "2001"
-        today = datetime.now().strftime("%Y%m%d")
-        # today가 주말인 경우 오늘 날짜를 금요일로 변경
-        if datetime.today().weekday() == 5:  # 토요일
-            today = (datetime.today() - timedelta(days=1)).strftime("%Y%m%d")
-        elif datetime.today().weekday() == 6:  # 일요일
-            today = (datetime.today() - timedelta(days=2)).strftime("%Y%m%d")
-        kospi_today = stock.get_index_ohlcv(today, today, KOSPI_MARKET_CODE)['종가'].iloc[-1]
-        time.sleep(1)
-        kosdaq_today = stock.get_index_ohlcv(today, today, KOSDAQ_MARKET_CODE)['종가'].iloc[-1]
-        time.sleep(1)
-        for i in range(2):
-            market_code = KOSPI_MARKET_CODE if i == 0 else KOSDAQ_MARKET_CODE
-            tickers = kospi_tickers if i == 0 else kosdaq_tickers
-            index_today = kospi_today if i == 0 else kosdaq_today
-            for (ticker, name) in tickers:
-                # ticker의 종가 데이터 가져오기
-                ticker_today = stock.get_market_ohlcv_by_date(today, today, ticker)['종가'].iloc[-1]
-                time.sleep(1)
-
-                def calculate_rs_score(period_days):
-                    period_ago = (datetime.now() - timedelta(days=period_days)).strftime("%Y%m%d")
-                    # period_ago가 주말인 경우 금요일로 변경
-                    period_ago_date = datetime.strptime(period_ago, "%Y%m%d")
-                    if period_ago_date.weekday() == 5:  # 토요일
-                        period_ago = (period_ago_date - timedelta(days=1)).strftime("%Y%m%d")
-                    elif period_ago_date.weekday() == 6:  # 일요일
-                        period_ago = (period_ago_date - timedelta(days=2)).strftime("%Y%m%d")
-                    index_period_ago = stock.get_index_ohlcv(period_ago, period_ago, market_code)['종가'].iloc[-1]
-                    time.sleep(1)
-                    ticker_period_ago = stock.get_market_ohlcv_by_date(period_ago, period_ago, ticker)['종가'].iloc[-1]
-                    time.sleep(1)
-
-                    # ticker의 상승률
-                    ticker_return = ((ticker_today - ticker_period_ago) / ticker_period_ago) * 100
-                    # index의 상승률
-                    index_return = ((index_today - index_period_ago) / index_period_ago) * 100
-
-                    # rs는 ticker의 종가가 index 보다 얼마나 강한지 상대 강도를 나타낸다.
-                    rs = 0
-                    if ticker_return > 0:
-                        rs = ticker_return - index_return
-                    # 기간별로 rs에 가중치를 부여한다.
-                    if period_days == 30:
-                        rs = rs * 1.4
-                    elif period_days == 90:
-                        rs = rs * 1.3
-                    elif period_days == 180:
-                        rs = rs * 1.2
-                    elif period_days == 365:
-                        rs = rs * 1.1
-                    return round(rs, 1)
-
-                rs_1month = calculate_rs_score(30)
-                rs_3month = calculate_rs_score(90)
-                rs_6month = calculate_rs_score(180)
-                rs_1year = calculate_rs_score(365)
-
-                rs_all.append((name, ticker, rs_1month, rs_3month, rs_6month, rs_1year))
-
-        # csv 파일로 저장 (Excel에서 한글이 깨지지 않도록 utf-8-sig로 인코딩)
-        with open('rs_trend.csv', 'w', encoding='utf-8-sig') as f:
-            for rs in rs_all:
-                f.write(','.join(map(str, rs)) + '\n')
-
-    def high_volume_today_stocks(self, tickers, target_vsr=4.0, top=20) -> List[Tuple[str, str]]:
+    def high_volume_today_stocks(self, tickers) -> List[Tuple[str, str]]:
         """
         거래량이 높은 종목 조회:
-            Volume Surge Ratio (VSR)와 Relative Volume Percent Rank (RVpR)를 사용하여 거래량이 높은 종목을 찾는다.
-            순위가 높은 종목을 섹터별로 구분하면 어떤 섹터가 주목을 받고 있는지 파악할 수 있다.
-            VSR = 오늘의 거래량 / 지난 20일 평균 거래량
+            최근 3거래일의 거래량의 총 합이 이전 3거래일의 거래량의 총 합보다 3배 이상인 종목을 반환 
+            (예를들어, 오늘이 10일 이라면, 8일, 9일, 10일의 거래량의 총 합이 5일, 6일, 7일의 거래량의 총 합보다 3배 이상인 종목을 반환)
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
-            vsr (float): VSR (기본값 4.0)
-            top (int): 상위 몇 개의 종목을 반환할지 갯수를 지정 (기본값 20)
         Returns:
-            (str, str, str): 종목코드, 종목명, 네이버증권의 종목 페이지 URL
+            List[Tuple[str, str, str]]: (종목코드, 종목명, 네이버증권의 종목 페이지 URL) 튜플의 리스트.
         """
-        ticker_list = []
-        for (ticker, _) in tickers:
-            ticker_list.append(ticker)
+        high_volume_stocks = []
+        ticker_list = [ticker for ticker, _ in tickers]
 
         db = StockDB()
-        today_dt = datetime.now().date()
-        # 주말인 경우 가장 최근의 영업일(금요일)로 조정
-        if today_dt.weekday() == 5:  # 토요일
-            today_dt -= timedelta(days=1)
-        elif today_dt.weekday() == 6:  # 일요일
-            today_dt -= timedelta(days=2)
-        today_str = today_dt.strftime("%Y%m%d")
-        end_date_dt = today_dt - timedelta(days=1)
-        start_date_dt = end_date_dt - timedelta(days=40)
-        stock_data = db.get_stock_data(ticker_list, start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d"))
+        end_date = datetime.now().date()
+        # Fetch enough data to cover holidays and weekends. 14 days is safe for 6 trading days.
+        start_date = (end_date - timedelta(days=20)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
+        
         data_df = self._convert_db_to_df(stock_data)
 
-        high_volume_stocks = []
-
         for i, (ticker, name) in enumerate(tickers):
-            ticker_data = data_df[data_df['ticker'] == ticker]
-            if len(ticker_data) < 20: # VSR 계산(20일 평균) 데이터 필요
+            # Check for sufficient data
+            ticker_df = data_df[data_df['ticker'] == ticker]
+            if len(ticker_df) < 6:
                 continue
-            time.sleep(0.3)
+            # Update with latest daily data
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_df)
+            if ticker_daily_data is None:
+                continue
+            time.sleep(0.3) # Prevent LS OpenAPI rate limit
 
-            # VSR 계산: 오늘의 거래량 / 20일의 평균 거래량
-            volume_mean_20days = ticker_data.iloc[-20:]['volume'].mean()
-            today_ohlcv = stock.get_market_ohlcv_by_date(today_str, today_str, ticker)
-            time.sleep(1)
-            if today_ohlcv.empty:
-                # 오늘이 거래일이 아니거나 데이터가 없는 경우 건너뜁니다.
-                continue
-            today_volume = today_ohlcv['거래량'].iloc[-1]
-            # 20일 평균 거래량이 0인 경우 VSR 계산을 건너뜁니다.
-            today_vsr = round(today_volume / volume_mean_20days, 2) if volume_mean_20days > 0 else 0
-            if today_vsr >= target_vsr:
+            # Logic:
+            # Recent 3 days: iloc[-3:]
+            # Previous 3 days: iloc[-6:-3]
+            recent_3_days_vol = ticker_daily_data['volume'].iloc[-3:].sum()
+            prev_3_days_vol = ticker_daily_data['volume'].iloc[-6:-3].sum()
+            if prev_3_days_vol > 0 and recent_3_days_vol >= prev_3_days_vol * 3:
                 high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
 
-            # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
+            # Progress
             progress = (i + 1) / len(tickers) * 100
-            print(f"\r진행 상황: {progress:.1f}%", end="")
-
-        # 내림차순으로 정렬하고 상위 종목만 리스트에 남긴다.
-        high_volume_stocks.sort(key=lambda x: x[0], reverse=True)
-        high_volume_stocks = high_volume_stocks[:top]
+            print(f"\r고거래량 종목 분석 중: {progress:.1f}%", end="")
         return high_volume_stocks
 
 
@@ -769,56 +536,13 @@ class MarketTrend:
         Args:
             tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
         Returns:
-            List[str]: "종목명: URL" 형식의 문자열 리스트.
+            List[Tuple[str, str, str]]: (종목코드, 종목명, 네이버증권의 종목 페이지 URL) 튜플의 리스트.
                     조건에 맞는 종목이 없으면 빈 리스트를 반환합니다.
         """
         strong_buy_list = []
+        
+        # TODO : 구현 필요
 
-        today_dt = datetime.now().date()
-        # 오늘이 주말이면 가장 최근 영업일(금요일)로 설정
-        if today_dt.weekday() == 5:  # 토요일
-            today_dt -= timedelta(days=1)
-        elif today_dt.weekday() == 6:  # 일요일
-            today_dt -= timedelta(days=2)
-
-        today = today_dt.strftime("%Y%m%d")
-        start_date = (today_dt - timedelta(days=3)).strftime("%Y%m%d")
-
-        for i, (ticker, name) in enumerate(tickers):
-            # pykrx는 연속 호출 시 오류가 발생할 수 있으므로 약간의 지연시간을 둡니다.
-            time.sleep(0.3)
-
-            # get_market_trading_value_by_date()
-            #             기관합계        기타법인          개인      외국인합계          전체
-            # 날짜
-            # 2021-01-15 -440769209300  25442287800  661609085600 -246282164100     0
-            # 2021-01-18   42323535000  22682344800   14829121700  -79835001500     0
-            # 2021-01-19   95523053500  -3250422500 -173484213300   81211582300     0
-            # 2021-01-20 -364476214000  22980632900  430115581000  -88619999900     0
-            # 2021-01-21  -60637506300 -27880854000  250285510000 -161767149700     0
-
-            try:
-                stock_df = stock.get_market_trading_value_by_date(start_date, today, ticker)
-                time.sleep(1)
-            except ValueError as e:
-                # pykrx에서 데이터를 가져오지 못하는 경우 (예: 상장 폐지, 거래 정지 등)
-                print(f"\nError processing {name}({ticker}): {e}")
-                continue
-            # 데이터가 3일치 미만이면 건너뜁니다.
-            if len(stock_df) < 3:
-                continue
-            # 가장 최근 3일 데이터 선택
-            recent_3_days = stock_df.tail(3)
-
-            # 3일 모두 기관과 외국인이 순매수했는지 확인
-            if (recent_3_days['기관합계'] > 0).all() and (recent_3_days['외국인합계'] > 0).all():
-                stock_url = self._get_naver_finance_url(ticker)
-                strong_buy_list.append((ticker, name, stock_url))
-
-            # 퍼센트로 현재 진행 상태를 표시한다.
-            progress = (i + 1) / len(tickers) * 100
-            print(f"\r진행 상황: {progress:.1f}%", end="")
-        print()
         return strong_buy_list
 
 
@@ -876,65 +600,7 @@ class MarketTrend:
             str: 이미지 파일 경로
         """
         image_path = "foreign_net_buying_amount.png"
-        end_date = datetime.today().strftime("%Y%m%d")
-        start_date = (datetime.today() - timedelta(days=365)).strftime("%Y%m%d")
-        def __get_foreign_net_buying__(market):
-            # 1년 전부터 오늘까지 외국인 순매수 데이터 수집.
-            data = stock.get_market_trading_value_by_date(start_date, end_date, market)
-            data['외국인합계'] = data['외국인합계'] / 100_000_000  # 억 단위로 변경
-            return data
-
-        # KOSPI와 KOSDAQ 시장의 순매수 데이터 수집
-        kospi_df = __get_foreign_net_buying__("KOSPI")
-        kosdaq_df = __get_foreign_net_buying__("KOSDAQ")
-
-        # 그래프 그리기
-        _, axes = plt.subplots(nrows=2, ncols=1, figsize=(17, 12))
-
-        # 첫 번째 그래프: KOSPI 외국인 순매수
-
-        KOSPI_MARKET_CODE = "1001"
-        KOSPI200_MARKET_CODE = "1028"
-        KOSDAQ_MARKET_CODE = "2001"
-        KOSDAQ150_MARKET_CODE = "2203"
-
-        # ohlvc는 DataFrame입니다:
-        #         시가      고가       저가      종가      거래량        거래대금
-        # 날짜
-        # 2021-01-04  2874.50  2946.54  2869.11  2944.45  1026510465  25011393960858
-        # 2021-01-05  2943.67  2990.57  2921.84  2990.57  1519911750  26548380179493
-        # 2021-01-06  2993.34  3027.16  2961.37  2968.21  1793418534  29909396443430
-        kospi_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_MARKET_CODE)
-        time.sleep(1)
-
-
-        # 첫 번째 그래프: KOSPI 외국인 순매수
-        kospi_end_date = kospi_ohlcv.index[-1].strftime("%Y%m%d")
-        axes[0].bar(kospi_df.index, kospi_df['외국인합계'], label='KOSPI 외국인 순매수 (억)',
-                color=['red' if x > 0 else 'blue' for x in kospi_df['외국인합계']])
-        ax1_twin = axes[0].twinx()
-        ax1_twin.plot(kospi_ohlcv.index, kospi_ohlcv['종가'], label='KOSPI 종가', color='green')
-        axes[0].set_title(f'KOSPI 외국인 순매수 추이 ({start_date} ~ {kospi_end_date})')
-        axes[0].set_ylabel('KOSPI 순매수 금액 (억)')
-        axes[0].set_xlabel('Date')
-        axes[0].grid(True)
-
-        # 두 번째 그래프: KOSDAQ 외국인 순매수
-        kosdaq_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSDAQ_MARKET_CODE)
-        time.sleep(1)
-        kosdaq_end_date = kosdaq_ohlcv.index[-1].strftime("%Y%m%d")
-        axes[1].bar(kosdaq_df.index, kosdaq_df['외국인합계'], label='KOSDAQ 외국인 순매수 (억)',
-                color=['red' if x > 0 else 'blue' for x in kosdaq_df['외국인합계']])
-        ax2_twin = axes[1].twinx()
-        ax2_twin.plot(kosdaq_ohlcv.index, kosdaq_ohlcv['종가'], label='KOSDAQ 종가', color='green')
-        axes[1].set_title(f'KOSDAQ 외국인 순매수 추이 ({start_date} ~ {kosdaq_end_date})')
-        axes[1].set_ylabel('KOSDAQ 순매수 금액 (억)')
-        axes[1].set_xlabel('Date')
-        axes[1].grid(True)
-
-        plt.tight_layout()
-        plt.savefig(image_path, dpi=300)
-        plt.close()
+        # TODO : 구현 필요
         return image_path
 
 
@@ -945,121 +611,10 @@ class MarketTrend:
             str: 이미지 파일 경로
         """
         image_path = "future_index_trend.png"
-
-        future_index_data = self.ls_openapi.get_investor_trade_trends("futures", "amnt", "day", 90)
-
-        data = pd.DataFrame.from_dict(future_index_data, orient='index')
-        data.index = pd.to_datetime(data.index, format='%Y%m%d')
-        data.sort_index(inplace=True)
-
-        market_code = "1028" # KOSPI200
-
-        #kospi200 is DataFrame:
-        #        시가      고가       저가      종가
-        # 날짜
-        # 2021-01-04  2874.50  2946.54  2869.11  2944.45
-        # 2021-01-05  2943.67  2990.57  2921.84  2990.57
-        # 2021-01-06  2993.34  3027.16  2961.37  2968.21
-        start = data.index[0].strftime('%Y%m%d')
-        end = data.index[-1].strftime('%Y%m%d')
-        kospi200 = stock.get_index_ohlcv_by_date(start, end, market_code)
-        time.sleep(1)
-
-        # KOSPI200 그래프 그리기
-        fig, ax1 = plt.subplots(figsize=(15, 6))
-
-        # 한글 폰트 설정
-        self._setup_korean_font()
-
-        data['foreign_net_buy'] = data['foreign_net_buy'].astype(int)
-        ax1.plot(kospi200.index, kospi200['종가'], label='KOSPI200', color='green')
-        ax1.set_ylabel('KOSPI200', color='green')
-        ax1.tick_params(axis='y', labelcolor='green')
-        ax1.grid(True)
-
-        # 외국인 순매수 금액과 누적 금액 (오른쪽 Y축)
-        ax2 = ax1.twinx()
-        # 순매수 금액 막대 그래프
-        ax2.bar(data.index, data['foreign_net_buy'], label='외국인 순매수',
-            color=['red' if x > 0 else 'blue' for x in data['foreign_net_buy']], alpha=0.2)
-        # 순매수 누적 금액 선 그래프
-        ax2.plot(data.index, data['foreign_net_buy'].cumsum(), label='외국인 선물 순매수 누적', color='purple')
-
-        ax2.set_ylabel('외국인 순매수/누적 금액(억)', color='blue')
-        ax2.tick_params(axis='y', labelcolor='blue')
-        ax2.axhline(0, color='black', linestyle='-', linewidth=2)  # 0원에 굵은 가로줄 추가
-
-        plt.title(f'외국인 선물 순매수와 KOSPI200 지수 ({start} ~ {end})')
-        plt.xlabel('Date')
-        fig.tight_layout()
-        plt.savefig(image_path, dpi=300)
-        plt.close()
+        # TODO : 구현 필요
         return image_path
 
     
-    def get_investor_trade_trends_top_stocks_by_ticker(self, tickers: List[Tuple[str, str]],
-                                                  fromdate: str, todate: str, who: str, top: int = 20) -> List[Tuple[str, str, str]]:
-        """
-        주어진 기간 동안 외국인과 기관의 누적 순매수 금액이 가장 큰 상위 종목을 찾습니다.
-        - Args:
-            tickers: 종목코드 리스트
-            fromdate: 조회시작일자 (YYYYMMDD)
-            todate: 조회종료일자 (YYYYMMDD)
-            who: 'foreign' 또는 'institution' (외국인 또는 기관)
-            top: 상위 몇 개 종목을 반환할지 지정 (기본값: 20)
-        - Note:
-            PyKRX의 get_market_trading_value_by_date()를 사용하여 조회
-            get_market_trading_value_by_date()는 지정된 기간 동안의 일자별로 정렬된 순매수 금액을 얻어옵니다.
-            1초 간격으로 호출되어야 한다. (연속해서 호출 시 오류 발생 가능성 있음)
-            당일자 최종 매매내역은 오후 6시 이후에 제공됩니다.
-            다음은 삼성전자 (005930)의 2021-01-15부터 2021-01-22까지의 거래대금을 얻어옵니다.
-              df = stock.get_market_trading_value_by_date("20210115", "20210122", "005930")
-              print(df.head()) 의 출력결과는 다음과 같습니다.
-
-                              기관합계     기타법인          개인    외국인합계  전체
-              날짜
-              2021-01-15 -440769209300  25442287800  661609085600 -246282164100     0
-              2021-01-18   42323535000  22682344800   14829121700  -79835001500     0
-              2021-01-19   95523053500  -3250422500 -173484213300   81211582300     0
-              2021-01-20 -364476214000  22980632900  430115581000  -88619999900     0
-              2021-01-21  -60637506300 -27880854000  250285510000 -161767149700     0
-        - Returns:
-            List[Tuple[str, str, str]]: (종목명, 종목코드, 네이버 증권 URL) 튜플의 리스트
-        """
-        cumulative_buys = []
-
-        for i, (ticker, name) in enumerate(tickers):
-            try:
-                # pykrx를 사용하여 기간별 거래대금 조회
-                trading_data = stock.get_market_trading_value_by_date(fromdate, todate, ticker)
-                time.sleep(1) # 서버 부하를 줄이기 위해 1초 대기
-                if not trading_data.empty:
-                    if who == 'foreign':
-                        total_net_buy = trading_data['외국인합계'].sum()
-                    elif who == 'institution':
-                        total_net_buy = trading_data['기관합계'].sum()
-                    else:
-                        total_net_buy = trading_data['기관합계'].sum() + trading_data['외국인합계'].sum()
-                    cumulative_buys.append((ticker, name, total_net_buy))
-            except Exception as e:
-                print(f"\nError processing {name}({ticker}): {e}\n")
-            # 진행 상황 출력
-            progress = (i + 1) / len(tickers) * 100
-            print(f"\r투자자별 매매동향 분석 중: {progress:.1f}% ({i+1}/{len(tickers)})", end="")
-        print("\n투자자별 매매동향 분석 완료.\n")
-
-        # 누적 순매수 금액 기준으로 내림차순 정렬
-        cumulative_buys.sort(key=lambda x: x[2], reverse=True)
-
-        # 상위 종목의 (종목명, URL) 리스트 생성
-        top_stocks = []
-        for ticker, name, _ in cumulative_buys[:top]: # _는 누적순매수 금액
-            url = self._get_naver_finance_url(ticker)
-            top_stocks.append((ticker, name, url))
-
-        return top_stocks
-
-
     def calculate_rs_index(self, tickers: List[Tuple[str, str]], market: str) -> str:
         """
         KOSPI 지수 대비 종목의 상대강도(RS)를 계산하고 엑셀 파일로 저장
@@ -1071,88 +626,9 @@ class MarketTrend:
         Returns:
             str: 엑셀 파일 경로
         """
-        print(f"RS 지표 계산 시작... ({market})")
-
-        # KOSPI 지수 데이터 가져오기
-        KOSPI_CODE = "1001"
-        KOSDAQ_CODE = "1002"
-        today = datetime.now()
-        # 주말 처리
-        if today.weekday() == 5: today -= timedelta(days=1)
-        elif today.weekday() == 6: today -= timedelta(days=2)
-
-        end_date = today.strftime("%Y%m%d")
-        start_date = (today - timedelta(days=370)).strftime("%Y%m%d") # 1년 조금 넘게 여유있게
-
-        if  market == "KOSPI200":
-            jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSPI_CODE)
-        elif market == "KOSDAQ150":
-            jisu_ohlcv = stock.get_index_ohlcv_by_date(start_date, end_date, KOSDAQ_CODE)
-        else:
-            raise ValueError(f"Invalid market: {market}")
-
-        # 영업일 기준 offset
-        periods = {
-            '1주': 5,
-            '1개월': 20,
-            '3개월': 60,
-            '6개월': 120,
-            '12개월': 240
-        }
-
-        results = []
-
-        total_tickers = len(tickers)
-        for i, (ticker, name) in enumerate(tickers):
-            try:
-                # 종목 데이터 가져오기
-                stock_ohlcv = stock.get_market_ohlcv_by_date(start_date, end_date, ticker)
-                if stock_ohlcv.empty:
-                    continue
-                current_price = stock_ohlcv['종가'].iloc[-1]
-                jisu_current = jisu_ohlcv['종가'].iloc[-1]
-
-                rs_data = {'종목이름': name, '종목코드': ticker}
-                is_stronger = False
-                for period_name, offset in periods.items():
-                    # 영업일 기준 과거 데이터 가져오기
-                    jisu_past = jisu_ohlcv['종가'].iloc[-(1 + offset)]
-                    if len(stock_ohlcv) > offset:
-                        stock_past = stock_ohlcv['종가'].iloc[-(1 + offset)]
-                    else:
-                        continue
-                    # Ratio Method: ((Stock_Current / Stock_Past) / (Index_Current / Index_Past)) * 100
-                    stock_ratio = current_price / stock_past
-                    jisu_ratio = jisu_current / jisu_past
-                    rs = (stock_ratio / jisu_ratio) * 100
-                    rs_data[period_name] = round(rs, 1)
-                    if rs > 100:
-                        is_stronger = True
-
-                if is_stronger:
-                    results.append(rs_data)
-            except Exception as e:
-                print(f"Error processing {name} ({ticker}): {e}")
-                continue
-
-            # Progress
-            if (i + 1) % 10 == 0:
-                print(f"\r진행률: {(i + 1) / total_tickers * 100:.1f}%", end="")
-        print(f"\n계산 완료. {market} 엑셀 저장 중...\n")
-
-        if not results:
-            print("\n조건을 만족하는 종목이 없습니다.\n")
-            return None
-
-        df = pd.DataFrame(results)
-        columns = ['종목이름', '종목코드', '1주', '1개월', '3개월', '6개월', '12개월']
-        df = df[columns]
-        file_path = f"rs_index_{market}_{today.strftime('%Y%m%d')}.xlsx"
-        df.to_excel(file_path, index=False)
-        print(f"저장 완료: {file_path}\n")
-
-        return file_path
-
+        # TODO : 구현 필요
+        return ""
+        
 
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
         """
@@ -1354,14 +830,10 @@ class MarketTrend:
                                           start_date: str, end_date: str,
                                           who: str, market_title: str, top: int = 20) -> str:
         """지정된 기간 동안 투자자(외국인/기관)별 누적 순매수 금액 상위 종목을 찾아 포맷된 메시지를 반환합니다."""
+        # TODO : 구현 필요
         message = f"\n[{market_title}]\n"
-        top_stocks = self.get_investor_trade_trends_top_stocks_by_ticker(tickers, start_date, end_date, who, top)
-        if top_stocks:
-            for i, (name, ticker, url) in enumerate(top_stocks):
-                message += f"{ticker} {name} {url}\n"
-        else:
-            message += "  - 해당 종목 없음\n"
         return message
+
 
     def _get_stratagy3_stock_candidates(self, tickers: List[Tuple[str, str]]) -> str:
         """
@@ -1527,11 +999,7 @@ class MarketTrend:
 
             all_tickers = kospi_tickers + kosdaq_tickers
 
-            if option == '1':
-                await send_image_func(self.market_index_pbr_trend("KOSPI"))
-                await send_image_func(self.market_index_pbr_trend("KOSDAQ"))
-                print("KOSPI/KOSDAQ 시장 추세 확인 완료\n")
-            elif option == '2':
+            if option == '2':
                 await send_image_func(self.foreign_net_buying_amount())
                 await send_image_func(self.future_index_trend())
                 print("외국인 선현물 순매수 확인 완료\n")
@@ -1648,18 +1116,6 @@ class MarketTrend:
                                      kosdaq_tickers: List[Tuple[str, str]],
                                      send_image_func: Callable[[str], asyncio.Future],
                                      send_message_func: Callable[[str], asyncio.Future]):
-        #await send_image_func(self.market_index_pbr_trend("KOSPI"))
-        #print("KOSPI 시장 추세 확인 완료.\n")
-
-        #await send_image_func(self.market_index_pbr_trend("KOSDAQ"))
-        #print("KOSDAQ 시장 추세 확인 완료.\n")
-
-        #await send_image_func(self.foreign_net_buying_amount())
-        #print("외국인 현물 순매수 확인 완료.\n")
-
-        #await send_image_func(self.future_index_trend())
-        #print("외국인 선물 순매수 확인 완료\n")
-
         tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
         tele_msg += self._get_high_volume_stocks_message(kospi_tickers, "KOSPI")
         tele_msg += "\n"
@@ -1667,6 +1123,22 @@ class MarketTrend:
         await send_message_func(tele_msg)
         await asyncio.sleep(1)
         print("고거래량 종목 확인 완료.\n")
+
+        tele_msg = "💰 오늘 52주 신고가 종목 💰\n"
+        tele_msg += self._get_52_week_high_stocks_message(kospi_tickers, "KOSPI")
+        tele_msg += "\n"
+        tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
+        await send_message_func(tele_msg)
+        await asyncio.sleep(1)
+        print("오늘 52주 신고가 종목 확인 완료.\n")
+
+        tele_msg = "🚀 60주 이동평균선 돌파 종목 🚀\n"
+        tele_msg += self._get_60w_ma_breakout_stocks_message(kospi_tickers, "KOSPI")
+        tele_msg += "\n"
+        tele_msg += self._get_60w_ma_breakout_stocks_message(kosdaq_tickers, "KOSDAQ")
+        await send_message_func(tele_msg)
+        print("60주 이동 평균선 돌파 종목 전송 완료.\n")
+
 
         tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
         tele_msg += self._get_daily_bullish_alignment_message(kospi_tickers, "KOSPI")
@@ -1684,45 +1156,12 @@ class MarketTrend:
         await asyncio.sleep(1)
         print("\n주봉 이평선 정배열 종목 확인 완료")
 
-        tele_msg = "💰 오늘 52주 신고가 종목 💰\n"
-        tele_msg += self._get_52_week_high_stocks_message(kospi_tickers, "KOSPI")
-        tele_msg += "\n"
-        tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
-        await send_message_func(tele_msg)
-        await asyncio.sleep(1)
-        print("오늘 52주 신고가 종목 확인 완료.\n")
-
-        tele_msg = "🚀 60주 이동평균선 돌파 종목 🚀\n"
-        tele_msg += self._get_60w_ma_breakout_stocks_message(kospi_tickers, "KOSPI")
-        tele_msg += "\n"
-        tele_msg += self._get_60w_ma_breakout_stocks_message(kosdaq_tickers, "KOSDAQ")
-        await send_message_func(tele_msg)
-        print("60주 이동 평균선 돌파 종목 전송 완료.\n")
-
-        tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
-        tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
-        tele_msg += "\n"
-        tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, "KOSDAQ")
-        await send_message_func(tele_msg)
-        await asyncio.sleep(1)
-        print("외국인과 기관의 3일 연속 순매수 종목 확인 완료.\n")
-
         print("주요 산업 ETF 수익률 분석을 시작합니다.\n")
         etf_img = self.analyze_etf_profit_trend()
         if etf_img:
             await send_image_func(etf_img)
             await asyncio.sleep(1)
             print("ETF 수익률 분석 완료\n")
-
-        #print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
-        #end_date_dt = datetime.now()
-        #start_date_dt = end_date_dt - timedelta(days=10)
-        #start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
-        #tele_msg = f"💰 외국인 누적 순매수 상위 종목 ({start_date[4:]}~{end_date[4:]})\n"
-        #tele_msg += self._get_top_stocks_investor_trend_message(kospi_tickers, start_date, end_date, 'foreign', 'KOSPI')
-        #tele_msg += self._get_top_stocks_investor_trend_message(kosdaq_tickers, start_date, end_date, 'foreign', 'KOSDAQ')
-        #await send_message_func(tele_msg)
-        #print("외국인 누적 순매수 상위 종목 확인 완료\n")
 
         print("KOSPI200 시총 하위 종목 수익률 분석을 시작합니다.\n")
         bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers, "KOSPI200")
@@ -1735,7 +1174,6 @@ class MarketTrend:
         if bottom30_img:
             await send_image_func(bottom30_img)
             print("KOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
-
 
 
     def find_60w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
@@ -1816,31 +1254,53 @@ class MarketTrend:
         start_date_str = start_date.strftime("%Y%m%d")
         end_date_str = end_date.strftime("%Y%m%d")
 
-        # KOSPI 데이터 가져오기 (pykrx)
-        # KOSPI code: 1001
-        kospi_df = stock.get_index_ohlcv_by_date(start_date_str, end_date_str, "1001")
+        # KOSPI 데이터 가져오기 (yfinance)
+        # ^KS11
+        kospi_df = yf.download("^KS11", start=start_date, end=end_date, progress=False, auto_adjust=False)
 
         # 원/달러 환율 데이터 가져오기 (yfinance)
         # KRW=X
-        krw_usd_df = yf.download("KRW=X", start=start_date, end=end_date)
+        krw_usd_df = yf.download("KRW=X", start=start_date, end=end_date, progress=False, auto_adjust=False)
 
         # 데이터프레임 인덱스 timezone 정리 (yfinance 데이터가 timezone-aware일 수 있음)
         if krw_usd_df.index.tz is not None:
             krw_usd_df.index = krw_usd_df.index.tz_localize(None)
+        if kospi_df.index.tz is not None:
+            kospi_df.index = kospi_df.index.tz_localize(None)
+        
+        # yfinance scalar warning fix if needed, but plotting uses Series so it's fine.
+        # However, check if 'Close' is a Series or DataFrame if columns are MultiIndex?
+        # Usually yf.download for single ticker returns simple columns if not using multi-ticker.
+        # But auto_adjust=False often simplifies it. 
+        # Actually latest yfinance might return MultiIndex columns even for single ticker if updated recently.
+        # But 'Close' usually works as key.
+        # Let's clean up accessing 'Close' just in case.
+        try:
+             kospi_close = kospi_df['Close']
+             if isinstance(kospi_close, pd.DataFrame):
+                 kospi_close = kospi_close.iloc[:, 0]
+             
+             usd_close = krw_usd_df['Close']
+             if isinstance(usd_close, pd.DataFrame):
+                 usd_close = usd_close.iloc[:, 0]
+        except Exception:
+             # Fallback
+             kospi_close = kospi_df['Close']
+             usd_close = krw_usd_df['Close']
 
         # 그래프 그리기
         fig, ax1 = plt.subplots(figsize=(14, 7))
         self._setup_korean_font()
 
         # 왼쪽 축: 원/달러 환율 (파란색)
-        ax1.plot(krw_usd_df.index, krw_usd_df['Close'], label='원/달러 환율', color='blue')
+        ax1.plot(krw_usd_df.index, usd_close, label='원/달러 환율', color='blue')
         ax1.set_xlabel('Date')
         ax1.set_ylabel('원/달러 환율', color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
 
         # 오른쪽 축: KOSPI 지수 (빨간색)
         ax2 = ax1.twinx()
-        ax2.plot(kospi_df.index, kospi_df['종가'], label='KOSPI 지수', color='red')
+        ax2.plot(kospi_df.index, kospi_close, label='KOSPI 지수', color='red')
         ax2.set_ylabel('KOSPI 지수', color='red')
         ax2.tick_params(axis='y', labelcolor='red')
 
@@ -1881,31 +1341,46 @@ class MarketTrend:
         start_date_str = start_date.strftime("%Y%m%d")
         end_date_str = end_date.strftime("%Y%m%d")
 
-        # KOSPI 데이터 가져오기 (pykrx)
-        # KOSPI code: 1001
-        kospi_df = stock.get_index_ohlcv_by_date(start_date_str, end_date_str, "1001")
+        # KOSPI 데이터 가져오기 (yfinance)
+        # ^KS11
+        kospi_df = yf.download("^KS11", start=start_date, end=end_date, progress=False, auto_adjust=False)
 
         # 원/엔 환율 데이터 가져오기 (yfinance)
         # JPYKRW=X
-        yen_krw_df = yf.download("JPYKRW=X", start=start_date, end=end_date)
+        yen_krw_df = yf.download("JPYKRW=X", start=start_date, end=end_date, progress=False, auto_adjust=False)
 
         # 데이터프레임 인덱스 timezone 정리
         if yen_krw_df.index.tz is not None:
             yen_krw_df.index = yen_krw_df.index.tz_localize(None)
+        if kospi_df.index.tz is not None:
+            kospi_df.index = kospi_df.index.tz_localize(None)
+
+        # Handle potential DataFrame vs Series for 'Close' (just in case)
+        try:
+             kospi_close = kospi_df['Close']
+             if isinstance(kospi_close, pd.DataFrame):
+                 kospi_close = kospi_close.iloc[:, 0]
+             
+             yen_close = yen_krw_df['Close']
+             if isinstance(yen_close, pd.DataFrame):
+                 yen_close = yen_close.iloc[:, 0]
+        except Exception:
+             kospi_close = kospi_df['Close']
+             yen_close = yen_krw_df['Close']
 
         # 그래프 그리기
         fig, ax1 = plt.subplots(figsize=(14, 7))
         self._setup_korean_font()
 
         # 왼쪽 축: 원/엔 환율 (파란색)
-        ax1.plot(yen_krw_df.index, yen_krw_df['Close'], label='원/엔 환율', color='blue')
+        ax1.plot(yen_krw_df.index, yen_close, label='원/엔 환율', color='blue')
         ax1.set_xlabel('Date')
         ax1.set_ylabel('원/엔 환율', color='blue')
         ax1.tick_params(axis='y', labelcolor='blue')
 
         # 오른쪽 축: KOSPI 지수 (빨간색)
         ax2 = ax1.twinx()
-        ax2.plot(kospi_df.index, kospi_df['종가'], label='KOSPI 지수', color='red')
+        ax2.plot(kospi_df.index, kospi_close, label='KOSPI 지수', color='red')
         ax2.set_ylabel('KOSPI 지수', color='red')
         ax2.tick_params(axis='y', labelcolor='red')
 
