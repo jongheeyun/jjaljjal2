@@ -3,7 +3,7 @@
 이 프로젝트의 모든 Python 명령은 반드시 가상환경에서 실행해야 합니다!
 
 macOS/Linux:
-  source .venv/bin/activate
+  source .venv-1/bin/activate
 
 Windows:
   .venv\Scripts\activate

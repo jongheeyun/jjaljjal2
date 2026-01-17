@@ -500,6 +500,35 @@ class QuantStrategy:
         return count
 
 
+    def is_stochastic_buy_in_last_5_days(self) -> bool:
+        """
+        최근 5일 이내에 Stochastic Slow 매수 신호('BUY')가 발생했는지 확인
+        Returns:
+            bool: 발생했으면 True
+        """
+        stoch_slow = self._cal_stochastic_slow(14, 5, 3)
+        if stoch_slow.empty or len(stoch_slow) < 5:
+             return False
+        
+        # 최근 5일 데이터 확인
+        recent_signals = stoch_slow['Stoch_Signal'].iloc[-5:]
+        return "BUY" in recent_signals.values
+
+    def is_macd_oscillator_rising_last_3_days(self) -> bool:
+        """
+        최근 3일간 MACD Oscillator가 연속 상승했는지 확인
+        Returns:
+            bool: 연속 상승했으면 True
+        """
+        macd_osc = self._cal_macd_oscillator(12, 26, 9)
+        if macd_osc.empty or len(macd_osc) < 3:
+            return False
+            
+        recent_osc = macd_osc.iloc[-3:]
+        # 3일 연속 상승: [0] < [1] < [2] (즉, 2일전 < 1일전 < 오늘)
+        return (recent_osc.iloc[0] < recent_osc.iloc[1]) and (recent_osc.iloc[1] < recent_osc.iloc[2])
+
+
     ##########################################################
     # internal methods
     ##########################################################

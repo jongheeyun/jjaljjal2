@@ -17,11 +17,14 @@ JjalJjal2 is a Korean stock market automated trading system featuring:
 
 ```bash
 # Activate virtual environment (required before any Python commands)
-source .venv/bin/activate  # macOS/Linux
-.venv\Scripts\activate     # Windows
+source /Users/jongheeyun/Workspace/jjaljjal2/.venv-1/bin/activate  # macOS/Linux
+# source .venv-1/bin/activate  (Alternative)
 
-# Verify activation - should show (.venv) in prompt and correct Python path
-which python  # Should show path in .venv directory
+# Windows
+.venv-1\Scripts\activate     # Windows
+
+# Verify activation - should show (.venv-1) in prompt and correct Python path
+which python  # Should show path in .venv-1 directory
 ```
 
 ### Common Commands
@@ -139,7 +142,7 @@ self.max_num_buy_stocks = 10        # Max 10 concurrent positions
 
 ### Run Tests
 ```bash
-source .venv/bin/activate
+source /Users/jongheeyun/Workspace/jjaljjal2/.venv-1/bin/activate
 python test_roce.py        # ROE/ROCE analysis test
 python test_6month_avg.py  # Moving average test
 ```

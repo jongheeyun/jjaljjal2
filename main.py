@@ -89,6 +89,21 @@ class JjalJjalE:
             self._send_telegram_document
         )
 
+    async def evaluate_market_bullish_alignment(self):
+        """KOSPI 200 종목 정배열 평가 및 리포트 전송"""
+        market_trend = MarketTrend(self.ls_openapi)
+        
+        await self._send_telegram_message("🔍 KOSPI 200 정배열 평가를 시작합니다...")
+        
+        # HTML 리포트 생성
+        report_path = market_trend.evaluate_kospi200_bullish_alignment(self.kospi_tickers)
+        
+        await self._send_telegram_message("✅ 평가 완료. 리포트를 전송합니다.")
+        
+        # 리포트 전송
+        await self._send_telegram_document(report_path)
+
+
     async def check_all_market_trends(self):
         market_trend = MarketTrend(self.ls_openapi)
         await market_trend.check_all_market_trends(
@@ -553,6 +568,7 @@ async def main_menu():
         print("2. 종목 데이터 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
+        print("5. KOSPI 200 정배열 평가")
 
         print("8. DB 점검")
         print("9. 백테스트 실행")
@@ -576,6 +592,9 @@ async def main_menu():
         elif choice == '4':
             jje = JjalJjalE()
             await jje.execute_strategy1()
+        elif choice == '5':
+            jje = JjalJjalE()
+            await jje.evaluate_market_bullish_alignment()
 
         elif choice == '8':
             jje = JjalJjalE()

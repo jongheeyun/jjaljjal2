@@ -177,6 +177,160 @@ class MarketTrend:
         return daily_bullish_stocks
 
 
+    def evaluate_kospi200_bullish_alignment(self, tickers: List[Tuple[str, str]]) -> str:
+        """
+        KOSPI 200 종목을 평가하여 HTML 보고서를 생성하는 함수
+        Daily Bulllish Alignment: 1점
+        Weekly Bullish Alignment: 2점 (최근 1주)
+        Total Score로 내림차순 정렬
+        Args:
+            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        evaluation_results = []
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date = datetime.now().date()
+        start_date = (end_date - timedelta(days=600)).strftime("%Y%m%d") # 주봉 계산을 위해 넉넉히
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+        data_df = self._convert_db_to_df(stock_data)
+
+        for i, (ticker, name) in enumerate(tickers):
+            # 데이터 불충분 시 스킵 (최소 60주 약 420일, 600일이면 안전)
+            if len(data_df[data_df['ticker'] == ticker]) < 60:
+                continue
+
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            
+            # 시간 지연 (API 호출 제한 방지)
+            time.sleep(0.3) 
+            
+            try:
+                # 오늘 데이터 추가
+                ticker_daily_data_updated = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+                
+                # 업데이트 성공 시 업데이트 된 데이터 사용, 실패 시(API 오류 등) 기존 데이터 사용
+                if ticker_daily_data_updated is not None:
+                     ticker_daily_data = ticker_daily_data_updated
+                     
+                quant = QuantStrategy(ticker, name, ticker_daily_data)
+                
+                daily_bullish = quant.is_daily_bullish_alignment()
+                weekly_bullish = quant.is_weekly_bullish_alignment(weeks=1)
+                
+                # Volume Analysis
+                volume_score = 0
+                volume_analysis_str = 'X'
+                if len(ticker_daily_data) >= 10:
+                    last_5_days_vol = ticker_daily_data['volume'].iloc[-5:].sum()
+                    prev_5_days_vol = ticker_daily_data['volume'].iloc[-10:-5].sum()
+                    if prev_5_days_vol > 0 and last_5_days_vol >= prev_5_days_vol * 2:
+                        volume_score = 2
+                        volume_analysis_str = 'O'
+
+                # Stochastic Slow Buy in last 5 days
+                stoch_buy = quant.is_stochastic_buy_in_last_5_days()
+                stoch_score = 1 if stoch_buy else 0
+                
+                # MACD Oscillator Rising last 3 days
+                macd_rising = quant.is_macd_oscillator_rising_last_3_days()
+                macd_score = 2 if macd_rising else 0
+
+                daily_score = 1 if daily_bullish else 0
+                weekly_score = 2 if weekly_bullish else 0
+                total_score = daily_score + weekly_score + volume_score + stoch_score + macd_score
+                
+                evaluation_results.append({
+                    'ticker': ticker,
+                    'name': name,
+                    'daily_bullish': 'O' if daily_bullish else 'X',
+                    'weekly_bullish': 'O' if weekly_bullish else 'X',
+                    'volume_analysis': volume_analysis_str,
+                    'stoch_buy': 'O' if stoch_buy else 'X',
+                    'macd_rising': 'O' if macd_rising else 'X',
+                    'total_score': total_score,
+                    'url': self._get_naver_finance_url(ticker)
+                })
+                
+            except Exception as e:
+                print(f"Error evaluating {ticker} {name}: {e}")
+                continue
+
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\rEvaluation Progress: {progress:.1f}%", end="")
+
+        print("\nEvaluation Complete.")
+        
+        # Sort by Total Score Descending
+        evaluation_results.sort(key=lambda x: x['total_score'], reverse=True)
+        # Top 50 Stocks
+        evaluation_results = evaluation_results[:50]
+        
+        # Generate HTML
+        html_content = """
+        <html>
+        <head>
+            <title>KOSPI 200 Bullish Alignment Evaluation</title>
+            <style>
+                table { border-collapse: collapse; width: 100%; font-family: Arial, sans-serif; }
+                th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+                th { background-color: #f2f2f2; font-weight: bold; }
+                tr:nth-child(even) { background-color: #f9f9f9; }
+                tr:hover { background-color: #f1f1f1; }
+                a { text-decoration: none; color: #007bff; font-weight: bold; }
+                a:hover { text-decoration: underline; }
+                .score-high { color: #d9534f; font-weight: bold; } /* High score emphasis */
+                h2 { text-align: center; color: #333; }
+                p { text-align: center; color: #666; }
+            </style>
+        </head>
+        <body>
+            <h2>KOSPI 200 Bullish Alignment Evaluation</h2>
+            <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
+            <table>
+                <tr>
+                    <th>Ticker</th>
+                    <th>Stock Name</th>
+                    <th>Daily Bullish Alignment (1pt)</th>
+                    <th>Weekly Bullish Alignment (2pt)</th>
+                    <th>Volume Surge (2pt)</th>
+                    <th>Stoch Buy (1pt)</th>
+                    <th>MACD Rise (2pt)</th>
+                    <th>Total Score</th>
+                </tr>
+        """
+        
+        for item in evaluation_results:
+            row = f"""
+                <tr>
+                    <td>{item['ticker']}</td>
+                    <td><a href='{item['url']}' target='_blank'>{item['name']}</a></td>
+                    <td style='color: {"red" if item['daily_bullish'] == "O" else "black"}'>{item['daily_bullish']}</td>
+                    <td style='color: {"red" if item['weekly_bullish'] == "O" else "black"}'>{item['weekly_bullish']}</td>
+                    <td style='color: {"red" if item['volume_analysis'] == "O" else "black"}'>{item['volume_analysis']}</td>
+                    <td style='color: {"red" if item['stoch_buy'] == "O" else "black"}'>{item['stoch_buy']}</td>
+                    <td style='color: {"red" if item['macd_rising'] == "O" else "black"}'>{item['macd_rising']}</td>
+                    <td class='score-high' style='font-size: 1.2em;'>{item['total_score']}</td>
+                </tr>
+            """
+            html_content += row
+            
+        html_content += """
+            </table>
+        </body>
+        </html>
+        """
+        
+        file_path = "market_bullish_evaluation.html"
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(html_content)
+            
+        return file_path
+
+
     def market_credit_trend(self) -> str:
         """
         시장 신용융자 추이를 PNG로 저장하고 파일 경로를 반환하는 함수

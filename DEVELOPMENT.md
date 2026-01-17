@@ -8,7 +8,7 @@
 
 ```bash
 # macOS/Linux
-source .venv/bin/activate
+source .venv-1/bin/activate
 
 # Windows
 .venv\Scripts\activate
@@ -34,7 +34,7 @@ where python  # Windows
 python3 -m venv .venv
 
 # 가상환경 활성화
-source .venv/bin/activate
+source ~/.venv-1/bin/activate
 
 # 의존성 설치
 pip install -r requirements.txt
