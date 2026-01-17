@@ -177,42 +177,163 @@ class MarketTrend:
         return daily_bullish_stocks
 
 
-    def evaluate_kospi200_bullish_alignment(self, tickers: List[Tuple[str, str]]) -> str:
+    def evaluate_bullish_alignment(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
         """
-        KOSPI 200 종목을 평가하여 HTML 보고서를 생성하는 함수
-        Daily Bulllish Alignment: 1점
-        Weekly Bullish Alignment: 2점 (최근 1주)
-        Total Score로 내림차순 정렬
+        KOSPI 200, KOSDAQ 150 종목을 평가하여 HTML 보고서를 생성하는 함수
         Args:
-            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+            kospi_tickers: KOSPI 200 종목 리스트
+            kosdaq_tickers: KOSDAQ 150 종목 리스트
         Returns:
             str: 생성된 HTML 파일 경로
         """
-        evaluation_results = []
-        ticker_list = [ticker for ticker, _ in tickers]
+        # 1. Fetch Market Index Data (KOSPI & KOSDAQ) for last 6 months (approx 130 days)
+        # Using yfinance to get index data
+        try:
+            print("Fetching Market Index Data...")
+            end_date = datetime.now()
+            start_date = end_date - timedelta(days=200) # 넉넉히
 
+            # Using yfinance to get index data
+            # auto_adjust=False to silence warning and use standard 'Close'.
+            # If using 'Adj Close' is preferred for returns, we should change column access, but 'Close' is fine for general trend if splits aren't frequent on index (which they aren't usually).
+            kospi_data = yf.download("^KS11", start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), progress=False, auto_adjust=False)
+            kosdaq_data = yf.download("^KQ11", start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), progress=False, auto_adjust=False)
+            
+            # Calculate 6-month return (approx 125 trading days)
+            # Check data length
+            kospi_return = 0
+            if len(kospi_data) >= 125:
+                 # .iloc[-125] might return a Series if columns are MultiIndex. Use .iloc[0] on that series to get scalar.
+                 start_val = kospi_data['Close'].iloc[-125]
+                 end_val = kospi_data['Close'].iloc[-1]
+                 if isinstance(start_val, pd.Series): start_val = start_val.iloc[0]
+                 if isinstance(end_val, pd.Series): end_val = end_val.iloc[0]
+                 
+                 kospi_start_price = float(start_val)
+                 kospi_end_price = float(end_val)
+                 kospi_return = (kospi_end_price - kospi_start_price) / kospi_start_price
+
+            kosdaq_return = 0
+            if len(kosdaq_data) >= 125:
+                 start_val = kosdaq_data['Close'].iloc[-125]
+                 end_val = kosdaq_data['Close'].iloc[-1]
+                 if isinstance(start_val, pd.Series): start_val = start_val.iloc[0]
+                 if isinstance(end_val, pd.Series): end_val = end_val.iloc[0]
+
+                 kosdaq_start_price = float(start_val)
+                 kosdaq_end_price = float(end_val)
+                 kosdaq_return = (kosdaq_end_price - kosdaq_start_price) / kosdaq_start_price
+        except Exception as e:
+            print(f"Error fetching market index data: {e}")
+            kospi_return = 0
+            kosdaq_return = 0
+
+        kospi_results = self._evaluate_ticker_group(kospi_tickers, kospi_return)
+        kospi_top_30 = kospi_results[:30]
+        kosdaq_results = self._evaluate_ticker_group(kosdaq_tickers, kosdaq_return)
+        kosdaq_top_30 = kosdaq_results[:30]
+
+        # Generate HTML
+        html_content = """
+        <html>
+        <head>
+            <title>Market Bullish Alignment Evaluation</title>
+            <style>
+                table { border-collapse: collapse; width: 100%; font-family: Arial, sans-serif; margin-bottom: 40px; }
+                th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+                th { background-color: #f2f2f2; font-weight: bold; }
+                tr:nth-child(even) { background-color: #f9f9f9; }
+                tr:hover { background-color: #f1f1f1; }
+                a { text-decoration: none; color: #007bff; font-weight: bold; }
+                a:hover { text-decoration: underline; }
+                .score-high { color: #d9534f; font-weight: bold; }
+                h2 { text-align: center; color: #333; margin-top: 30px; }
+                p { text-align: center; color: #666; }
+                .section-header { background-color: #333; color: white; padding: 10px; text-align: center; font-size: 1.2em; border-radius: 5px 5px 0 0; }
+            </style>
+        </head>
+        <body>
+            <h2>Market Bullish Alignment Evaluation</h2>
+            <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
+        """
+        # KOSPI Table
+        html_content += self._generate_html_table("KOSPI 200 Top 30", kospi_top_30)
+        # KOSDAQ Table
+        html_content += self._generate_html_table("KOSDAQ 150 Top 30", kosdaq_top_30)
+
+        html_content += """
+        </body>
+        </html>
+        """
+        
+        # Save to file
+        date_str = datetime.now().strftime("%Y%m%d")
+        file_path = f"market_bullish_{date_str}.html"
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(html_content)
+            
+        return os.path.abspath(file_path)
+
+    def _generate_html_table(self, title: str, results: List[dict]) -> str:
+        table_html = f"""
+            <div class='section-header'>{title}</div>
+            <table>
+                <tr>
+                    <th>티커</th>
+                    <th>종목명</th>
+                    <th>일봉 (1pt)</th>
+                    <th>주봉 (2pt)</th>
+                    <th>거래량 (2pt)</th>
+                    <th>스토캐스틱 (1pt)</th>
+                    <th>MACD (2pt)</th>
+                    <th>신고가 (1pt)</th>
+                    <th>상대수익 (2pt)</th>
+                    <th>Total Score</th>
+                </tr>
+        """
+        for item in results:
+            row = f"""
+                <tr>
+                    <td>{item['ticker']}</td>
+                    <td><a href='{item['url']}' target='_blank'>{item['name']}</a></td>
+                    <td style='color: {"red" if item['daily_bullish'] == "O" else "black"}'>{item['daily_bullish']}</td>
+                    <td style='color: {"red" if item['weekly_bullish'] == "O" else "black"}'>{item['weekly_bullish']}</td>
+                    <td style='color: {"red" if item['volume_analysis'] == "O" else "black"}'>{item['volume_analysis']}</td>
+                    <td style='color: {"red" if item['stoch_buy'] == "O" else "black"}'>{item['stoch_buy']}</td>
+                    <td style='color: {"red" if item['macd_rising'] == "O" else "black"}'>{item['macd_rising']}</td>
+                    <td style='color: {"red" if item['high_52w'] == "O" else "black"}'>{item['high_52w']}</td>
+                    <td style='color: {"red" if item['relative_strength'] == "O" else "black"}'>{item['relative_strength']}</td>
+                    <td class='score-high' style='font-size: 1.2em;'>{item['total_score']}</td>
+                </tr>
+            """
+            table_html += row
+        table_html += "</table>"
+        return table_html
+
+    def _evaluate_ticker_group(self, tickers: List[Tuple[str, str]], market_return: float) -> List[dict]:
+        evaluation_results = []
+        
         db = StockDB()
         end_date = datetime.now().date()
-        start_date = (end_date - timedelta(days=600)).strftime("%Y%m%d") # 주봉 계산을 위해 넉넉히
+        start_date = (end_date - timedelta(days=600)).strftime("%Y%m%d")
+        
+        # Optimize by fetching all data at once if possible, but keep existing structure for now
+        ticker_list = [ticker for ticker, _ in tickers]
         stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
+        
         data_df = self._convert_db_to_df(stock_data)
-
+        
         for i, (ticker, name) in enumerate(tickers):
-            # 데이터 불충분 시 스킵 (최소 60주 약 420일, 600일이면 안전)
-            if len(data_df[data_df['ticker'] == ticker]) < 60:
+            # Same logic as before
+            if len(data_df[data_df['ticker'] == ticker]) < 130: # Need at least 125 days for 6-month return
                 continue
 
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-            
-            # 시간 지연 (API 호출 제한 방지)
-            time.sleep(0.3) 
-            
+            time.sleep(0.3) # API Rate Limit
+
             try:
-                # 오늘 데이터 추가
                 ticker_daily_data_updated = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
-                
-                # 업데이트 성공 시 업데이트 된 데이터 사용, 실패 시(API 오류 등) 기존 데이터 사용
                 if ticker_daily_data_updated is not None:
                      ticker_daily_data = ticker_daily_data_updated
                      
@@ -239,9 +360,58 @@ class MarketTrend:
                 macd_rising = quant.is_macd_oscillator_rising_last_3_days()
                 macd_score = 2 if macd_rising else 0
 
+                # 52-Week High Check
+                high_52w = False
+                if len(ticker_daily_data) >= 250:
+                    # Check last 250 days (approx 52 weeks)
+                    recent_250 = ticker_daily_data['close'].iloc[-250:]
+                    current_close = ticker_daily_data['close'].iloc[-1]
+                    if current_close >= recent_250.max():
+                        high_52w = True
+                high_52w_score = 1 if high_52w else 0
+
+                # Relative Strength Check
+                # 6M Return (approx 125 trading days)
+                relative_score = 0
+                relative_str = 'X'
+                if len(ticker_daily_data) >= 125:
+                    stock_start_price = float(ticker_daily_data['close'].iloc[-125])
+                    stock_end_price = float(ticker_daily_data['close'].iloc[-1])
+                    stock_return = (stock_end_price - stock_start_price) / stock_start_price
+                    
+                    if market_return >= 0:
+                        # Upward Market Rules
+                        if stock_return >= market_return * 1.5:
+                            relative_score = 2
+                            relative_str = 'O'
+                        elif stock_return > market_return:
+                            relative_score = 1
+                            relative_str = '△' # Triangle for 1pt? Or just 'O'? User said 1 pt. Let's use '△' for intermediate or just score.
+                            # User simply asked for points. Let's stick to 'O' if it gets max points? 
+                            # User didn't specify symbol. I will use 'O' (2pt) and '△' (1pt) or maybe scores in text.
+                            # To be consistent with others (O/X), maybe 'O' for 2pt, '△' for 1pt?
+                            # Actually previous logic was binary (0 or max).
+                            # Here we have 0, 1, 2.
+                            # I'll display the score value (0, 1, 2) instead of O/X for this column?
+                            # Or O/X is cleaner. Maybe O=2, △=1, X=0.
+                            pass
+                    else:
+                        # Downward Market Rules
+                        if stock_return > market_return:
+                             relative_score = 1
+                             relative_str = '△'
+
+                    # Let's standardize the string representation
+                    if relative_score == 2:
+                        relative_str = 'O' # Strong Outperformance
+                    elif relative_score == 1:
+                        relative_str = '△' # Moderate Outperformance
+                    else:
+                        relative_str = 'X'
+
                 daily_score = 1 if daily_bullish else 0
                 weekly_score = 2 if weekly_bullish else 0
-                total_score = daily_score + weekly_score + volume_score + stoch_score + macd_score
+                total_score = daily_score + weekly_score + volume_score + stoch_score + macd_score + high_52w_score + relative_score
                 
                 evaluation_results.append({
                     'ticker': ticker,
@@ -251,6 +421,8 @@ class MarketTrend:
                     'volume_analysis': volume_analysis_str,
                     'stoch_buy': 'O' if stoch_buy else 'X',
                     'macd_rising': 'O' if macd_rising else 'X',
+                    'high_52w': 'O' if high_52w else 'X',
+                    'relative_strength': relative_str,
                     'total_score': total_score,
                     'url': self._get_naver_finance_url(ticker)
                 })
@@ -261,74 +433,10 @@ class MarketTrend:
 
             progress = (i + 1) / len(tickers) * 100
             print(f"\rEvaluation Progress: {progress:.1f}%", end="")
-
-        print("\nEvaluation Complete.")
-        
+            
         # Sort by Total Score Descending
         evaluation_results.sort(key=lambda x: x['total_score'], reverse=True)
-        # Top 50 Stocks
-        evaluation_results = evaluation_results[:50]
-        
-        # Generate HTML
-        html_content = """
-        <html>
-        <head>
-            <title>KOSPI 200 Bullish Alignment Evaluation</title>
-            <style>
-                table { border-collapse: collapse; width: 100%; font-family: Arial, sans-serif; }
-                th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
-                th { background-color: #f2f2f2; font-weight: bold; }
-                tr:nth-child(even) { background-color: #f9f9f9; }
-                tr:hover { background-color: #f1f1f1; }
-                a { text-decoration: none; color: #007bff; font-weight: bold; }
-                a:hover { text-decoration: underline; }
-                .score-high { color: #d9534f; font-weight: bold; } /* High score emphasis */
-                h2 { text-align: center; color: #333; }
-                p { text-align: center; color: #666; }
-            </style>
-        </head>
-        <body>
-            <h2>KOSPI 200 Bullish Alignment Evaluation</h2>
-            <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
-            <table>
-                <tr>
-                    <th>Ticker</th>
-                    <th>Stock Name</th>
-                    <th>Daily Bullish Alignment (1pt)</th>
-                    <th>Weekly Bullish Alignment (2pt)</th>
-                    <th>Volume Surge (2pt)</th>
-                    <th>Stoch Buy (1pt)</th>
-                    <th>MACD Rise (2pt)</th>
-                    <th>Total Score</th>
-                </tr>
-        """
-        
-        for item in evaluation_results:
-            row = f"""
-                <tr>
-                    <td>{item['ticker']}</td>
-                    <td><a href='{item['url']}' target='_blank'>{item['name']}</a></td>
-                    <td style='color: {"red" if item['daily_bullish'] == "O" else "black"}'>{item['daily_bullish']}</td>
-                    <td style='color: {"red" if item['weekly_bullish'] == "O" else "black"}'>{item['weekly_bullish']}</td>
-                    <td style='color: {"red" if item['volume_analysis'] == "O" else "black"}'>{item['volume_analysis']}</td>
-                    <td style='color: {"red" if item['stoch_buy'] == "O" else "black"}'>{item['stoch_buy']}</td>
-                    <td style='color: {"red" if item['macd_rising'] == "O" else "black"}'>{item['macd_rising']}</td>
-                    <td class='score-high' style='font-size: 1.2em;'>{item['total_score']}</td>
-                </tr>
-            """
-            html_content += row
-            
-        html_content += """
-            </table>
-        </body>
-        </html>
-        """
-        
-        file_path = "market_bullish_evaluation.html"
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write(html_content)
-            
-        return file_path
+        return evaluation_results
 
 
     def market_credit_trend(self) -> str:

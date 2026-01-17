@@ -74,10 +74,10 @@ class JjalJjalE:
         if not holdings:
             print("보유 종목조회이 없습니다.")
             return
-
         for ticker, details in holdings.items():
             profit_rate = float(details['profit_rate'])
             print(f"    {ticker} {details['name']} 수익률: {profit_rate:.1f}%")
+
 
     async def check_market_trend(self):
         market_trend = MarketTrend(self.ls_openapi)
@@ -86,21 +86,13 @@ class JjalJjalE:
             self.kosdaq_tickers,
             self._send_telegram_message,
             self._send_telegram_image,
-            self._send_telegram_document
-        )
+            self._send_telegram_document)
+
 
     async def evaluate_market_bullish_alignment(self):
-        """KOSPI 200 종목 정배열 평가 및 리포트 전송"""
+        """KOSPI 200 및 KOSDAQ 150 정배열 평가 및 리포트 전송"""
         market_trend = MarketTrend(self.ls_openapi)
-        
-        await self._send_telegram_message("🔍 KOSPI 200 정배열 평가를 시작합니다...")
-        
-        # HTML 리포트 생성
-        report_path = market_trend.evaluate_kospi200_bullish_alignment(self.kospi_tickers)
-        
-        await self._send_telegram_message("✅ 평가 완료. 리포트를 전송합니다.")
-        
-        # 리포트 전송
+        report_path = market_trend.evaluate_bullish_alignment(self.kospi_tickers, self.kosdaq_tickers)
         await self._send_telegram_document(report_path)
 
 
@@ -110,9 +102,7 @@ class JjalJjalE:
             self.kospi_tickers,
             self.kosdaq_tickers,
             self._send_telegram_image,
-            self._send_telegram_message
-        )
-
+            self._send_telegram_message)
 
 
     async def execute_strategy1(self):
@@ -568,8 +558,8 @@ async def main_menu():
         print("2. 종목 데이터 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
-        print("5. KOSPI 200 정배열 평가")
-
+        print("5. 시장 정배열 평가 (KOSPI/KOSDAQ)")
+        
         print("8. DB 점검")
         print("9. 백테스트 실행")
 
