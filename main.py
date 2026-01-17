@@ -89,8 +89,8 @@ class JjalJjalE:
             self._send_telegram_document)
 
 
-    async def evaluate_market_bullish_alignment(self):
-        """KOSPI 200 및 KOSDAQ 150 정배열 평가 및 리포트 전송"""
+    async def evaluate_bullish_alignment(self):
+        """KOSPI 200 및 KOSDAQ 150 추세 평가 및 리포트 전송"""
         market_trend = MarketTrend(self.ls_openapi)
         report_path = market_trend.evaluate_bullish_alignment(self.kospi_tickers, self.kosdaq_tickers)
         await self._send_telegram_document(report_path)
@@ -271,11 +271,13 @@ class JjalJjalE:
                 url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
                 tele_msg += f"{name} {url}\n"
             await self._send_telegram_message(tele_msg)
-        # 19시가 아니면 10분씩 sleep 하고 19시가 되면 시장 추세 확인
-        while datetime.now().hour < 19:
+        # 16시가 아니면 10분씩 sleep 하고 16시가 되면 시장 추세 확인
+        while datetime.now().hour < 16:
             sleep(600)
-        if datetime.now().hour >= 19:
+        if datetime.now().hour >= 16:
             await self.check_all_market_trends()
+            sleep(600)
+            await self.evaluate_bullish_alignment()
 
 
     def execute_sell_all(self):
