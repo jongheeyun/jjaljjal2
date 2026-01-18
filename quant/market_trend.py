@@ -231,9 +231,17 @@ class MarketTrend:
             kospi_return = 0
             kosdaq_return = 0
 
-        kospi_results = self._evaluate_ticker_group(kospi_tickers, kospi_return)
+        print("Analyzing consecutive buy trend for KOSPI tickers...")
+        kospi_strong_buy_list = self.find_foreign_institution_buy_trend(kospi_tickers, 3)
+        kospi_strong_buy_set = {t[0] for t in kospi_strong_buy_list}
+
+        print("Analyzing consecutive buy trend for KOSDAQ tickers...")
+        kosdaq_strong_buy_list = self.find_foreign_institution_buy_trend(kosdaq_tickers, 3)
+        kosdaq_strong_buy_set = {t[0] for t in kosdaq_strong_buy_list}
+
+        kospi_results = self._evaluate_ticker_group(kospi_tickers, kospi_return, kospi_strong_buy_set)
         kospi_top_30 = kospi_results[:30]
-        kosdaq_results = self._evaluate_ticker_group(kosdaq_tickers, kosdaq_return)
+        kosdaq_results = self._evaluate_ticker_group(kosdaq_tickers, kosdaq_return, kosdaq_strong_buy_set)
         kosdaq_top_30 = kosdaq_results[:30]
 
         # Generate HTML
@@ -291,6 +299,7 @@ class MarketTrend:
                     <th>MACD (2pt)</th>
                     <th>신고가 (1pt)</th>
                     <th>상대수익 (2pt)</th>
+                    <th>연속매수 (1pt)</th>
                     <th>Total Score</th>
                 </tr>
         """
@@ -306,6 +315,7 @@ class MarketTrend:
                     <td style='color: {"red" if item['macd_rising'] == "O" else "black"}'>{item['macd_rising']}</td>
                     <td style='color: {"red" if item['high_52w'] == "O" else "black"}'>{item['high_52w']}</td>
                     <td style='color: {"red" if item['relative_strength'] == "O" else "black"}'>{item['relative_strength']}</td>
+                    <td style='color: {"red" if item['consecutive_buy'] == "O" else "black"}'>{item['consecutive_buy']}</td>
                     <td class='score-high' style='font-size: 1.2em;'>{item['total_score']}</td>
                 </tr>
             """
@@ -313,7 +323,7 @@ class MarketTrend:
         table_html += "</table>"
         return table_html
 
-    def _evaluate_ticker_group(self, tickers: List[Tuple[str, str]], market_return: float) -> List[dict]:
+    def _evaluate_ticker_group(self, tickers: List[Tuple[str, str]], market_return: float, strong_buy_tickers: set) -> List[dict]:
         evaluation_results = []
         
         db = StockDB()
@@ -412,9 +422,20 @@ class MarketTrend:
                     else:
                         relative_str = 'X'
 
+                consecutive_buy = ticker in strong_buy_tickers
+                consecutive_buy_score = 1 if consecutive_buy else 0
+
                 daily_score = 1 if daily_bullish else 0
                 weekly_score = 2 if weekly_bullish else 0
-                total_score = daily_score + weekly_score + volume_score + stoch_score + macd_score + high_52w_score + relative_score
+                total_score = (
+                    daily_score +
+                    weekly_score +
+                    volume_score +
+                    stoch_score +
+                    macd_score +
+                    high_52w_score +
+                    relative_score +
+                    consecutive_buy_score)
                 
                 evaluation_results.append({
                     'ticker': ticker,
@@ -426,6 +447,7 @@ class MarketTrend:
                     'macd_rising': 'O' if macd_rising else 'X',
                     'high_52w': 'O' if high_52w else 'X',
                     'relative_strength': relative_str,
+                    'consecutive_buy': 'O' if consecutive_buy else 'X',
                     'total_score': total_score,
                     'url': self._get_naver_finance_url(ticker)
                 })
@@ -535,7 +557,8 @@ class MarketTrend:
 
     def find_foreign_institution_buy_trend(self, tickers: List[Tuple[str, str]], days: int) -> List[Tuple[str, str]]:
         """
-        주어진 종목 리스트에서 최근 3 거래일 동안 외국인과 기관이 모두 순매수한 종목을 찾습니다. (날짜가 아니라 거래일 기준)
+        Find stocks from the given list that have been net purchased by both foreign and institutional investors
+        for the last {days} consecutive trading days.
         Args:
             tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
             days (int): 외국인과 기관이 모두 순매수한 종목을 찾을 기간
