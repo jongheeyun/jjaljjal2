@@ -410,7 +410,14 @@ class LSSecurityOpenAPI:
             raise ValueError(f"{func_name} 주식체결/미체결 주문상태 조회에 실패했습니다.") from e
 
 
-    def get_investor_trade_trends2(self, shcode: str, fromdate: str, todate: str, volvalgb: str, msmdgb: str, nujukgb: str, marketgb: str) -> dict:
+    def get_investor_trade_trends2(self,
+                                   shcode: str,
+                                   fromdate: str,
+                                   todate: str,
+                                   volvalgb: str,
+                                   msmdgb: str,
+                                   nujukgb: str,
+                                   marketgb: str) -> dict:
         """
         외국인 및 기관의 종목별 거래현황을 조회한다. (실시간정보 아님)
             - shcode: 종목코드
@@ -515,26 +522,38 @@ class LSSecurityOpenAPI:
             )
 
             # 응답 처리
+            # volume	누적거래량	Number	Y	12	
+            # tjj0000	사모펀드	Number	Y	12	
+            # tjj0001	증권	Number	Y	12	
+            # tjj0002	보험	Number	Y	12	
+            # tjj0003	투신	Number	Y	12	
+            # tjj0004	은행	Number	Y	12	
+            # tjj0005	종금	Number	Y	12	
+            # tjj0006	기금	Number	Y	12	
+            # tjj0007	기타법인	Number	Y	12	
+            # tjj0008	개인	Number	Y	12	
+            # tjj0009	등록외국인	Number	Y	12	
+            # tjj0010	미등록외국인	Number	Y	12	
+            # tjj0011	국가외	Number	Y	12	
+            # tjj0018	기관	Number	Y	12	
+            # tjj0016	외인계(등록+미등록)	Number	Y	12	
+            # amt0017	기타계(기타+국가)	Number	Y	12	
+            # value	거래대금	Number	Y	12	
             if response.status_code == 200:
                 data = response.json()
                 trade_trends = {}
                 if 't1702OutBlock1' in data:
                     for item in data['t1702OutBlock1']:
                         trade_trends[item['date']] = {
-                            'close': item.get('close'),
-                            'sign': item.get('sign'),
-                            'change': item.get('change'),
-                            'diff': item.get('diff'),
-                            'volume': item.get('volume'),
-                            'private_fund': item.get('tjj0000'),
-                            'securities': item.get('tjj0001'),
-                            'insurance': item.get('tjj0002'),
-                            'investment_trust': item.get('tjj0003'),
-                            'bank': item.get('tjj0004'),
-                            'pension_fund': item.get('tjj0006'),
-                            'institution': item.get('tjj0018'),
-                            'foreign': item.get('tjj0009'),
-                            'individual': item.get('tjj0008')
+                            'close': item.get('close'), # 종가
+                            'sign': item.get('sign'), # 전일대비구분
+                            'change': item.get('change'), # 전일대비
+                            'diff': item.get('diff'), # 등락율
+                            'volume': item.get('volume'), # 누적거래량
+                            'institution': item.get('tjj0018'), # 기관
+                            'foreign': item.get('tjj0009'), # 외국인
+                            'individual': item.get('tjj0008'), # 개인
+                            'value': item.get('value') # 거래대금
                         }
                 return trade_trends
             else:
@@ -1080,44 +1099,3 @@ class LSSecurityOpenAPI:
             price_data = ls_security_openapi.get_historical_stock_data(ticker, name, cnt)
             db.store_stock_data(price_data)
         db.close()
-
-############################################################################
-# TEST CODE
-############################################################################
-def test_get_historical_stock_data():
-    ls_security_openapi = LSSecurityOpenAPI()
-    # 삼성전자의 최근 하루치 데이터 조회
-    price_data = ls_security_openapi.get_historical_stock_data(ticker="005930", name="삼성전자", cnt=1)
-    print(price_data)
-
-def test_get_investor_trade_trends2():
-    from datetime import datetime, timedelta
-    import pandas as pd
-
-    ls_security_openapi = LSSecurityOpenAPI()
-    
-    # 조회 기간 설정 (최근 10일)
-    today = datetime.now()
-    ten_days_ago = today - timedelta(days=10)
-    fromdate_str = ten_days_ago.strftime('%Y%m%d')
-    todate_str = today.strftime('%Y%m%d')
-
-    print(f"삼성전자(005930) 투자자별 매매 동향 조회 (기간: {fromdate_str} ~ {todate_str})")
-
-    trade_trends = ls_security_openapi.get_investor_trade_trends2(
-        shcode="005930",      # 종목코드: 삼성전자
-        fromdate=fromdate_str, # 조회시작일자
-        todate=todate_str,     # 조회종료일자
-        volvalgb="0",          # 금액수량구분: "0"(금액)
-        msmdgb="0",            # 매수매도구분: "0"(순매수)
-        nujukgb="0",           # 누적구분: "0"(일간)
-        marketgb="K"           # 거래소구분코드: "K"(KRX)
-    )
-    if trade_trends:
-        df = pd.DataFrame.from_dict(trade_trends, orient='index')
-        print(df[['close', 'foreign', 'institution', 'individual']])
-    else:
-        print("데이터를 가져오지 못했습니다.")
-
-if __name__ == "__main__":
-    test_get_investor_trade_trends2()

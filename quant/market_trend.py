@@ -171,7 +171,10 @@ class MarketTrend:
 
         daily_bullish_stocks = []
         for ticker, name in tickers:
-            quant = QuantStrategy(ticker, name, data_df[data_df['ticker'] == ticker])
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            time.sleep(0.3) # LS OpenAPI 연속 호출을 막기위한 대기 시간
+            quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_daily_bullish_alignment():
                 daily_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
         return daily_bullish_stocks
@@ -530,19 +533,57 @@ class MarketTrend:
         return high_volume_stocks
 
 
-    def find_foreign_institution_buy_trend(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    def find_foreign_institution_buy_trend(self, tickers: List[Tuple[str, str]], days: int) -> List[Tuple[str, str]]:
         """
-        주어진 종목 리스트에서 최근 3일간 외국인과 기관이 모두 순매수한 종목을 찾습니다.
+        주어진 종목 리스트에서 최근 3 거래일 동안 외국인과 기관이 모두 순매수한 종목을 찾습니다. (날짜가 아니라 거래일 기준)
         Args:
             tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
+            days (int): 외국인과 기관이 모두 순매수한 종목을 찾을 기간
         Returns:
             List[Tuple[str, str, str]]: (종목코드, 종목명, 네이버증권의 종목 페이지 URL) 튜플의 리스트.
-                    조건에 맞는 종목이 없으면 빈 리스트를 반환합니다.
+            조건에 맞는 종목이 없으면 빈 리스트를 반환합니다.
         """
         strong_buy_list = []
         
-        # TODO : 구현 필요
+        today = datetime.now().date()
+        end_date = today.strftime("%Y%m%d") # 오늘 날짜
+        lookback_days = (days * 2) + 10 # 넉넉하게 조회
+        start_date = (today - timedelta(days=lookback_days)).strftime("%Y%m%d") 
 
+        for i, (ticker, name) in enumerate(tickers):
+            # '1': 수량(Volume), '0': 순매수(Net Buy), '0': 일간(Daily), 'K': KRX
+            trends = self.ls_openapi.get_investor_trade_trends2(ticker, start_date, end_date, "1", "0", "0", "K")
+            time.sleep(0.2) # API 제한 고려 (LS OpenAPI는 초당 요청 제한이 엄격할 수 있음)
+            if trends is None:
+                continue
+            sorted_dates = sorted(trends.keys(), reverse=True) # 날짜 내림차순 정렬
+            if len(sorted_dates) < days:
+                continue
+            recent_dates = sorted_dates[:days] # 최근 N일
+            is_strong_buy = True
+            
+            for date in recent_dates:
+                data = trends[date]
+                if not data:
+                    is_strong_buy = False
+                    break
+                foreign_net_buy = data.get('foreign')
+                institution_net_buy = data.get('institution')
+                try:
+                    if float(foreign_net_buy) <= 0 or float(institution_net_buy) <= 0: # 순매수 확인
+                        is_strong_buy = False
+                        break
+                except (ValueError, TypeError):
+                    is_strong_buy = False
+                    break
+
+            if is_strong_buy:
+                strong_buy_list.append((ticker, name, self._get_naver_finance_url(ticker)))
+
+            # 진행 상황 표시
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r외국인/기관 연속 순매수 분석 중: {progress:.1f}%", end="")
+        print("") # 줄바꿈
         return strong_buy_list
 
 
@@ -659,7 +700,7 @@ class MarketTrend:
         print("주봉 이평선 정배열 종목 분석 완료.\n")
 
         print("외국인과 기관의 3일 연속 순매수 종목 분석 중...\n")
-        strong_buy_list = self.find_foreign_institution_buy_trend(all_tickers)
+        strong_buy_list = self.find_foreign_institution_buy_trend(all_tickers, 3)
         for ticker, name, _ in strong_buy_list:
             candidate_stocks.add((ticker, name))
         print("외국인/기관 순매수 종목 분석 완료.\n")
@@ -983,7 +1024,7 @@ class MarketTrend:
             print("5. 일봉 이평선 정배열 종목")
             print("6. 주봉 이평선 정배열 종목")
             print("7. 환율과 KOSPI 그래프")
-            print("8. 외국인과 기관의 3일 연속 순매수 종목")
+            print("8. 외국인과 기관의 연속 순매수 종목")
             print("10. 오늘 52주 신고가 종목")
             print("14. 주요 산업 ETF 수익률 분석")
             print("15. 60주 이동평균선 돌파 종목")
@@ -998,6 +1039,8 @@ class MarketTrend:
             option = input("옵션 숫자를 입력하세요: ").strip()
 
             all_tickers = kospi_tickers + kosdaq_tickers
+
+            # TODO: 오늘의 주가 정보와 최근 600 거래일의 주가 정보를 담은 데이터프레임을 미리 생성해 놓고 각 함수에서 사용한다.
 
             if option == '2':
                 await send_image_func(self.foreign_net_buying_amount())
@@ -1030,14 +1073,15 @@ class MarketTrend:
                 await send_image_func(self.krw_yen_kospi_trend())
                 print("환율과 KOSPI 그래프 확인 완료\n")
             elif option == '8':
-                tele_msg = "💰 외국인과 기관의 3일 연속 순매수 종목 💰\n"
-                tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, "KOSPI")
+                consecutive_days = 3
+                tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
+                tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, consecutive_days, "KOSPI")
                 tele_msg += "\n"
-                tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, "KOSDAQ")
+                tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
                 await send_message_func(tele_msg)
-                print("외국인과 기관의 3일 연속 순매수 종목 확인 완료\n")
+                print("외국인/기관 연속 순매수 종목 확인 완료\n")
             elif option == '10':
-                tele_msg = "💰 오늘 52주 신고가 종목 💰\n"
+                tele_msg = "💰 오늘 52주 신고가 종목\n"
                 tele_msg += self._get_52_week_high_stocks_message(kospi_tickers, "KOSPI")
                 tele_msg += "\n"
                 tele_msg += self._get_52_week_high_stocks_message(kosdaq_tickers, "KOSDAQ")
@@ -1139,6 +1183,13 @@ class MarketTrend:
         await send_message_func(tele_msg)
         print("60주 이동 평균선 돌파 종목 전송 완료.\n")
 
+        consecutive_days = 3
+        tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
+        tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, consecutive_days, "KOSPI")
+        tele_msg += "\n"
+        tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
+        await send_message_func(tele_msg)
+        print("외국인/기관 연속 순매수 종목 확인 완료\n")
 
         tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
         tele_msg += self._get_daily_bullish_alignment_message(kospi_tickers, "KOSPI")
@@ -1406,7 +1457,6 @@ class MarketTrend:
 
 
     def _plot_profit_trend_table(self, stock_list: List[Tuple[str, str]],
-
                                  data_df: pd.DataFrame,
                                  image_path: str,
                                  table_title: str):
@@ -1577,6 +1627,17 @@ class MarketTrend:
             return None
 
         data_df = self._convert_db_to_df(stock_data)
+        # Update with latest daily data
+        updated_dfs = []
+        for ticker, name in etf_list:
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            if ticker_daily_data is not None:
+                updated_dfs.append(ticker_daily_data)
+            time.sleep(0.3) # LS OpenAPI 연속 호출을 막기위한 대기 시간
+        if updated_dfs:
+            data_df = pd.concat(updated_dfs)
+
         image_path = "etf_profit_trend_analysis.png"
         self._plot_profit_trend_table(etf_list, data_df, image_path, "ETF 기간별 수익률")
         return image_path
@@ -1871,9 +1932,9 @@ class MarketTrend:
         return message
 
 
-    def _get_foreign_institution_buy_trend_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+    def _get_foreign_institution_buy_trend_message(self, tickers: List[Tuple[str, str]], days: int, market_title: str) -> str:
         message = f"[{market_title}]\n"
-        strong_buy_list = self.find_foreign_institution_buy_trend(tickers)
+        strong_buy_list = self.find_foreign_institution_buy_trend(tickers, days)
         if strong_buy_list:
             for ticker, name, url in strong_buy_list:
                 message += f"{ticker} {name} {url}\n"
