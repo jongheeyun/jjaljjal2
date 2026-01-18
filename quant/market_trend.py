@@ -868,11 +868,62 @@ class MarketTrend:
 
 
     def _get_top_stocks_investor_trend_message(self, tickers: List[Tuple[str, str]],
-                                          start_date: str, end_date: str,
-                                          who: str, market_title: str, top: int = 20) -> str:
-        """지정된 기간 동안 투자자(외국인/기관)별 누적 순매수 금액 상위 종목을 찾아 포맷된 메시지를 반환합니다."""
-        # TODO : 구현 필요
-        message = f"\n[{market_title}]\n"
+                                               start_date: str, end_date: str,
+                                               who: str, market_title: str, top: int = 10) -> str:
+        """
+        지정된 기간 동안 투자자(외국인/기관)별 누적 순매수 금액 상위 종목을 찾아 포맷된 메시지를 반환합니다.
+        Args:
+            tickers: 종목 코드와 종목명 리스트
+            start_date: 시작일 (YYYYMMDD)
+            end_date: 종료일 (YYYYMMDD)
+            who: 투자자 ('foreign', 'institution')
+            market_title: "KOSPI", "KOSDAQ"
+            top: 상위 종목 수
+        Returns:
+            str: 포맷된 메시지 문자열
+        """
+
+        investor_data = []
+        target_key = "foreign" if who == "foreign" else "institution"
+
+        for i, (ticker, name) in enumerate(tickers):
+            # volvalgb="0" (금액), msmdgb="0" (순매수), nujukgb="1" (누적), marketgb="K" (KRX)
+            trends = self.ls_openapi.get_investor_trade_trends2(ticker, start_date, end_date, "0", "0", "1", "K")
+            time.sleep(0.3) # API 연속 호출 제한
+            if not trends:
+                continue
+
+            # 누적 조회의 경우, 기간 내 누적합이므로 마지막 날짜(가장 최신 날짜)의 데이터를 가져옵니다.
+            # trends는 {date: data} 형태이므로 키(날짜)를 정렬하여 마지막 날짜를 선택합니다.
+            sorted_dates = sorted(trends.keys(), reverse=True)
+            if not sorted_dates:
+                 continue
+            latest_date = sorted_dates[0]
+            data = trends[latest_date]
+            if not data:
+                continue
+
+            try:
+                # API 응답에서 해당 투자자의 순매수 금액 추출
+                net_buy_amount = float(data.get(target_key, 0))
+                investor_data.append((ticker, name, net_buy_amount))
+            except (ValueError, TypeError):
+                continue
+            
+            # 진행 상황 표시
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r{who.capitalize()} 순매수 상위 종목 분석 중: {progress:.1f}%", end="")
+        print("") # 줄바꿈
+
+        # 금액 기준 내림차순 정렬
+        investor_data.sort(key=lambda x: x[2], reverse=True)
+        # 상위 top 개 종목 추출
+        top_stocks = investor_data[:top]
+        
+        message = ""
+        for ticker, name, amount in top_stocks:
+            url = self._get_naver_finance_url(ticker)
+            message += f"{name} ({ticker}) {url}\n"
         return message
 
 
@@ -1103,7 +1154,7 @@ class MarketTrend:
                 await send_message_func(tele_msg)
                 print("60주 이동 평균선 돌파 종목 전송 완료.\n")
             elif option == '16':
-                print("최근 외국인 누적 순매수 상위 종목 분석 중...\n")
+                print("최근 외국인 누적 순매수 금액 상위 종목 분석 중...\n")
                 end_date_dt = datetime.now()
                 start_date_dt = end_date_dt - timedelta(days=10)
                 start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")

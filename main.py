@@ -586,7 +586,7 @@ async def main_menu():
             await jje.execute_strategy1()
         elif choice == '5':
             jje = JjalJjalE()
-            await jje.evaluate_market_bullish_alignment()
+            await jje.evaluate_bullish_alignment()
 
         elif choice == '8':
             jje = JjalJjalE()
