@@ -170,13 +170,16 @@ class MarketTrend:
         data_df = self._convert_db_to_df(stock_data)
 
         daily_bullish_stocks = []
-        for ticker, name in tickers:
+        for i, (ticker, name) in enumerate(tickers):
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             time.sleep(0.3) # LS OpenAPI 연속 호출을 막기위한 대기 시간
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_daily_bullish_alignment():
                 daily_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+            # 진행률
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r일봉 정배열 분석 진행 상황: {progress:.1f}%", end="")
         return daily_bullish_stocks
 
 
@@ -652,7 +655,7 @@ class MarketTrend:
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
-            print(f"\r진행 상황: {progress:.1f}%", end="")
+            print(f"\r52주 최고가 종목 분석 진행 상황: {progress:.1f}%", end="")
 
         return high_52_week_stocks
 
@@ -1165,7 +1168,9 @@ class MarketTrend:
                 consecutive_days = 3
                 tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, consecutive_days, "KOSPI")
-                tele_msg += "\n"
+                await send_message_func(tele_msg)
+                await asyncio.sleep(1)
+                tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
                 tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
                 await send_message_func(tele_msg)
                 print("외국인/기관 연속 순매수 종목 확인 완료\n")
@@ -1275,9 +1280,14 @@ class MarketTrend:
         consecutive_days = 3
         tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
         tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, consecutive_days, "KOSPI")
-        tele_msg += "\n"
-        tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
+        print(tele_msg)
         await send_message_func(tele_msg)
+        await asyncio.sleep(1)
+        tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
+        tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
+        print(tele_msg)
+        await send_message_func(tele_msg)
+        await asyncio.sleep(1)
         print("외국인/기관 연속 순매수 종목 확인 완료\n")
 
         tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
@@ -1371,7 +1381,7 @@ class MarketTrend:
                 naver_url = self._get_naver_finance_url(ticker)
                 breakout_stocks.append((ticker, name, naver_url))
             progress = (i + 1) / len(tickers) * 100
-            print(f"\r60주 이평선 돌파 분석 중: {progress:.1f}%", end="")
+            print(f"\r60주 이평선 돌파 분석 진행 상황: {progress:.1f}%", end="")
         print("\n")
         return breakout_stocks
 

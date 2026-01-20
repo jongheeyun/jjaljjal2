@@ -40,7 +40,7 @@ class JjalJjalE:
         self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
         self.etf_tickers = self.screener.get_etf_all_tickers()
         self.all_tickers = self.kosdaq_tickers + self.kospi_tickers + self.etf_tickers
-        self.amount_per_stock = 1000000 # 종목당 투자 금액
+        self.amount_per_stock = 2000000 # 종목당 투자 금액
         self.max_num_buy_stocks = 15 # 최대 매수 종목 수
 
     ######################################################
@@ -324,25 +324,35 @@ class JjalJjalE:
     ######################################################
 
     async def _send_telegram_message(self, message: str):
-        """텔레그램 메시지 전송 (재시도 로직 포함)"""
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                await self.t_bot.send_message(
-                    chat_id=self.t_chat_id, 
-                    text=message,
-                    read_timeout=30,
-                    write_timeout=30,
-                    connect_timeout=30
-                )
-                return
-            except Exception as e:
-                if attempt < max_retries - 1:
-                    print(f"메시지 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
-                    await asyncio.sleep(2 ** attempt)  # 지수 백오프
-                else:
-                    print(f"메시지 전송 최종 실패: {str(e)}")
-                    raise
+        """텔레그램 메시지 전송 (재시도 로직 및 긴 메시지 분할 포함)"""
+        max_length = 4090
+        messages = []
+
+        if len(message) > max_length:
+            for i in range(0, len(message), max_length):
+                messages.append(message[i:i + max_length])
+        else:
+            messages.append(message)
+
+        for msg in messages:
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    await self.t_bot.send_message(
+                        chat_id=self.t_chat_id, 
+                        text=msg,
+                        read_timeout=30,
+                        write_timeout=30,
+                        connect_timeout=30
+                    )
+                    break 
+                except Exception as e:
+                    if attempt < max_retries - 1:
+                        print(f"메시지 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
+                        await asyncio.sleep(2 ** attempt)  # 지수 백오프
+                    else:
+                        print(f"메시지 전송 최종 실패: {str(e)}")
+                        raise
 
     async def _send_telegram_image(self, image_path: str):
         """텔레그램 이미지 전송 (재시도 로직 및 최적화 포함)"""
