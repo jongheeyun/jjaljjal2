@@ -1275,28 +1275,16 @@ class MarketTrend:
         tele_msg += "\n"
         tele_msg += self._get_60w_ma_breakout_stocks_message(kosdaq_tickers, "KOSDAQ")
         await send_message_func(tele_msg)
+        await asyncio.sleep(1)
         print("60주 이동 평균선 돌파 종목 전송 완료.\n")
 
         consecutive_days = 3
         tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
         tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, consecutive_days, "KOSPI")
-        print(tele_msg)
-        await send_message_func(tele_msg)
-        await asyncio.sleep(1)
-        tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
         tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
-        print(tele_msg)
         await send_message_func(tele_msg)
         await asyncio.sleep(1)
         print("외국인/기관 연속 순매수 종목 확인 완료\n")
-
-        tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
-        tele_msg += self._get_daily_bullish_alignment_message(kospi_tickers, "KOSPI")
-        tele_msg += "\n"
-        tele_msg += self._get_daily_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
-        await send_message_func(tele_msg)
-        await asyncio.sleep(1)
-        print("일봉 이평선 정배열 종목 확인 완료.\n")
 
         tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
         tele_msg += self._get_weekly_bullish_alignment_message(kospi_tickers, "KOSPI")
@@ -1317,12 +1305,14 @@ class MarketTrend:
         bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers, "KOSPI200")
         if bottom30_img:
             await send_image_func(bottom30_img)
+            await asyncio.sleep(1)
             print("KOSPI200 시총 하위 30 수익률 분석 완료.\n")
 
         print("KOSDAQ150 시총 하위 종목 수익률 분석을 시작합니다.\n")
         bottom30_img = self.analyze_marketcap_bottom30_profit_trend(kosdaq_tickers, "KOSDAQ150")
         if bottom30_img:
             await send_image_func(bottom30_img)
+            await asyncio.sleep(1)
             print("KOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
 
 
