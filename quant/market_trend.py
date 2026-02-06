@@ -1233,7 +1233,7 @@ class MarketTrend:
                     await send_image_func(img)
                     print("추세 비교 완료.\n")
             elif option == 'a':
-                await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func)
+                await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func, send_document_func)
                 print("모든 시장 추세 확인 완료.\n")
             elif option == 'b':
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
@@ -1253,7 +1253,8 @@ class MarketTrend:
                                      kospi_tickers: List[Tuple[str, str]],
                                      kosdaq_tickers: List[Tuple[str, str]],
                                      send_image_func: Callable[[str], asyncio.Future],
-                                     send_message_func: Callable[[str], asyncio.Future]):
+                                     send_message_func: Callable[[str], asyncio.Future],
+                                     send_document_func: Callable[[str], asyncio.Future]):
         tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
         tele_msg += self._get_high_volume_stocks_message(kospi_tickers, "KOSPI")
         tele_msg += "\n"
@@ -1314,6 +1315,19 @@ class MarketTrend:
             await send_image_func(bottom30_img)
             await asyncio.sleep(1)
             print("KOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
+
+        print("전략3 후보 종목 분석을 시작합니다.\n")
+        tele_msg = "[전략3 후보 종목]\n"
+        tele_msg += self._get_stratagy3_stock_candidates(all_tickers)
+        await send_message_func(tele_msg)
+        await asyncio.sleep(1)
+        print("전략3 후보 종목 분석 완료.\n")
+
+        print("KOSPI/KOSDAQ 종목별 점수화 보고서 생성")
+        html_report = self.evaluate_bullish_alignment(kospi_tickers, kosdaq_tickers)
+        await send_document_func(html_report)
+        await asyncio.sleep(1)
+        print("KOSPI/KOSDAQ 종목별 점수화 보고서 생성 완료.\n")
 
 
     def find_60w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
