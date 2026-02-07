@@ -1318,7 +1318,7 @@ class MarketTrend:
 
         print("전략3 후보 종목 분석을 시작합니다.\n")
         tele_msg = "[전략3 후보 종목]\n"
-        tele_msg += self._get_stratagy3_stock_candidates(all_tickers)
+        tele_msg += self._get_stratagy3_stock_candidates(kospi_tickers + kosdaq_tickers)
         await send_message_func(tele_msg)
         await asyncio.sleep(1)
         print("전략3 후보 종목 분석 완료.\n")
