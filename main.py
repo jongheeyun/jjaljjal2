@@ -1,4 +1,5 @@
 import asyncio
+from typing import List, Tuple
 import sys_trading.ls_security_openapi as ls_api
 from db.stock_db import StockDB
 from screener.stock_screener import StockScreener
@@ -47,20 +48,26 @@ class JjalJjalE:
     # Public Methods
     ######################################################
 
-    def update_recent_all_stock_data(self, recent_days: int=1):
+    def update_recent_all_stock_data(self, recent_days: int=1, tickers: List[Tuple[str, str]] = None):
         """
         최근 주가 데이터를 DB에 저장하는 메서드
         Args:
             recent_days (int): 최근 몇 일간의 데이터를 조회할지 결정하는 인자
+            tickers (list): 주가 정보를 업데이트 할 종목 리스트 [(ticker, name)]
+            default: self.all_tickers
         """
-        total_stocks = len(self.all_tickers)
-        for idx, (ticker, name) in enumerate(self.all_tickers, 1):
+
+        if tickers is None:
+            tickers = self.all_tickers
+        total_stocks = len(tickers)
+        for idx, (ticker, name) in enumerate(tickers, 1):
             progress = (idx / total_stocks) * 100
             print(f"\r주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}")
             price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
             self.db.store_stock_data(price_data)
         self.db.close()
         print("\r최근 주식 정보가 업데이트되었습니다.")
+
 
     def display_account_info(self):
         """
@@ -289,17 +296,22 @@ class JjalJjalE:
         for ticker, _ in holdings_copy.items():
             self._execute_sell(ticker, holdings)
 
+
     def execute_backtesting(self, start_date: str, end_date: str, strategy: str):
+        """
+        백테스트 실행
+        """
         QuantBacktesting(start_date, end_date, strategy).run()
+
 
     def check_db_data(self, days: int = 20):
         """
-        DB 점검: 삼성전자(005930) 주가 정보를 최근 날짜부터 days일치 출력
+        DB 점검: 주가 정보를 최근 날짜부터 days만큼 읽어온다.
         """
-        ticker = "005930" # 삼성전자
+
+        ticker = "005930"
         name = "삼성전자"
- 
-        # days일치 데이터를 얻기 위해 넉넉하게 40일 전부터 조회
+
         end_date = datetime.now().strftime("%Y%m%d")
         start_date = (datetime.now() - timedelta(days=days)).strftime("%Y%m%d")
 
@@ -312,11 +324,8 @@ class JjalJjalE:
             return
 
         df = db.convert_db_data_to_df(stock_data)
-        # 최근 days일치 데이터만 슬라이싱
-        recent_df = df.tail(days)
-
         print(f"\n[{name}({ticker}) 최근 {days}일 주가 정보]")
-        print(recent_df[['close', 'open', 'high', 'low', 'volume', 'diff', 'sign']])
+        print(df[['close', 'open', 'high', 'low', 'volume', 'diff', 'sign']])
 
 
     ######################################################

@@ -33,8 +33,8 @@ where python  # Windows
 # 가상환경 생성 (최초 1회만)
 python3 -m venv .venv
 
-# 가상환경 활성화
-source ~/.venv-1/bin/activate
+# 현재 기기에서 가상환경 활성화
+source .venv-1/bin/activate
 
 # 의존성 설치
 pip install -r requirements.txt
@@ -43,7 +43,7 @@ pip install -r requirements.txt
 ### 2. 일상 개발 워크플로우
 ```bash
 # 1. 가상환경 활성화 (매번 필수!)
-source .venv/bin/activate
+source .venv-1/bin/activate
 
 # 2. 개발/테스트 작업
 python test_6month_avg.py
@@ -58,7 +58,7 @@ pip freeze > requirements.txt  # requirements.txt 업데이트
 
 ```bash
 # 가상환경 활성화 후
-source .venv/bin/activate
+source .venv-1/bin/activate
 
 # 특정 테스트 실행
 python test_6month_avg.py
