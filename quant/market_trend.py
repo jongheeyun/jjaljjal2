@@ -703,7 +703,7 @@ class MarketTrend:
         이 종목들은 트레이딩할 때 사용된다. 종목 후보 리스트를 저장하는 용도이다.
         새로운 종목이 발견되면 기존 리스트에 추가를 한다.
             - 주봉 이평선 정배열 종목
-            - 외국인과 기관의 3일 연속 순매수 종목
+            - 외국인과 기관의 5일 연속 순매수 종목
             - 52주 신고가 종목
             - 오늘 고거래량 종목
             - 외국인 순매수 금액 상위 종목
@@ -712,7 +712,7 @@ class MarketTrend:
         all_tickers = kospi_tickers + kosdaq_tickers
         filename = "screener/trend_stock_candidate.csv"
 
-        # 1. 기존 후보 종목 리스트를 읽어온다.
+        # 기존 후보 종목 리스트를 읽어온다.
         try:
             candidate_df = pd.read_csv(filename, dtype={'ticker': str})
             candidate_stocks = set(map(tuple, candidate_df.to_records(index=False)))
@@ -725,8 +725,8 @@ class MarketTrend:
             candidate_stocks.add((ticker, name))
         print("주봉 이평선 정배열 종목 분석 완료.\n")
 
-        print("외국인과 기관의 3일 연속 순매수 종목 분석 중...\n")
-        strong_buy_list = self.find_foreign_institution_buy_trend(all_tickers, 3)
+        print("외국인과 기관의 5일 연속 순매수 종목 분석 중...\n")
+        strong_buy_list = self.find_foreign_institution_buy_trend(all_tickers, 5)
         for ticker, name, _ in strong_buy_list:
             candidate_stocks.add((ticker, name))
         print("외국인/기관 순매수 종목 분석 완료.\n")
@@ -752,7 +752,13 @@ class MarketTrend:
             candidate_stocks.add((ticker, name))
         print("외국인 순매수 금액 상위 종목 분석 완료.\n")
 
-        # 2. 새로운 후보 종목 리스트를 DataFrame으로 변환 후 CSV로 저장
+        # 삼성전자는 제외한다.
+        candidate_stocks.discard(("005930", "삼성전자"))
+
+        # 중복된 종목을 제거한다.
+        candidate_stocks = set(candidate_stocks)
+
+        # 새로운 후보 종목 리스트를 DataFrame으로 변환 후 CSV로 저장
         df = pd.DataFrame(list(candidate_stocks), columns=['ticker', 'name'])
         df.sort_values(by=['ticker'], inplace=True)
         df.to_csv(filename, index=False, encoding='utf-8-sig')
