@@ -558,6 +558,103 @@ class MarketTrend:
         return high_volume_stocks
 
 
+    def generate_high_volume_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+        """
+        KOSPI 200, KOSDAQ 150 종목 중 거래량이 급증한 종목을 찾아 HTML 보고서를 생성하는 함수
+        Args:
+            kospi_tickers: KOSPI 200 종목 리스트
+            kosdaq_tickers: KOSDAQ 150 종목 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        print("Analyzing high volume stocks for KOSPI tickers...")
+        kospi_high_volume = self.high_volume_today_stocks(kospi_tickers)
+
+        print("Analyzing high volume stocks for KOSDAQ tickers...")
+        kosdaq_high_volume = self.high_volume_today_stocks(kosdaq_tickers)
+
+        # Generate HTML
+        html_content = """
+        <html>
+        <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>High Volume Stocks Report</title>
+            <style>
+                body { font-family: Arial, sans-serif; margin: 0; padding: 10px; }
+                table { border-collapse: collapse; width: 100%; margin-bottom: 40px; }
+                th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+                th { background-color: #f2f2f2; font-weight: bold; }
+                tr:nth-child(even) { background-color: #f9f9f9; }
+                tr:hover { background-color: #f1f1f1; }
+                a { text-decoration: none; color: #007bff; font-weight: bold; font-size: 1.1em; }
+                a:hover { text-decoration: underline; }
+                h2 { text-align: center; color: #333; margin-top: 20px; font-size: 1.5em; }
+                p { text-align: center; color: #666; font-size: 0.9em; }
+                .section-header { background-color: #333; color: white; padding: 12px; text-align: center; font-size: 1.3em; border-radius: 5px 5px 0 0; font-weight: bold; }
+                
+                @media (max-width: 600px) {
+                    th, td { padding: 10px 5px; font-size: 1.1em; }
+                    a { font-size: 1.2em; display: block; padding: 5px 0; }
+                    h2 { font-size: 1.8em; margin: 20px 0 10px 0; }
+                    .section-header { font-size: 1.5em; padding: 15px; }
+                    body { padding: 5px; }
+                }
+            </style>
+        </head>
+        <body>
+            <h2>High Volume Stocks Report</h2>
+            <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
+        """
+        
+        # KOSPI Table
+        html_content += self._generate_simple_html_table("KOSPI 200 High Volume", kospi_high_volume)
+        # KOSDAQ Table
+        html_content += self._generate_simple_html_table("KOSDAQ 150 High Volume", kosdaq_high_volume)
+
+        html_content += """
+        </body>
+        </html>
+        """
+        
+        # Save to file
+        date_str = datetime.now().strftime("%Y%m%d")
+        file_path = f"high_volume_stocks_{date_str}.html"
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(html_content)
+            
+        return os.path.abspath(file_path)
+
+
+    def _generate_simple_html_table(self, title: str, items: List[Tuple[str, str, str]]) -> str:
+        """
+        간단한 종목 리스트 테이블 생성 (티커, 종목명)
+        Args:
+            title: 테이블 제목
+            items: (ticker, name, url) 튜플 리스트
+        """
+        if not items:
+            return f"<div class='section-header'>{title}</div><p style='text-align:center; padding: 20px;'>해당 종목이 없습니다.</p>"
+
+        table_html = f"""
+            <div class='section-header'>{title}</div>
+            <table>
+                <tr>
+                    <th>티커</th>
+                    <th>종목명</th>
+                </tr>
+        """
+        for ticker, name, url in items:
+            row = f"""
+                <tr>
+                    <td>{ticker}</td>
+                    <td><a href='{url}' target='_blank'>{name}</a></td>
+                </tr>
+            """
+            table_html += row
+        table_html += "</table>"
+        return table_html
+
+
     def find_foreign_institution_buy_trend(self, tickers: List[Tuple[str, str]], days: int) -> List[Tuple[str, str]]:
         """
         Find stocks from the given list that have been net purchased by both foreign and institutional investors
@@ -1145,11 +1242,7 @@ class MarketTrend:
                 await send_image_func(self.future_index_trend())
                 print("외국인 선현물 순매수 확인 완료\n")
             elif option == '4':
-                tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
-                tele_msg += self._get_high_volume_stocks_message(kospi_tickers, "KOSPI")
-                tele_msg += "\n"
-                tele_msg += self._get_high_volume_stocks_message(kosdaq_tickers, "KOSDAQ")
-                await send_message_func(tele_msg)
+                await send_document_func(self.generate_high_volume_report(kospi_tickers, kosdaq_tickers))
                 print("고거래량 종목 확인 완료")
             elif option == '5':
                 tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
@@ -1261,11 +1354,8 @@ class MarketTrend:
                                      send_image_func: Callable[[str], asyncio.Future],
                                      send_message_func: Callable[[str], asyncio.Future],
                                      send_document_func: Callable[[str], asyncio.Future]):
-        tele_msg = "🚀 오늘의 고거래량 종목 🚀\n"
-        tele_msg += self._get_high_volume_stocks_message(kospi_tickers, "KOSPI")
-        tele_msg += "\n"
-        tele_msg += self._get_high_volume_stocks_message(kosdaq_tickers, "KOSDAQ")
-        await send_message_func(tele_msg)
+        print("고거래량 종목 확인 중...\n")
+        await send_document_func(self.generate_high_volume_report(kospi_tickers, kosdaq_tickers))
         await asyncio.sleep(1)
         print("고거래량 종목 확인 완료.\n")
 
@@ -2006,14 +2096,10 @@ class MarketTrend:
         return number
 
 
-    def _get_high_volume_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        """지정된 티커 목록에 대해 고거래량 종목을 찾아 포맷된 메시지를 반환합니다."""
-        message = f"[{market_title}]\n"
-        high_volume_stocks = self.high_volume_today_stocks(tickers)
-        if high_volume_stocks:
-            for ticker, name, url in high_volume_stocks:
-                message += f"{ticker} {name} {url}\n"
-        return message
+    def _get_high_volume_stocks_report(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
+        """티커 목록에 대해 고거래량 종목을 찾아 HTML 페이지 경로를 반환한다."""
+        high_volume_stocks = self.generate_high_volume_report(tickers)
+        return high_volume_stocks
 
 
     def _get_weekly_bullish_alignment_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:

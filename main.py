@@ -160,6 +160,8 @@ class JjalJjalE:
         def __is_buy_time__() -> bool:
             return datetime.now().hour >= 15 and datetime.now().minute >= 10
 
+        sent_current_high_volume_stock_list: bool = False
+
         # 9시부터 매매 시작
         while datetime.now().hour < 9:
             self._print_logger(f"{func_name} 9시까지 대기")
@@ -262,6 +264,14 @@ class JjalJjalE:
                             await self._print_logger_telegram(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원")
                         else:
                             await self._print_logger_telegram(f"{func_name} BUY {name} ERROR 매수 실패!!")
+            
+            # 2시 ~ 2시10분 사이에 거래량이 많이 발생한 종목 리스트를 전송
+            if not sent_current_high_volume_stock_list and \
+               datetime.now().hour == 14 and datetime.now().minute >= 0 and datetime.now().minute < 10:
+                sent_current_high_volume_stock_list = True
+                market_trend = MarketTrend(self.ls_openapi)
+                report_path = market_trend.generate_high_volume_report(self.kospi_tickers, self.kosdaq_tickers)
+                await self._send_telegram_document(report_path)
 
         await self._print_logger_telegram(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
