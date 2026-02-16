@@ -621,6 +621,26 @@ class MarketTrend:
                                           "KOSDAQ 주봉 정배열 종목", kosdaq_bullish_formatted)
 
 
+    def generate_60w_ma_breakout_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+        """
+        60주 이동평균선 돌파 종목 리스트를 HTML 보고서로 생성하는 함수
+        Args:
+            kospi_tickers: KOSPI 종목 리스트
+            kosdaq_tickers: KOSDAQ 종목 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        print("Analyzing 60w MA breakout stocks for KOSPI tickers...")
+        kospi_breakout = self.find_60w_ma_breakout_stocks(kospi_tickers)
+
+        print("Analyzing 60w MA breakout stocks for KOSDAQ tickers...")
+        kosdaq_breakout = self.find_60w_ma_breakout_stocks(kosdaq_tickers)
+
+        return self._generate_html_report("60주 이동평균선 돌파 종목", "60w_ma_breakout",
+                                          "KOSPI 60주 이평선 돌파 종목", kospi_breakout,
+                                          "KOSDAQ 60주 이평선 돌파 종목", kosdaq_breakout)
+
+
     def generate_etf_profit_report(self) -> str:
         """
         주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 HTML 보고서 생성
@@ -1560,11 +1580,7 @@ class MarketTrend:
                 else:
                     print("ETF 수익률 분석 실패.\n")
             elif option == '15':
-                tele_msg = "🚀 60주 이동평균선 돌파 종목 🚀\n"
-                tele_msg += self._get_60w_ma_breakout_stocks_message(kospi_tickers, "KOSPI")
-                tele_msg += "\n"
-                tele_msg += self._get_60w_ma_breakout_stocks_message(kosdaq_tickers, "KOSDAQ")
-                await send_message_func(tele_msg)
+                await send_document_func(self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers))
                 print("60주 이동 평균선 돌파 종목 전송 완료.\n")
             elif option == '16':
                 print("최근 외국인 누적 순매수 금액 상위 종목 분석 중...\n")
@@ -1701,9 +1717,9 @@ class MarketTrend:
         """
         주봉 60주 이동평균선을 돌파한 종목을 찾는다.
         조건:
-        1. 이번주 돌파: 현재가 > 60주선 and 지난주 < 60주선
-        2. 지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 지지난주 < 60주선
-        3. 지지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 지지난주 > 60주선 and 3주전 < 60주선
+        1. 이번주 돌파: 현재가 > 60주선 and 지난주 <= 60주선
+        2. 지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 2주전 <= 60주선
+        3. 지지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 지지난주 > 60주선 and 3주전 <= 60주선
         """
         breakout_stocks = []
         ticker_list = [ticker for ticker, _ in tickers]
@@ -1743,11 +1759,17 @@ class MarketTrend:
             prev3_ma60 = w_data['w_60_ma'].iloc[-4]
 
             # 조건 1: 이번주 돌파
-            cond1 = (current_close > current_ma60) and (prev1_close < prev1_ma60)
+            # 지난주 종가가 60주 이평선 이하이고, 현재가가 60주 이평선을 돌파
+            cond1 = (current_close > current_ma60) and (prev1_close <= prev1_ma60)
+            
             # 조건 2: 지난주 돌파 (현재도 유지)
-            cond2 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close < prev2_ma60)
+            # 2주전 종가가 60주 이평선 이하이고, 지난주에 돌파했으며, 현재도 60주 이평선 위에 있는 경우
+            cond2 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close <= prev2_ma60)
+
             # 조건 3: 지지난주 돌파 (현재도 유지)
-            cond3 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close > prev2_ma60) and (prev3_close < prev3_ma60)
+            # 3주전 종가가 60주 이평선 이하이고, 지지난주에 돌파했으며, 지난주와 현재도 60주 이평선 위에 있는 경우
+            cond3 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close > prev2_ma60) and (prev3_close <= prev3_ma60)
+            
             if cond1 or cond2 or cond3:
                 naver_url = self._get_naver_finance_url(ticker)
                 breakout_stocks.append((ticker, name, naver_url))
@@ -2217,16 +2239,7 @@ class MarketTrend:
         return message
 
 
-    def _get_60w_ma_breakout_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        print(f"{market_title} 60주 이동평균선 돌파 종목 분석 중...\n")
-        breakout_stocks = self.find_60w_ma_breakout_stocks(tickers)
-        if breakout_stocks:
-            for ticker, name, url in breakout_stocks:
-                message += f"{ticker} {name} {url}\n"
-        else:
-            message += "  - 없음\n"
-        return message
+
 
     def _get_naver_finance_chart_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
