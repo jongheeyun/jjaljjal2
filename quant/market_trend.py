@@ -663,7 +663,7 @@ class MarketTrend:
 
 
 
-    def generate_top_foreign_net_buy_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+    def generate_top_foreign_net_buy_report(self, top: int, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
         """
         최근 외국인 누적 순매수 금액 상위 종목 리스트를 HTML 보고서로 생성하는 함수
         Args:
@@ -678,13 +678,13 @@ class MarketTrend:
         
         print(f"Analyzing foreign net buy stocks ({start_date}-{end_date}) for KOSPI tickers...")
         # get_investor_trade_trends_top_stocks returns (ticker, name, amount)
-        kospi_top_data = self.get_investor_trade_trends_top_stocks(kospi_tickers, start_date, end_date, 'foreign', 10)
+        kospi_top_data = self.get_investor_trade_trends_top_stocks(kospi_tickers, start_date, end_date, 'foreign', top)
         kospi_report_data = []
         for ticker, name, amount in kospi_top_data:
              kospi_report_data.append((ticker, name, self._get_naver_finance_url(ticker)))
 
         print(f"Analyzing foreign net buy stocks ({start_date}-{end_date}) for KOSDAQ tickers...")
-        kosdaq_top_data = self.get_investor_trade_trends_top_stocks(kosdaq_tickers, start_date, end_date, 'foreign', 10)
+        kosdaq_top_data = self.get_investor_trade_trends_top_stocks(kosdaq_tickers, start_date, end_date, 'foreign', top)
         kosdaq_report_data = []
         for ticker, name, amount in kosdaq_top_data:
              kosdaq_report_data.append((ticker, name, self._get_naver_finance_url(ticker)))
@@ -692,6 +692,27 @@ class MarketTrend:
         return self._generate_html_report("외국인 누적 순매수 상위 종목", "foreign_net_buy",
                                           f"KOSPI 외국인 순매수 상위 ({start_date[4:]}~{end_date[4:]})", kospi_report_data,
                                           f"KOSDAQ 외국인 순매수 상위 ({start_date[4:]}~{end_date[4:]})", kosdaq_report_data)
+
+
+
+    def generate_consecutive_buy_report(self, days: int, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+        """
+        외국인/기관 연속 순매수 종목 리스트를 HTML 보고서로 생성하는 함수
+        Args:
+            kospi_tickers: KOSPI 종목 리스트
+            kosdaq_tickers: KOSDAQ 종목 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        print(f"Analyzing foreign/institution consecutive buy stocks ({days} days) for KOSPI tickers...")
+        kospi_buy = self.find_foreign_institution_buy_trend(kospi_tickers, days)
+
+        print(f"Analyzing foreign/institution consecutive buy stocks ({days} days) for KOSDAQ tickers...")
+        kosdaq_buy = self.find_foreign_institution_buy_trend(kosdaq_tickers, days)
+
+        return self._generate_html_report(f"외국인/기관 {days}일 연속 순매수 종목", "consecutive_buy",
+                                          f"KOSPI {days}일 연속 순매수", kospi_buy,
+                                          f"KOSDAQ {days}일 연속 순매수", kosdaq_buy)
 
 
     def generate_etf_profit_report(self) -> str:
@@ -1586,14 +1607,7 @@ class MarketTrend:
                 await send_image_func(self.krw_yen_kospi_trend())
                 print("환율과 KOSPI 그래프 확인 완료\n")
             elif option == '8':
-                consecutive_days = 5
-                tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
-                tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, consecutive_days, "KOSPI")
-                await send_message_func(tele_msg)
-                await asyncio.sleep(1)
-                tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
-                tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
-                await send_message_func(tele_msg)
+                await send_document_func(self.generate_consecutive_buy_report(5, kospi_tickers, kosdaq_tickers))
                 print("외국인/기관 연속 순매수 종목 확인 완료\n")
             elif option == '10':
                 await send_document_func(self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers))
@@ -1610,24 +1624,14 @@ class MarketTrend:
                 await send_document_func(self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers))
                 print("60주 이동 평균선 돌파 종목 전송 완료.\n")
             elif option == '16':
-                await send_document_func(self.generate_top_foreign_net_buy_report(kospi_tickers, kosdaq_tickers))
+                await send_document_func(self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers))
                 print("외국인 누적 순매수 상위 종목 확인 완료.\n")
-            elif option == '17':
-                print("KOSPI200/KOSDAQ150 시총 하위 종목 수익률 분석을 시작합니다.\n")
-                img = self.analyze_marketcap_bottom30_profit_trend(kospi_tickers, "KOSPI200")
-                if img:
-                    await send_image_func(img)
-                    print("\rKOSPI200 시총 하위 30 수익률 분석 완료.\n")
-                img = self.analyze_marketcap_bottom30_profit_trend(kosdaq_tickers, "KOSDAQ150")
-                if img:
-                    await send_image_func(img)
-                    print("\rKOSDAQ150 시총 하위 30 수익률 분석 완료.\n")
             elif option == '18':
-                print("KOSPI 200 종목 RS 지표 분석 시작...")
+                print("TODO: KOSPI 200 종목 RS 지표 분석 시작...")
                 file_path = self.calculate_rs_index(kospi_tickers, "KOSPI200")
                 if file_path:
                     await send_document_func(file_path)
-                print("KOSDAQ 150 종목 RS 지표 분석 시작...")
+                print("TODO: KOSDAQ 150 종목 RS 지표 분석 시작...")
                 file_path = self.calculate_rs_index(kosdaq_tickers, "KOSDAQ150")
                 if file_path:
                     await send_document_func(file_path)
@@ -1686,15 +1690,11 @@ class MarketTrend:
         await asyncio.sleep(1)
 
         print("외국인/기관 연속 순매수 종목 확인 중...\n")
-        consecutive_days = 5
-        tele_msg = f"💰 외국인/기관 {consecutive_days}일 연속 순매수 종목\n"
-        tele_msg += self._get_foreign_institution_buy_trend_message(kospi_tickers, consecutive_days, "KOSPI")
-        tele_msg += self._get_foreign_institution_buy_trend_message(kosdaq_tickers, consecutive_days, "KOSDAQ")
-        await send_message_func(tele_msg)
+        await send_document_func(self.generate_consecutive_buy_report(5, kospi_tickers, kosdaq_tickers))
         await asyncio.sleep(1)
 
         print("외국인 누적 순매수 상위 종목 확인 중...\n")
-        await send_document_func(self.generate_top_foreign_net_buy_report(kospi_tickers, kosdaq_tickers))
+        await send_document_func(self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers))
         await asyncio.sleep(1)
 
         print("전략3 후보 종목 확인 중...\n")
@@ -2216,13 +2216,7 @@ class MarketTrend:
 
 
 
-    def _get_foreign_institution_buy_trend_message(self, tickers: List[Tuple[str, str]], days: int, market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        strong_buy_list = self.find_foreign_institution_buy_trend(tickers, days)
-        if strong_buy_list:
-            for ticker, name, url in strong_buy_list:
-                message += f"{ticker} {name} {url}\n"
-        return message
+
 
 
 
