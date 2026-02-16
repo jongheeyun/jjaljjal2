@@ -715,6 +715,62 @@ class MarketTrend:
                                           f"KOSDAQ {days}일 연속 순매수", kosdaq_buy)
 
 
+    def generate_strategy3_candidates_report(self, tickers: List[Tuple[str, str]]) -> str:
+        """
+        QuantStrategy의 strategy3를 실행하여 "BUY" 신호가 나온 종목을 찾아 HTML 보고서로 생성하는 함수
+        Args:
+            tickers: (종목코드, 종목명) 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        weekly_buy_signal_stocks = []
+        monthly_buy_signal_stocks = []
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date = datetime.now().date()
+        # strategy3에 필요한 데이터 기간을 고려하여 4년치 데이터를 가져옵니다.
+        start_date = (end_date - timedelta(days=365 * 4)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+        
+        if not stock_data:
+             print("데이터를 가져오는데 실패했습니다.")
+             return None
+
+        data_df = self._convert_db_to_df(stock_data)
+
+        for i, (ticker, name) in enumerate(tickers):
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            # 현재가 데이터를 추가하여 최신 데이터로 분석
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            time.sleep(0.3) # LS OpenAPI 연속 호출을 막기위한 대기 시간
+            if ticker_daily_data is None:
+                continue
+            
+            # 데이터가 충분하지 않으면 건너뜀 (최소 1년 이상)
+            if len(ticker_daily_data) < 250:
+                 continue
+
+            quant = QuantStrategy(ticker, name, ticker_daily_data)
+            try:
+                if quant.strategy3_weekly() == "BUY":
+                    weekly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                if quant.strategy3_monthly() == "BUY":
+                    monthly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+            except Exception as e:
+                print(f"Error analyzing {ticker}: {e}")
+                continue
+
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r전략3 후보 종목 분석 중: {progress:.1f}%", end="")
+        print("")
+
+        return self._generate_html_report("Strategy 3 후보 종목", "strategy3_candidates",
+                                          "주봉 기준", weekly_buy_signal_stocks,
+                                          "월봉 기준", monthly_buy_signal_stocks)
+
+
     def generate_etf_profit_report(self) -> str:
         """
         주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 HTML 보고서 생성
@@ -1422,42 +1478,7 @@ class MarketTrend:
 
 
 
-    def _get_stratagy3_stock_candidates(self, tickers: List[Tuple[str, str]]) -> str:
-        """
-        QuantStrategy의 strategy3를 실행하여 "BUY" 신호가 나온 종목을 찾아 메시지로 반환합니다.
-        """
-        weekly_buy_signal_stocks = []
-        monthly_buy_signal_stocks = []
-        ticker_list = [ticker for ticker, _ in tickers]
 
-        db = StockDB()
-        end_date = datetime.now().date()
-        # strategy3에 필요한 데이터 기간을 고려하여 3년치 데이터를 가져옵니다.
-        start_date = (end_date - timedelta(days=365 * 4)).strftime("%Y%m%d")
-        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
-        db.close()
-        data_df = self._convert_db_to_df(stock_data)
-
-        for i, (ticker, name) in enumerate(tickers):
-            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-            # 현재가 데이터를 추가하여 최신 데이터로 분석
-            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
-            time.sleep(0.5) # LS OpenAPI 연속 호출을 막기위한 대기 시간
-            if ticker_daily_data is None:
-                continue
-            quant = QuantStrategy(ticker, name, ticker_daily_data)
-            if quant.strategy3_weekly() == "BUY":
-                weekly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
-            if quant.strategy3_monthly() == "BUY":
-                monthly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
-            progress = (i + 1) / len(tickers) * 100
-            print(f"\r전략3 후보 종목 분석 중: {progress:.1f}%", end="")
-
-        weekly_msg = "[주봉 기준]\n"
-        weekly_msg += "\n".join([f"{ticker} {name} {url}\n" for ticker, name, url in weekly_buy_signal_stocks])
-        monthly_msg = "[월봉 기준]\n"
-        monthly_msg += "\n".join([f"{ticker} {name} {url}\n" for ticker, name, url in monthly_buy_signal_stocks])
-        return weekly_msg + "\n" + monthly_msg
 
 
     def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
@@ -1649,9 +1670,7 @@ class MarketTrend:
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
             elif option == 'c':
-                tele_msg = "[전략3 후보 종목]\n"
-                tele_msg += self._get_stratagy3_stock_candidates(all_tickers)
-                await send_message_func(tele_msg)
+                await send_document_func(self.generate_strategy3_candidates_report(all_tickers))
                 print("전략3 후보 리스트가 전송 되었습니다.\n")
             elif option == 'q':
                 print("시장 추세 확인 종료.\n")
@@ -1698,9 +1717,7 @@ class MarketTrend:
         await asyncio.sleep(1)
 
         print("전략3 후보 종목 확인 중...\n")
-        tele_msg = "[전략3 후보 종목]\n"
-        tele_msg += self._get_stratagy3_stock_candidates(kospi_tickers + kosdaq_tickers)
-        await send_message_func(tele_msg)
+        await send_document_func(self.generate_strategy3_candidates_report(kospi_tickers + kosdaq_tickers))
         await asyncio.sleep(1)
 
         print("KOSPI/KOSDAQ 종목별 점수화 보고서 생성 중...\n")
