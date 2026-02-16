@@ -730,7 +730,8 @@ class MarketTrend:
                 body { font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif; margin: 0; padding: 10px; }
                 table { border-collapse: collapse; width: 100%; margin-bottom: 20px; font-size: 0.9em; }
                 th, td { border: 1px solid #ddd; padding: 8px 4px; text-align: center; }
-                th { background-color: #4472C4; color: white; font-weight: bold; }
+                th { background-color: #4472C4; color: white; font-weight: bold; cursor: pointer; }
+                th:hover { background-color: #355c9c; }
                 tr:nth-child(even) { background-color: #f9f9f9; }
                 tr:hover { background-color: #f1f1f1; }
                 .name-col { text-align: left; padding-left: 8px; font-weight: bold; }
@@ -745,20 +746,71 @@ class MarketTrend:
                     .name-col { max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
                 }
             </style>
+            <script>
+                function sortTable(n) {
+                    var table, rows, switching, i, x, y, shouldSwitch, dir, switchcount = 0;
+                    table = document.getElementById("etfTable");
+                    switching = true;
+                    // Set the sorting direction to descending:
+                    dir = "desc";
+                    while (switching) {
+                        switching = false;
+                        rows = table.rows;
+                        for (i = 1; i < (rows.length - 1); i++) {
+                            shouldSwitch = false;
+                            x = rows[i].getElementsByTagName("TD")[n];
+                            y = rows[i + 1].getElementsByTagName("TD")[n];
+                            
+                            var xContent = x.innerText || x.textContent;
+                            var yContent = y.innerText || y.textContent;
+                            
+                            // Parse numbers (remove %, handle -)
+                            var xValue = parseFloat(xContent.replace(/[%,]/g, ""));
+                            var yValue = parseFloat(yContent.replace(/[%,]/g, ""));
+                            
+                            if (isNaN(xValue)) xValue = -9999999;
+                            if (isNaN(yValue)) yValue = -9999999;
+                            
+                            if (dir == "asc") {
+                                if (xValue > yValue) {
+                                    shouldSwitch = true;
+                                    break;
+                                }
+                            } else if (dir == "desc") {
+                                if (xValue < yValue) {
+                                    shouldSwitch = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (shouldSwitch) {
+                            rows[i].parentNode.insertBefore(rows[i + 1], rows[i]);
+                            switching = true;
+                            switchcount ++;
+                        } else {
+                            if (switchcount == 0 && dir == "desc") {
+                                dir = "asc";
+                                switching = true;
+                            }
+                        }
+                    }
+                }
+            </script>
         </head>
         <body>
             <h2>""" + report_title + """</h2>
             <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
-            <table>
+            <p style="text-align: center; font-size: 0.8em; color: #888;">* 컬럼 제목을 클릭하면 정렬됩니다.</p>
+            <table id="etfTable">
                 <tr>
-                    <th>종목명</th>
-                    <th>1D</th>
-                    <th>1W</th>
-                    <th>1M</th>
-                    <th>3M</th>
-                    <th>6M</th>
-                    <th>9M</th>
-                    <th>1Y</th>
+                    <th onclick="sortTable(0)">종목명</th>
+                    <th onclick="sortTable(1)">1D</th>
+                    <th onclick="sortTable(2)">1W</th>
+                    <th onclick="sortTable(3)">1M</th>
+                    <th onclick="sortTable(4)">3M</th>
+                    <th onclick="sortTable(5)">6M</th>
+                    <th onclick="sortTable(6)">9M</th>
+                    <th onclick="sortTable(7)">1Y</th>
                 </tr>
         """
 
