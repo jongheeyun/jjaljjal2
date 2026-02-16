@@ -819,7 +819,14 @@ class MarketTrend:
         for item in data:
             name = item['name']
             code = item['code']
-            html_content += f"<tr><td class='name-col'><a href='https://finance.naver.com/item/main.naver?code={code}' target='_blank' style='text-decoration:none; color:inherit;'>{name}</a></td>"
+            
+            row_style = ""
+            if name == "KODEX 200":
+                row_style = " style='background-color: #FFE4E1;'"
+            elif name == "KODEX 코스닥150":
+                row_style = " style='background-color: #E6E6FA;'"
+
+            html_content += f"<tr{row_style}><td class='name-col'><a href='https://finance.naver.com/item/main.naver?code={code}' target='_blank' style='text-decoration:none; color:inherit;'>{name}</a></td>"
             
             for p in periods:
                 ret = item['returns'].get(p)
