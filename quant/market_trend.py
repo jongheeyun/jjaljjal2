@@ -598,6 +598,29 @@ class MarketTrend:
                                           "KOSDAQ 일봉 정배열 종목", kosdaq_bullish)
 
 
+    def generate_weekly_bullish_alignment_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+        """
+        주봉 정배열 종목 리스트를 HTML 보고서로 생성하는 함수
+        Args:
+            kospi_tickers: KOSPI 종목 리스트
+            kosdaq_tickers: KOSDAQ 종목 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        print("Analyzing weekly bullish alignment stocks for KOSPI tickers...")
+        kospi_bullish = self.find_weekly_bullish_alignment(kospi_tickers)
+        # 3번째 요소(url) 뒤에 week 정보가 있음. 이를 name에 합침
+        kospi_bullish_formatted = [(t, f"{n} ({w}주)", u) for t, n, u, w in kospi_bullish]
+
+        print("Analyzing weekly bullish alignment stocks for KOSDAQ tickers...")
+        kosdaq_bullish = self.find_weekly_bullish_alignment(kosdaq_tickers)
+        kosdaq_bullish_formatted = [(t, f"{n} ({w}주)", u) for t, n, u, w in kosdaq_bullish]
+
+        return self._generate_html_report("주봉 정배열 종목", "weekly_bullish_alignment",
+                                          "KOSPI 주봉 정배열 종목", kospi_bullish_formatted,
+                                          "KOSDAQ 주봉 정배열 종목", kosdaq_bullish_formatted)
+
+
     def _generate_html_report(self, report_title: str, file_prefix: str,
                               kospi_title: str, kospi_items: List[Tuple[str, str, str]],
                               kosdaq_title: str, kosdaq_items: List[Tuple[str, str, str]]) -> str:
@@ -1273,11 +1296,7 @@ class MarketTrend:
                 await send_document_func(self.generate_daily_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
                 print("일봉 이평선 정배열 종목 확인 완료\n")
             elif option == '6':
-                tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
-                tele_msg += self._get_weekly_bullish_alignment_message(kospi_tickers, "KOSPI")
-                tele_msg += "\n"
-                tele_msg += self._get_weekly_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
-                await send_message_func(tele_msg)
+                await send_document_func(self.generate_weekly_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
                 print("주봉 이평선 정배열 종목 확인 완료\n")
             elif option == '7':
                 await send_image_func(self.krw_usd_kospi_trend())
@@ -2123,13 +2142,7 @@ class MarketTrend:
         return high_volume_stocks
 
 
-    def _get_weekly_bullish_alignment_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        bullish_alignment_stocks = self.find_weekly_bullish_alignment(tickers)
-        if bullish_alignment_stocks:
-            for ticker, name, url, weeks in bullish_alignment_stocks:
-                message += f"{ticker} {name} ({weeks}주 연속) {url}\n"
-        return message
+
 
 
 
