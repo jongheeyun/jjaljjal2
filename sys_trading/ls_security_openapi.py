@@ -949,7 +949,7 @@ class LSSecurityOpenAPI:
             date = ""
             total_years = 1
             if cnt == 0:
-                total_years = 5
+                total_years = 7
                 cnt = 245
             
             request_body = {
@@ -1092,7 +1092,8 @@ class LSSecurityOpenAPI:
         screener = StockScreener()
 
         kospi_tickers = screener.get_kospi200_tickers()
-        kosdaq_tickers = screener.get_kosdaq150_tickers()
+        #kosdaq_tickers = screener.get_kosdaq150_tickers()
+        kosdaq_tickers = screener.get_kosdaq_over_400B_ticker()
         all_tickers = kospi_tickers + kosdaq_tickers
         for (ticker, name) in all_tickers:
             print(f"{ticker} - {name}")

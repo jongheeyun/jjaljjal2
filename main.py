@@ -38,7 +38,8 @@ class JjalJjalE:
         self.t_bot = Bot(token=t_bot_token, request=request)
         self.screener = StockScreener()
         self.kospi_tickers = self.screener.get_kospi200_tickers()
-        self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
+        #self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
+        self.kosdaq_tickers = self.screener.get_kosdaq_over_400B_ticker()
         self.etf_tickers = self.screener.get_etf_all_tickers()
         self.all_tickers = self.kosdaq_tickers + self.kospi_tickers + self.etf_tickers
         self.amount_per_stock = 2000000 # 종목당 투자 금액

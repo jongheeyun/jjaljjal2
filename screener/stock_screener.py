@@ -47,6 +47,17 @@ class StockScreener:
         df['ticker'] = df['ticker'].astype(str).str.zfill(6)
         return df[['ticker', 'name']].values.tolist() 
 
+
+    def get_kosdaq_over_400B_ticker(self) -> List[Tuple[str, str]]:
+        """ 코스닥 시장에서 시가총액이 4000억 이상인 종목의 리스트를 반환한다. 
+        Returns:
+            List[Tuple[str, str]]: [(ticker, name)]
+        """
+        file_path = 'screener/kosdaq_over_400B_20260213.csv'
+        df = pd.read_csv(file_path)
+        df['ticker'] = df['ticker'].astype(str).str.zfill(6)
+        return df[['ticker', 'name']].values.tolist() 
+
     def get_kosdaq150_tickers(self) -> List[Tuple[str, str]]:
         """Get KOSDAQ150 stock list
         Returns:
