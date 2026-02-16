@@ -573,16 +573,46 @@ class MarketTrend:
         print("Analyzing high volume stocks for KOSDAQ tickers...")
         kosdaq_high_volume = self.high_volume_today_stocks(kosdaq_tickers)
 
-        # Generate HTML
+        return self._generate_html_report("High Volume Stocks Report", "high_volume_stocks",
+                                          "KOSPI 200 High Volume", kospi_high_volume,
+                                          "KOSDAQ 150 High Volume", kosdaq_high_volume)
+
+
+    def generate_daily_bullish_alignment_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+        """
+        일봉 정배열 종목 리스트를 HTML 보고서로 생성하는 함수
+        Args:
+            kospi_tickers: KOSPI 종목 리스트
+            kosdaq_tickers: KOSDAQ 종목 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        print("Analyzing daily bullish alignment stocks for KOSPI tickers...")
+        kospi_bullish = self.find_daily_bullish_alignment(kospi_tickers)
+
+        print("Analyzing daily bullish alignment stocks for KOSDAQ tickers...")
+        kosdaq_bullish = self.find_daily_bullish_alignment(kosdaq_tickers)
+
+        return self._generate_html_report("일봉 정배열 종목", "daily_bullish_alignment",
+                                          "KOSPI 일봉 정배열 종목", kospi_bullish,
+                                          "KOSDAQ 일봉 정배열 종목", kosdaq_bullish)
+
+
+    def _generate_html_report(self, report_title: str, file_prefix: str,
+                              kospi_title: str, kospi_items: List[Tuple[str, str, str]],
+                              kosdaq_title: str, kosdaq_items: List[Tuple[str, str, str]]) -> str:
+        """
+        HTML 보고서를 생성하는 공통 헬퍼 메서드
+        """
         html_content = """
         <html>
         <head>
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>High Volume Stocks Report</title>
+            <title>""" + report_title + """</title>
             <style>
                 body { font-family: Arial, sans-serif; margin: 0; padding: 10px; }
                 table { border-collapse: collapse; width: 100%; margin-bottom: 40px; }
-                th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+                th, td { border: 1px solid #ddd; padding: 10px; text-align: center; }
                 th { background-color: #f2f2f2; font-weight: bold; }
                 tr:nth-child(even) { background-color: #f9f9f9; }
                 tr:hover { background-color: #f1f1f1; }
@@ -590,26 +620,26 @@ class MarketTrend:
                 a:hover { text-decoration: underline; }
                 h2 { text-align: center; color: #333; margin-top: 20px; font-size: 1.5em; }
                 p { text-align: center; color: #666; font-size: 0.9em; }
-                .section-header { background-color: #333; color: white; padding: 12px; text-align: center; font-size: 1.3em; border-radius: 5px 5px 0 0; font-weight: bold; }
+                .section-header { background-color: #333; color: white; padding: 12px; text-align: center; font-size: 1.1em; border-radius: 5px 5px 0 0; font-weight: bold; }
                 
                 @media (max-width: 600px) {
                     th, td { padding: 10px 5px; font-size: 1.1em; }
-                    a { font-size: 1.2em; display: block; padding: 5px 0; }
-                    h2 { font-size: 1.8em; margin: 20px 0 10px 0; }
+                    a { font-size: 1.1em; display: block; padding: 5px 0; }
+                    h2 { font-size: 1.5em; margin: 20px 0 10px 0; }
                     .section-header { font-size: 1.5em; padding: 15px; }
                     body { padding: 5px; }
                 }
             </style>
         </head>
         <body>
-            <h2>High Volume Stocks Report</h2>
+            <h2>""" + report_title + """</h2>
             <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
         """
         
         # KOSPI Table
-        html_content += self._generate_simple_html_table("KOSPI 200 High Volume", kospi_high_volume)
+        html_content += self._generate_simple_html_table(kospi_title, kospi_items)
         # KOSDAQ Table
-        html_content += self._generate_simple_html_table("KOSDAQ 150 High Volume", kosdaq_high_volume)
+        html_content += self._generate_simple_html_table(kosdaq_title, kosdaq_items)
 
         html_content += """
         </body>
@@ -618,7 +648,7 @@ class MarketTrend:
         
         # Save to file
         date_str = datetime.now().strftime("%Y%m%d")
-        file_path = f"high_volume_stocks_{date_str}.html"
+        file_path = f"{file_prefix}_{date_str}.html"
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(html_content)
             
@@ -627,7 +657,7 @@ class MarketTrend:
 
     def _generate_simple_html_table(self, title: str, items: List[Tuple[str, str, str]]) -> str:
         """
-        간단한 종목 리스트 테이블 생성 (티커, 종목명)
+        간단한 종목 리스트 테이블 생성 (종목명)
         Args:
             title: 테이블 제목
             items: (ticker, name, url) 튜플 리스트
@@ -638,15 +668,10 @@ class MarketTrend:
         table_html = f"""
             <div class='section-header'>{title}</div>
             <table>
-                <tr>
-                    <th>티커</th>
-                    <th>종목명</th>
-                </tr>
         """
         for ticker, name, url in items:
             row = f"""
                 <tr>
-                    <td>{ticker}</td>
                     <td><a href='{url}' target='_blank'>{name}</a></td>
                 </tr>
             """
@@ -1245,11 +1270,7 @@ class MarketTrend:
                 await send_document_func(self.generate_high_volume_report(kospi_tickers, kosdaq_tickers))
                 print("고거래량 종목 확인 완료")
             elif option == '5':
-                tele_msg = "📈 일봉 이평선 정배열 종목 📈\n"
-                tele_msg += self._get_daily_bullish_alignment_message(kospi_tickers, "KOSPI")
-                tele_msg += "\n"
-                tele_msg += self._get_daily_bullish_alignment_message(kosdaq_tickers, "KOSDAQ")
-                await send_message_func(tele_msg)
+                await send_document_func(self.generate_daily_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
                 print("일봉 이평선 정배열 종목 확인 완료\n")
             elif option == '6':
                 tele_msg = "📈 주봉 이평선 정배열 종목 📈\n"
@@ -2110,13 +2131,7 @@ class MarketTrend:
                 message += f"{ticker} {name} ({weeks}주 연속) {url}\n"
         return message
 
-    def _get_daily_bullish_alignment_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
-        message = f"[{market_title}]\n"
-        bullish_alignment_stocks = self.find_daily_bullish_alignment(tickers)
-        if bullish_alignment_stocks:
-            for ticker, name, url in bullish_alignment_stocks:
-                message += f"{ticker} {name} {url}\n"
-        return message
+
 
     def _get_52_week_high_stocks_message(self, tickers: List[Tuple[str, str]], market_title: str) -> str:
         message = f"[{market_title}]\n"
