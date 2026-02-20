@@ -617,14 +617,12 @@ async def main_menu():
         elif choice == '5':
             jje = JjalJjalE()
             await jje.evaluate_bullish_alignment()
-
         elif choice == '8':
             jje = JjalJjalE()
             days = input("점검할 일수를 입력하세요: ")
             days = int(days) if days else 20
             jje.check_db_data(days)
         elif choice == '9':
-
             default_start = "20250101"
             default_end = datetime.now().strftime("%Y%m%d")
             start_input = input(f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: ").strip()

@@ -939,6 +939,273 @@ class MarketTrend:
                                           "월봉 기준", monthly_buy_signal_stocks)
 
 
+    def generate_sector_stocks_profit_report(self, sector_name: str, tickers: List[Tuple[str, str]], begin_year: int, end_year: int) -> str:
+        """
+        산업 종목들의 수익률을 월 기준으로 분석하여 HTML 보고서 생성
+        Args:
+            sector_name (str): 종목이 속한 산업명
+            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
+            begin_year (int): 시작 연도
+            end_year (int): 종료 연도
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        print(f"Generating profit report for {sector_name} ({begin_year}-{end_year})...")
+        
+        # 데이터 수집 (시작 연도 전년도 12월부터 데이터 필요)
+        db = StockDB()
+        start_date = f"{begin_year}0101"
+        end_date = f"{end_year}1231"
+        
+        ticker_list = [t[0] for t in tickers]
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date)
+        db.close()
+        
+        if not stock_data:
+            print("No data found.")
+            return None
+            
+        data_df = self._convert_db_to_df(stock_data)
+
+        # 최신 데이터 업데이트 (오늘 날짜가 포함된 경우)
+        today = datetime.now()
+        if today.year <= end_year:
+            for ticker, name in tickers:
+                 ticker_daily_data = data_df[data_df['ticker'] == ticker].copy() if not data_df.empty else pd.DataFrame()
+                 updated_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+                 time.sleep(0.3)
+                 if updated_data is not None:
+                     data_df = pd.concat([data_df, updated_data.iloc[[-1]]])
+                     # 중복 제거 (혹시 DB에 이미 오늘 데이터가 있을 경우)
+                     data_df = data_df[~data_df.index.duplicated(keep='last')]
+
+        # 연도별 데이터 처리
+        report_data = {} # {year: [ {name, code, monthly_returns: {1:..12:..}, total_return} ]}
+
+        for year in range(begin_year, end_year + 1):
+            year_stocks = []
+            
+            for ticker, name in tickers:
+                stock_df = data_df[data_df['ticker'] == ticker]
+                
+                # 월별 수익률 계산
+                monthly_returns = {}
+                
+                # 전년도 12월 종가 (기준점)
+                prev_year_end_price = 0
+                try:
+                    prev_year_dec = stock_df.loc[f"{year-1}-12"]
+                    if not prev_year_dec.empty:
+                        prev_year_end_price = prev_year_dec['close'].iloc[-1]
+                except KeyError:
+                    pass
+
+                current_year_return = 0
+                if prev_year_end_price > 0:
+                    try:
+                        curr_year_data = stock_df.loc[str(year)]
+                        if not curr_year_data.empty:
+                            last_price = curr_year_data['close'].iloc[-1]
+                            current_year_return = ((last_price - prev_year_end_price) / prev_year_end_price) * 100
+                    except KeyError:
+                         pass
+                else:
+                    # 전년도 데이터가 없으면 계산 불가 (신규 상장 등)
+                    current_year_return = None
+
+                # 월별 수익률
+                for month in range(1, 13):
+                    try:
+                        # 해당 월 데이터
+                        curr_month_df = stock_df.loc[f"{year}-{month:02d}"]
+                        # 전월 데이터 (1월이면 전년 12월)
+                        if month == 1:
+                            prev_month_df = stock_df.loc[f"{year-1}-12"]
+                        else:
+                            prev_month_df = stock_df.loc[f"{year}-{month-1:02d}"]
+                        
+                        if not curr_month_df.empty and not prev_month_df.empty:
+                            curr_close = curr_month_df['close'].iloc[-1]
+                            prev_close = prev_month_df['close'].iloc[-1]
+                            
+                            if prev_close > 0:
+                                mon_ret = ((curr_close - prev_close) / prev_close) * 100
+                                monthly_returns[month] = mon_ret
+                            else:
+                                monthly_returns[month] = None
+                        else:
+                            monthly_returns[month] = None
+                    except KeyError:
+                        monthly_returns[month] = None
+
+                # 결과 저장
+                year_stocks.append({
+                    'name': name,
+                    'code': ticker,
+                    'monthly_returns': monthly_returns,
+                    'total_return': current_year_return
+                })
+            
+            # 연수익률 기준 정렬 (None은 뒤로)
+            year_stocks.sort(key=lambda x: (x['total_return'] is not None, x['total_return']), reverse=True)
+            report_data[year] = year_stocks
+
+        return self._generate_sector_profit_html_report(sector_name, begin_year, end_year, report_data)
+
+
+    def generate_all_sector_profit_reports(self, begin_year: int, end_year: int) -> List[str]:
+        """
+        screener/sector 디렉토리에 있는 모든 CSV 파일을 읽어 각 섹터별 수익률 보고서를 생성합니다.
+        Args:
+            begin_year (int): 시작 연도
+            end_year (int): 종료 연도
+        Returns:
+            List[str]: 생성된 HTML 파일 경로들의 리스트
+        """
+        sector_dir = "screener/sector"
+        if not os.path.exists(sector_dir):
+            print(f"Directory not found: {sector_dir}")
+            return []
+
+        generated_reports = []
+        
+        # 디렉토리 내의 모든 csv 파일 확인
+        for filename in os.listdir(sector_dir):
+            if not filename.endswith(".csv"):
+                continue
+                
+            sector_name = os.path.splitext(filename)[0].replace("_", " ")
+            file_path = os.path.join(sector_dir, filename)
+            
+            print(f"Processing sector: {sector_name} from {filename}")
+            
+            tickers = []
+            try:
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    # 헤더 확인 (ticker,name)
+                    # 간단하게 줄 단위로 읽어서 처리 (csv 모듈 사용 권장)
+                    reader = csv.DictReader(f)
+                    for row in reader:
+                        ticker = row.get('ticker')
+                        name = row.get('name')
+                        if ticker and name:
+                            # ticker가 숫자만으로 이루어져 있는지 확인 (종목코드 형식)
+                            if ticker.isdigit():
+                                tickers.append((ticker, name))
+            except Exception as e:
+                print(f"Error reading {filename}: {e}")
+                continue
+                
+            if not tickers:
+                print(f"No valid tickers found in {filename}")
+                continue
+                
+            report_path = self.generate_sector_stocks_profit_report(sector_name, tickers, begin_year, end_year)
+            if report_path:
+                generated_reports.append(report_path)
+                
+        return generated_reports
+
+
+    def _generate_sector_profit_html_report(self, sector_name: str, begin_year: int, end_year: int, data: Dict) -> str:
+        """
+        섹터 수익률 보고서 HTML 생성
+        """
+        html_content = f"""
+        <html>
+        <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>{sector_name} Sector Profit Report ({begin_year}-{end_year})</title>
+            <style>
+                body {{ font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif; margin: 0; padding: 20px; }}
+                h1 {{ text-align: center; color: #333; }}
+                h2 {{ color: #555; border-left: 5px solid #007bff; padding-left: 10px; margin-top: 40px; }}
+                table {{ border-collapse: collapse; width: 100%; margin-bottom: 20px; font-size: 0.9em; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }}
+                th, td {{ border: 1px solid #ddd; padding: 8px 4px; text-align: center; }}
+                th {{ background-color: #f8f9fa; color: #333; font-weight: bold; }}
+                tr:nth-child(even) {{ background-color: #f9f9f9; }}
+                tr:hover {{ background-color: #f1f1f1; }}
+                .name-col {{ text-align: left; padding-left: 10px; font-weight: bold; min-width: 80px; }}
+                .plus {{ color: #d32f2f; }}
+                .minus {{ color: #1976d2; }}
+                .total-col {{ font-weight: bold; background-color: #e9ecef; }}
+                a {{ text-decoration: none; color: inherit; }}
+                a:hover {{ text-decoration: underline; color: #007bff; }}
+                
+                @media (max-width: 768px) {{
+                    table {{ display: block; overflow-x: auto; white-space: nowrap; }}
+                    body {{ padding: 10px; }}
+                    h1 {{ font-size: 1.5em; }}
+                    h2 {{ font-size: 1.2em; }}
+                }}
+            </style>
+        </head>
+        <body>
+            <h1>{sector_name} Sector Profit Report ({begin_year} ~ {end_year})</h1>
+            <p style="text-align: center; color: #777;">Generated at: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
+        """
+
+        for year in range(end_year, begin_year - 1, -1): # 최신 연도가 위로 오게
+            if year not in data:
+                continue
+                
+            stocks = data[year]
+            
+            html_content += f"<h2>{year}년</h2>"
+            html_content += """
+            <table>
+                <tr>
+                    <th rowspan="2">Rank</th>
+                    <th rowspan="2">Name</th>
+                    <th colspan="12">Monthly Return (%)</th>
+                    <th rowspan="2">Total<br>(%)</th>
+                </tr>
+                <tr>
+            """
+            for m in range(1, 13):
+                html_content += f"<th>{m}</th>"
+            html_content += "</tr>"
+            
+            for rank, stock in enumerate(stocks, 1):
+                name = stock['name']
+                code = stock['code']
+                total_ret = stock['total_return']
+                monthly = stock['monthly_returns']
+                
+                html_content += f"<tr><td>{rank}</td>"
+                html_content += f"<td class='name-col'><a href='https://finance.naver.com/item/main.naver?code={code}' target='_blank'>{name}</a></td>"
+                
+                for m in range(1, 13):
+                    val = monthly.get(m)
+                    if val is not None:
+                        color_class = "plus" if val > 0 else "minus"
+                        html_content += f"<td class='{color_class}'>{val:+.1f}</td>"
+                    else:
+                        html_content += "<td>-</td>"
+                        
+                if total_ret is not None:
+                    color_class = "plus" if total_ret > 0 else "minus"
+                    html_content += f"<td class='total-col {color_class}'>{total_ret:+.1f}</td>"
+                else:
+                    html_content += "<td class='total-col'>-</td>"
+                
+                html_content += "</tr>"
+            html_content += "</table>"
+
+        html_content += """
+        </body>
+        </html>
+        """
+        
+        filename = f"sector_profit_{sector_name}_{begin_year}_{end_year}.html"
+        full_path = os.path.abspath(filename)
+        with open(full_path, "w", encoding="utf-8") as f:
+            f.write(html_content)
+            
+        print(f"Report saved to: {full_path}")
+        return full_path
+
+
     def generate_etf_profit_report(self) -> str:
         """
         주요 산업 ETF들의 수익률을 다양한 기간으로 분석하여 HTML 보고서 생성
@@ -1761,6 +2028,7 @@ class MarketTrend:
             print("7. 환율과 KOSPI 그래프")
             print("8. 외국인과 기관의 연속 순매수 종목")
             print("10. 오늘 52주 신고가 종목")
+            print("12. 섹터 내 종목별 수익률 분석")
             print("13. 연도별 최고 수익률 종목")
             print("14. 주요 산업 ETF 수익률 분석")
             print("15. 60주 이동평균선 돌파 종목")
@@ -1802,6 +2070,12 @@ class MarketTrend:
             elif option == '10':
                 await send_document_func(self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers))
                 print("52주 신고가 종목 확인 완료\n")
+            elif option == '12':
+                report_paths = self.generate_all_sector_profit_reports(2025, 2026)
+                for path in report_paths:
+                    await send_document_func(path)
+                    time.sleep(1)
+                print("섹터 내 종목별 수익률 분석 확인 완료\n") 
             elif option == '13':
                 await send_document_func(self.generate_top_profit_stock_list_report(kospi_tickers, 2020, 2025))
                 print("연도별 최고 수익률 종목 확인 완료\n")
