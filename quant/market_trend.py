@@ -143,7 +143,7 @@ class MarketTrend:
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_weekly_bullish_alignment():
                 weeks = quant.count_weekly_bullish_alignment_weeks()
-                weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker), weeks))
+                weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_chart_url(ticker), weeks))
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
@@ -176,7 +176,7 @@ class MarketTrend:
             time.sleep(0.3) # LS OpenAPI 연속 호출을 막기위한 대기 시간
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             if quant.is_daily_bullish_alignment():
-                daily_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                daily_bullish_stocks.append((ticker, name, self._get_naver_finance_chart_url(ticker)))
             # 진행률
             progress = (i + 1) / len(tickers) * 100
             print(f"\r일봉 정배열 분석 진행 상황: {progress:.1f}%", end="")
@@ -718,7 +718,7 @@ class MarketTrend:
             recent_3_days_vol = ticker_daily_data['volume'].iloc[-3:].sum()
             prev_3_days_vol = ticker_daily_data['volume'].iloc[-6:-3].sum()
             if prev_3_days_vol > 0 and recent_3_days_vol >= prev_3_days_vol * 3:
-                high_volume_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                high_volume_stocks.append((ticker, name, self._get_naver_finance_chart_url(ticker)))
 
             # Progress
             progress = (i + 1) / len(tickers) * 100
@@ -923,9 +923,9 @@ class MarketTrend:
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             try:
                 if quant.strategy3_weekly() == "BUY":
-                    weekly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                    weekly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_chart_url(ticker)))
                 if quant.strategy3_monthly() == "BUY":
-                    monthly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                    monthly_buy_signal_stocks.append((ticker, name, self._get_naver_finance_chart_url(ticker)))
             except Exception as e:
                 print(f"Error analyzing {ticker}: {e}")
                 continue
@@ -1611,7 +1611,7 @@ class MarketTrend:
             current_price = current_stock_data['price']
 
             if current_price >= high_52wk:
-                high_52_week_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
+                high_52_week_stocks.append((ticker, name, self._get_naver_finance_chart_url(ticker)))
 
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
             progress = (i + 1) / len(tickers) * 100
@@ -2230,7 +2230,7 @@ class MarketTrend:
             cond3 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close > prev2_ma60) and (prev3_close <= prev3_ma60)
             
             if cond1 or cond2 or cond3:
-                naver_url = self._get_naver_finance_url(ticker)
+                naver_url = self._get_naver_finance_chart_url(ticker)
                 breakout_stocks.append((ticker, name, naver_url))
             progress = (i + 1) / len(tickers) * 100
             print(f"\r60주 이평선 돌파 분석 진행 상황: {progress:.1f}%", end="")
@@ -2674,15 +2674,6 @@ class MarketTrend:
         """티커 목록에 대해 고거래량 종목을 찾아 HTML 페이지 경로를 반환한다."""
         high_volume_stocks = self.generate_high_volume_report(tickers)
         return high_volume_stocks
-
-
-
-
-
-
-
-
-
 
     def _get_naver_finance_chart_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
