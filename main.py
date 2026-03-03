@@ -9,6 +9,7 @@ import json
 from datetime import datetime, timedelta
 from time import sleep
 from quant.quant_strategy import QuantStrategy
+from quant.strategy_executor import create_strategy
 import pandas as pd
 from quant.quant_backtesting import QuantBacktesting
 import logging_config
@@ -115,187 +116,160 @@ class JjalJjalE:
 
     async def execute_strategy1(self):
         func_name = inspect.currentframe().f_code.co_name
-        trend_stock_candidates = self.screener.get_trend_stock_candidates()
-        sel_tickers_and_names = trend_stock_candidates
-        sel_tickers_and_names = [list(t) for t in set(tuple(item) for item in sel_tickers_and_names)] # 중복 제거
-        sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
-        if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >=31):
+        if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >= 31):
             print(f"{func_name} 마감 시간입니다. 종료합니다.")
             return
 
-        await self._print_logger_telegram(f"{func_name} Start!")
+        # ── config.ini 에서 strategy1 설정 로드 ──────────────────────────────
+        config = configparser.ConfigParser()
+        config.read('config.ini')
+        strategy_config = {
+            'candidated_stock_list': config['strategy1']['candidated_stock_list'],
+            'amount_per_stock':      int(config['strategy1']['amount_per_stock']),
+            'max_num_buy_stocks':    int(config['strategy1']['max_num_buy_stocks']),
+        }
 
-        # 투자할 최대 종목수와 종목당 금액을 출력한다.
-        print(f"최대 종목 수: {self.max_num_buy_stocks}, 종목당 투자금액: {self.amount_per_stock}")
+        # ── 팩토리 패턴으로 전략 객체 생성 ──────────────────────────────────
+        strategy = create_strategy(
+            name='strategy1',
+            config=strategy_config,
+            ls_openapi=self.ls_openapi,
+            screener=self.screener,
+            logger=self.logger,
+        )
 
-        # 8시에 전일 주가 데이터 업데이트
+        await self._print_logger_telegram(f"{func_name} Start! "
+            f"[최대 종목 수: {strategy.max_num_buy_stocks}, "
+            f"종목당 투자금액: {strategy.amount_per_stock:,}원]")
+
+        # ── 후보 종목 리스트 로드 ─────────────────────────────────────────────
+        sel_tickers_and_names = self.screener.get_trend_stock_candidates(
+            strategy.candidated_stock_list_file
+        )
+        sel_tickers_and_names = [list(t) for t in set(tuple(i) for i in sel_tickers_and_names)]
+        sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
+
+        # ── 8시까지 대기 후 전일 주가 데이터 로드 ────────────────────────────
         while datetime.now().hour < 8:
             sleep(60)
-        self.ls_openapi = ls_api.LSSecurityOpenAPI() # 매매 시작 전에 토큰 발급
-        start_date = (datetime.now() - timedelta(weeks=65)).strftime("%Y%m%d") # 60주이평선 고려
-        end_date = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d") # 어제 날짜
+        self.ls_openapi = ls_api.LSSecurityOpenAPI()  # 매매 시작 전 토큰 재발급
+        strategy.ls_openapi = self.ls_openapi         # 전략 객체에도 갱신된 인스턴스 반영
+
+        start_date = (datetime.now() - timedelta(weeks=165)).strftime("%Y%m%d")
+        end_date   = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
         db = StockDB()
         stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
-        stock_df = db.convert_db_data_to_df(stock_data)
+        stock_df   = db.convert_db_data_to_df(stock_data)
 
-        # 날짜가 차이나는 만큼 데이터를 업데이트
         last_date = stock_df.index.max().strftime("%Y%m%d")
         if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
             days_diff = (datetime.now() - datetime.strptime(last_date, "%Y%m%d")).days - 1
             if days_diff > 0:
                 self.update_recent_all_stock_data(days_diff)
                 stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
-                stock_df = db.convert_db_data_to_df(stock_data)
+                stock_df   = db.convert_db_data_to_df(stock_data)
                 await self._print_logger_telegram(f"{func_name} 주가 데이터 업데이트 완료")
         db.close()
 
-        # 보유 종목 조회
-        holdings = self.ls_openapi.get_holding_stocks()
-        if not holdings:
-            await self._print_logger_telegram(f"{func_name} 보유 종목이 없습니다.")
-
+        # ── 시간 조건 헬퍼 ───────────────────────────────────────────────────
         def __is_sell_time__() -> bool:
-            return datetime.now().hour < 15 or (datetime.now().hour >= 15 and datetime.now().minute < 15)
+            now = datetime.now()
+            return now.hour < 15
 
         def __is_buy_time__() -> bool:
-            return datetime.now().hour >= 15 and datetime.now().minute >= 10
+            now = datetime.now()
+            return now.hour >= 15 and now.minute >= 00
 
-        sent_current_high_volume_stock_list: bool = False
-
-        # 9시부터 매매 시작
+        # ── 9시까지 대기 ─────────────────────────────────────────────────────
         while datetime.now().hour < 9:
             self._print_logger(f"{func_name} 9시까지 대기")
             sleep(60)
 
-        daily_total_profit_amount = 0
+        # ── 매매 상태 변수 초기화 ─────────────────────────────────────────────
+        holdings = self.ls_openapi.get_holding_stocks()
+        if not holdings:
+            await self._print_logger_telegram(f"{func_name} 보유 종목이 없습니다.")
+
+        daily_total_profit_amount    = 0
         is_update_holdings_at_buy_time = False
-        num_sell_stocks = 0
-        num_profit_stocks = 0
-        num_buy_stocks = 0
-        sell_cnt_log = 0
+        num_sell_stocks              = 0
+        num_profit_stocks            = 0
+        num_buy_stocks               = 0
+        sent_current_high_volume_stock_list = False
+
         await self._print_logger_telegram(f"{func_name} 트레이딩 시작!!")
+
+        # ── 메인 트레이딩 루프 ────────────────────────────────────────────────
         while True:
-            # 3시 20분에 매매 종료
             if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute > 20):
                 await self._print_logger_telegram(f"{func_name} 트레이딩 종료!!")
                 break
 
-            for ticker, name in sel_tickers_and_names:
-                sleep(1)
-                # 매시 정각이 되면 보유종목 정보를 업데이트하고 heartbeat 메시지 전송
-                if datetime.now().minute == 0 and datetime.now().second >= 1 and datetime.now().second <= 2:
-                    holdings = self.ls_openapi.get_holding_stocks()
-                    msg = f"💖 Heartbeat {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
-                    await self._print_logger_telegram(msg)
+            # ── 매도 시간대 (장중 ~ 14:59): Strategy 객체에 위임 ──────────────
+            if __is_sell_time__():
+                profit_amount, sell_cnt, profit_cnt = strategy.execute_sell(
+                    holdings, stock_df,
+                    self._update_ticker_daily_data,
+                    self._print_logger_telegram,
+                )
+                daily_total_profit_amount += profit_amount
+                num_sell_stocks           += sell_cnt
+                num_profit_stocks         += profit_cnt
 
-                # 3시 10분까지: 보유 종목이 아니면 다음 종목으로 넘어감
-                if __is_sell_time__() and (len(holdings) == 0 or ticker not in holdings):
-                    sell_cnt_log += 1
-                    if sell_cnt_log % 1000 == 0:
-                        self._print_logger(f"{func_name} 매도할 종목이 없습니다.")
-                        sell_cnt_log = 0
-                    continue
-
-                # 3시 10분부터: 보유주식이라면 다음 종목으로 넘어감
-                if __is_buy_time__() and (len(holdings) > 0 and ticker in holdings):
-                    continue
-
-                # 기존 주가 데이터에 현재 주가를 추가해서 실시간 주가 데이터 업데이트
-                ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
-                ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
-                if ticker_daily_data is None:
-                    await self._print_logger_telegram(f"{func_name} {name} 주가 데이터 업데이트 실패")
-                    sleep(10)
-                    continue
-                if len(ticker_daily_data) < 300: # 60주 이평선을 고려하여 영업일 기준 300일 이상 데이터가 필요
-                    await self._print_logger_telegram(f"{func_name} {name} 주가 데이터 부족 (300일)")
-                    continue
-
-                quant = QuantStrategy(ticker, name, ticker_daily_data)
-                #strategy1_signal = quant.strategy1()
-                #self._print_logger(f"{func_name} {name} 전략1: {strategy1_signal}")
-                strategy2_signal = quant.strategy2()
-
-                current_time = datetime.now().strftime("%H:%M:%S")
-                self._print_logger(f"{func_name} [{current_time}] {name} 전략2: {strategy2_signal}")
-
-                curr_price = ticker_daily_data.iloc[-1]['close']
-                curr_high = ticker_daily_data.iloc[-1]['high']
-                prev_data = ticker_daily_data.iloc[-2]
-                prev_close = prev_data['close']
-
-                # 매도
-                if __is_sell_time__() and ticker in holdings:
-                    buy_price = holdings[ticker]['price']
-                    #sell_signal, _ = quant.check_sell_signal(ticker, name, curr_price, buy_price, prev_close)
-                    #sell_signal, _ = quant.check_sell_signal2(ticker, name, curr_price, buy_price, prev_close)
-                    sell_signal, _ = quant.check_sell_signal3(ticker, name, curr_price, buy_price, prev_close)
-                    if sell_signal:
-                        result = self._execute_sell(ticker, holdings)
-                        if result is not None:
-                            profit_amount, profit_rate = result
-                            daily_total_profit_amount += profit_amount
-                            num_sell_stocks += 1
-                            if profit_rate > 0:
-                                num_profit_stocks += 1
-                            await self._print_logger_telegram(f"{func_name} 매도 {name} 수익률: {profit_rate:.1f}%")
-                        else:
-                            await self._print_logger_telegram(f"{func_name} 매도 {name} ERROR 매도 실패!")
-
-                # 매수 시작하기 전에 보유 종목 업데이트
-                if __is_buy_time__() and not is_update_holdings_at_buy_time:
+            # ── 매수 시간대 (15:00~): 보유 종목 갱신 후 Strategy 객체에 위임 ──
+            if __is_buy_time__():
+                if not is_update_holdings_at_buy_time:
                     holdings = self.ls_openapi.get_holding_stocks()
                     is_update_holdings_at_buy_time = True
                     sleep(1)
 
-                # 매수
-                if __is_buy_time__() and ticker not in holdings:
-                    buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
-                    #buy_condition = (strategy1_signal == "BUY" and buy_signal and
-                    #                len(holdings) < self.max_num_buy_stocks)
-                    buy_condition = (strategy2_signal == "BUY" and buy_signal and
-                                     len(holdings) < self.max_num_buy_stocks)
-                    if buy_condition:
-                        result = self._execute_buy(ticker, name, curr_price)
-                        if result:
-                            holdings = self.ls_openapi.get_holding_stocks()
-                            num_buy_stocks += 1
-                            buy_price = holdings[ticker]['price']
-                            await self._print_logger_telegram(f"{func_name} BUY {name} 매수가: {buy_price:,.0f}원")
-                        else:
-                            await self._print_logger_telegram(f"{func_name} BUY {name} ERROR 매수 실패!!")
-            
-            # 2시 ~ 2시10분 사이에 거래량이 많이 발생한 종목 리스트를 전송
+                bought_cnt = strategy.execute_buy(
+                    holdings, stock_df,
+                    self._update_ticker_daily_data,
+                    self._print_logger_telegram,
+                )
+                num_buy_stocks += bought_cnt
+                # 매수 후 보유 종목 갱신
+                holdings = self.ls_openapi.get_holding_stocks()
+
+            # ── 매시 정각 Heartbeat ───────────────────────────────────────────
+            now = datetime.now()
+            if now.minute == 0 and 1 <= now.second <= 2:
+                holdings = self.ls_openapi.get_holding_stocks()
+                await self._print_logger_telegram(
+                    f"💖 Heartbeat {now.strftime('%Y-%m-%d %H:%M:%S')}")
+
+            # ── 14시~14시10분: 거래량 급등 리포트 전송 ───────────────────────
             if not sent_current_high_volume_stock_list and \
-               datetime.now().hour == 14 and datetime.now().minute >= 0 and datetime.now().minute < 10:
+               datetime.now().hour == 14 and datetime.now().minute < 10:
                 sent_current_high_volume_stock_list = True
                 market_trend = MarketTrend(self.ls_openapi)
-                report_path = market_trend.generate_high_volume_report(self.kospi_tickers, self.kosdaq_tickers)
+                report_path  = market_trend.generate_high_volume_report(
+                    self.kospi_tickers, self.kosdaq_tickers)
                 await self._send_telegram_document(report_path)
 
-        await self._print_logger_telegram(f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
+            sleep(1)
 
-        # 매일 csv 포맷으로 수익률 저장 (날짜, 수익금, 매도 종목 수, 수익 종목 수)
+        # ── 트레이딩 종료 후 처리 ─────────────────────────────────────────────
+        await self._print_logger_telegram(
+            f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
+
         with open("daily_profit_amount.csv", "a", encoding="utf-8") as f:
             f.write(f"{datetime.now().strftime('%Y-%m-%d')},{daily_total_profit_amount},"
                     f"{num_sell_stocks},{num_profit_stocks}\n")
 
-        # 보유 종목이 있다면 보유 종목의 네이버 증권 페이지 링크 전송
         if len(holdings) > 0:
             tele_msg = "💰 보유 종목\n"
             for ticker, details in holdings.items():
-                name = details['name']
                 url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
-                tele_msg += f"{name} {url}\n"
+                tele_msg += f"{details['name']} {url}\n"
             await self._send_telegram_message(tele_msg)
-        # 16시가 아니면 10분씩 sleep 하고 16시가 되면 시장 추세 확인
+
         while datetime.now().hour < 16:
             sleep(600)
         if datetime.now().hour >= 16:
             await self.check_all_market_trends()
-            sleep(600)
-            await self.evaluate_bullish_alignment()
 
 
     def execute_sell_all(self):

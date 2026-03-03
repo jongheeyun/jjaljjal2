@@ -129,25 +129,6 @@ class QuantStrategy:
         return signal if signal else "SELL"
 
 
-    def strategy2(self) -> str:
-        '''
-        전략2: 주봉 5주 이평선이 60주 이평선 위에 있으면서 오늘 종가가 5주 이평선 위에 있으면 매수
-        Returns:
-            str: "BUY" or "SELL"
-        Note:
-            - 삭제: 과거 4주 동안의 가장 낮은 종가보다 현재가가 50% 이하로 상승한 경우 -> 추세추종은 추세를 따라가야 함
-            - is_below_50_percent_rise = self._is_last_close_below_50_percent_rise()
-        '''
-        # 현재가가 주봉 60주 이평선 5% 이상 위에 있는지 확인
-        is_above_60ma_5_percent = self._is_last_close_above_weekly_60ma(1.05)
-        # 현재가가 주봉 5주 이평선 5% 이상 위에 있는지 확인
-        is_above_5ma_5_percent = self._is_last_close_above_weekly_5ma(1.05)
-
-        if is_above_60ma_5_percent and \
-           is_above_5ma_5_percent:
-            return "BUY"
-        return "SELL"
-
     def strategy3_weekly(self) -> str:
         return self.strategy3(self.weekly_data)
 
@@ -189,9 +170,10 @@ class QuantStrategy:
         return "NONE"
 
 
-    def check_buy_signal(self, curr_price, prev_close, curr_high) -> bool:
+    def check_buy_signal1(self, curr_price, prev_close, curr_high) -> bool:
         """
         매수 신호를 체크하는 메서드
+        주봉 5주 이평선이 60주 이평선 위에 있으면서 오늘 종가가 5주 이평선 위에 있으면 매수
         Args:
             curr_price (float): 현재 주가
             prev_close (float): 이전 종가
@@ -201,15 +183,21 @@ class QuantStrategy:
         """
         buy_signal = False
 
+        # 현재가가 주봉 60주 이평선 5% 이상 위에 있는지 확인
+        is_above_60ma_5_percent = self._is_last_close_above_weekly_60ma(1.05)
+        # 현재가가 주봉 5주 이평선 5% 이상 위에 있는지 확인
+        is_above_5ma_5_percent = self._is_last_close_above_weekly_5ma(1.05)
         # 오늘 상승이 10% 이하 and 현재가가 어제 종가보다 높아야 함
         limit_up_down_rate = curr_price <= prev_close * 1.10 and curr_price >= prev_close
-
         # 고가와 현재가가 10% 이상 차이나면 매수하지 않음
         gap_curr_high = curr_high * 0.90 <= curr_price
 
-        if limit_up_down_rate and gap_curr_high:
-            buy_signal = True
-        return buy_signal
+        if is_above_60ma_5_percent and \
+           is_above_5ma_5_percent and \
+           limit_up_down_rate and \
+           gap_curr_high:
+            return True
+        return False
     
 
     def check_sell_signal3(self, ticker, name, curr_price, buy_price, prev_close) -> Tuple[bool, int]:
@@ -251,6 +239,14 @@ class QuantStrategy:
             print(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
             self.logger.info(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
             reason = "5% 급락"
+        else:
+            # 주봉 데이터 기준으로 Stochastic Slow에 매도 신호 발생
+            stoch_slow = self._cal_stochastic_slow(14, 5, 3, self.weekly_data)
+            if not stoch_slow.empty and stoch_slow["Stoch_Signal"].iloc[-1] == "SELL":
+                sell_signal = True
+                print(f"{func_name} {ticker} {name} 주봉 Stochastic Slow 매도 신호")
+                self.logger.info(f"{func_name} {ticker} {name} 주봉 Stochastic Slow 매도 신호")
+                reason = "주봉 Stochastic Slow 매도 신호"
         return (sell_signal, reason)
 
 
