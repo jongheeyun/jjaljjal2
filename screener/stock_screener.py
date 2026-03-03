@@ -31,8 +31,7 @@ class StockScreener:
         return df[['ticker', 'name']].values.tolist()
 
 
-    def get_trend_stock_candidates(self) -> List[Tuple[str, str]]:
-        file_path = 'screener/trend_stock_candidate.csv'
+    def get_trend_stock_candidates(self, file_path: str) -> List[Tuple[str, str]]:
         df = pd.read_csv(file_path)
         df['ticker'] = df['ticker'].astype(str).str.zfill(6)
         return df[['ticker', 'name']].values.tolist()
