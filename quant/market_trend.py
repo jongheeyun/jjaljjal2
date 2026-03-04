@@ -1847,18 +1847,13 @@ class MarketTrend:
             - 외국인과 기관의 5일 연속 순매수 종목
             - 52주 신고가 종목
             - 오늘 고거래량 종목
-            - 외국인 순매수 금액 상위 종목
         """
 
         all_tickers = kospi_tickers + kosdaq_tickers
         filename = "screener/trend_stock_candidate.csv"
 
-        # 기존 후보 종목 리스트를 읽어온다.
-        try:
-            candidate_df = pd.read_csv(filename, dtype={'ticker': str})
-            candidate_stocks = set(map(tuple, candidate_df.to_records(index=False)))
-        except FileNotFoundError:
-            candidate_stocks = set()
+        # 기존 후보 종목 리스트는 무시하고 새로운 리스트로 덮어씌웁니다.
+        candidate_stocks = set()
 
         print("주봉 이평선 정배열 종목 분석 중...\n")
         bullish_alignment_stocks = self.find_weekly_bullish_alignment(all_tickers)
@@ -1884,22 +1879,13 @@ class MarketTrend:
             candidate_stocks.add((ticker, name))
         print("고거래량 종목 분석 완료.\n")
 
-        print("외국인 순매수 금액 상위 종목 분석 중...\n")
-        end_date_dt = datetime.now()
-        start_date_dt = end_date_dt - timedelta(days=10)
-        start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
-        foreigner_net_buying_stocks = self.get_investor_trade_trends_top_stocks(all_tickers, start_date, end_date, "foreign", 10)
-        for ticker, name, _ in foreigner_net_buying_stocks:
-            candidate_stocks.add((ticker, name))
-        print("외국인 순매수 금액 상위 종목 분석 완료.\n")
-
         # 삼성전자는 제외한다.
         candidate_stocks.discard(("005930", "삼성전자"))
 
         # 중복된 종목을 제거한다.
         candidate_stocks = set(candidate_stocks)
 
-        # 새로운 후보 종목 리스트를 DataFrame으로 변환 후 CSV로 저장
+        # 후보 종목 리스트를 DataFrame으로 변환 후 CSV로 저장
         df = pd.DataFrame(list(candidate_stocks), columns=['ticker', 'name'])
         df.sort_values(by=['ticker'], inplace=True)
         df.to_csv(filename, index=False, encoding='utf-8-sig')
