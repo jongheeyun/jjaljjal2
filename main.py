@@ -22,7 +22,7 @@ class JjalJjalE:
         self.db = StockDB()
  
         config = configparser.ConfigParser()
-        config.read('config.ini')
+        config.read('config.ini', encoding='utf-8')
         t_bot_token = config['telegram']['T_BOT_TOKEN']
         self.t_chat_id = config['telegram']['T_CHAT_ID']
 
@@ -123,7 +123,7 @@ class JjalJjalE:
 
         # ── config.ini 에서 strategy1 설정 로드 ──────────────────────────────
         config = configparser.ConfigParser()
-        config.read('config.ini')
+        config.read('config.ini', encoding='utf-8')
         strategy_config = {
             'candidated_stock_list': config['strategy1']['candidated_stock_list'],
             'amount_per_stock':      int(config['strategy1']['amount_per_stock']),

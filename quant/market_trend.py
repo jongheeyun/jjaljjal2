@@ -26,7 +26,7 @@ class MarketTrend:
 
         # config.ini에서 pykrx-openapi API Key 읽기
         config = configparser.ConfigParser()
-        config.read('config.ini')
+        config.read('config.ini', encoding='utf-8')
         krx_api_key = config['pykrx-openapi']['API_KEY']
         self.krx_client = KRXOpenAPI(api_key=krx_api_key)
 
