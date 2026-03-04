@@ -566,11 +566,8 @@ async def main_menu():
         print("2. 종목 데이터 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
-        print("5. 시장 정배열 평가 (KOSPI/KOSDAQ)")
-        
         print("8. DB 점검")
         print("9. 백테스트 실행")
-
         print("10. 전체 매도")
         print("q. 종료")
 
@@ -590,9 +587,6 @@ async def main_menu():
         elif choice == '4':
             jje = JjalJjalE()
             await jje.execute_strategy1()
-        elif choice == '5':
-            jje = JjalJjalE()
-            await jje.evaluate_bullish_alignment()
         elif choice == '8':
             jje = JjalJjalE()
             days = input("점검할 일수를 입력하세요: ")
