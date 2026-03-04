@@ -179,7 +179,8 @@ class JjalJjalE:
 
         def __is_buy_time__() -> bool:
             now = datetime.now()
-            return now.hour >= 15 and now.minute >= 00
+            #return now.hour >= 15 and now.minute >= 00
+            return now.hour >= 9 and now.minute >= 00
 
         # ── 9시까지 대기 ─────────────────────────────────────────────────────
         while datetime.now().hour < 9:

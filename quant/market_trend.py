@@ -1,4 +1,5 @@
 import os
+import configparser
 import csv
 import re
 import time
@@ -16,11 +17,18 @@ from db.stock_db import StockDB
 from quant.quant_strategy import QuantStrategy
 import sys_trading.ls_security_openapi
 import yfinance as yf
+from pykrx_openapi import KRXOpenAPI
 
 
 class MarketTrend:
     def __init__(self, ls_openapi: sys_trading.ls_security_openapi.LSSecurityOpenAPI):
         self.ls_openapi = ls_openapi
+
+        # config.ini에서 pykrx-openapi API Key 읽기
+        config = configparser.ConfigParser()
+        config.read('config.ini')
+        krx_api_key = config['pykrx-openapi']['API_KEY']
+        self.krx_client = KRXOpenAPI(api_key=krx_api_key)
 
     def _setup_korean_font(self):
         """한글 폰트 설정을 위한 공통 메서드"""
@@ -1625,9 +1633,11 @@ class MarketTrend:
         외국인 순매수 금액 추이 그래프
         Returns:
             str: 이미지 파일 경로
+        API library and document:
+            https://github.com/raccoonyy/pykrx-openapi
         """
         image_path = "foreign_net_buying_amount.png"
-        # TODO : 구현 필요
+        # TODO : self.krx_client를 사용해서 구현 필요
         return image_path
 
 
