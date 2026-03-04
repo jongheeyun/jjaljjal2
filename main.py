@@ -175,12 +175,13 @@ class JjalJjalE:
         # ── 시간 조건 헬퍼 ───────────────────────────────────────────────────
         def __is_sell_time__() -> bool:
             now = datetime.now()
+            # 오후 3시까지 매도
             return now.hour < 15
 
         def __is_buy_time__() -> bool:
             now = datetime.now()
-            #return now.hour >= 15 and now.minute >= 00
-            return now.hour >= 9 and now.minute >= 00
+            # 오후 3시부터 매수 시작
+            return now.hour >= 15 and now.minute >= 00
 
         # ── 9시까지 대기 ─────────────────────────────────────────────────────
         while datetime.now().hour < 9:

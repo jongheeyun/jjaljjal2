@@ -564,13 +564,13 @@ class LSSecurityOpenAPI:
             return {}
         
 
-    def get_investor_trade_trends(self, market, qty_amnt, time_day, cnt) -> dict:
+    def get_investor_trade_trends(self, market: str, qty_amnt: str, time_day: str, cnt: int) -> dict:
         """
         투자자별 매매 (주식, 선물, 옵션) 데이터 조회
-            market: kospi, kosdaq, futures, call_option, put_option
-            qty_amnt: qty, amnt
-            time_day: time, day
-            cnt: 조회건수
+            market: "kospi", "kosdaq", "futures", "call_option", "put_option"
+            qty_amnt: "qty" : 수량, "amnt" : 금액
+            time_day: "time" : 시간별, "day" : 일별
+            cnt: 조회 건수
         Method	POST
             Domain: https://openapi.ls-sec.co.kr:8080
             URL: /stock/investor

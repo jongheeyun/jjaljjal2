@@ -1630,15 +1630,103 @@ class MarketTrend:
 
     def foreign_net_buying_amount(self) -> str:
         """
-        외국인 순매수 금액 추이 그래프
+        외국인 순매수 일자별 금액 추이 그래프
         Returns:
             str: 이미지 파일 경로
-        API library and document:
-            https://github.com/raccoonyy/pykrx-openapi
         """
+        self._setup_korean_font()
         image_path = "foreign_net_buying_amount.png"
-        # TODO : self.krx_client를 사용해서 구현 필요
-        return image_path
+        
+        # 데이터 가져오기 (코스피 120일)
+        kospi_trends = self.ls_openapi.get_investor_trade_trends("kospi", "amnt", "day", 120)
+        if not kospi_trends:
+            print("외국인 순매수 데이터를 가져오는데 실패했습니다.")
+            return ""
+
+        # 날짜 정렬
+        dates = sorted(list(kospi_trends.keys()))
+        
+        # 문자열 날짜를 datetime 리스트로 변환
+        datetime_dates = [datetime.strptime(d, "%Y%m%d") for d in dates]
+        start_date_str = datetime_dates[0].strftime("%Y-%m-%d") if datetime_dates else ""
+        end_date_str = datetime_dates[-1].strftime("%Y-%m-%d") if datetime_dates else ""
+
+        # KOSPI 외국인 순매수 데이터 추출 (단위: 억원)
+        kospi_data = [float(kospi_trends[d].get('foreign_net_buy', 0)) for d in dates]
+
+        # yfinance로 KOSPI 지수 데이터 가져오기 (^KS11)
+        kospi_index_values = []
+        try:
+            if datetime_dates:
+                end_date_plus_1 = (datetime_dates[-1] + timedelta(days=1)).strftime("%Y-%m-%d")
+                ks11_df = yf.download("^KS11", start=start_date_str, end=end_date_plus_1, progress=False)
+                
+                if not ks11_df.empty:
+                    # Close 컬럼 가져오기 (yfinance 버전에 따라 MultiIndex 일 수 있음)
+                    close_series = ks11_df['Close']
+                    if isinstance(close_series, pd.DataFrame):
+                        close_series = close_series.iloc[:, 0]
+                    
+                    # 날짜를 key로 포맷팅
+                    price_dict = {str(idx.date()): val for idx, val in close_series.items() if not pd.isna(val)}
+                    
+                    # datetime_dates 에 맞춰서 값 할당 (값이 없는 휴장일 등에는 전일 종가 사용)
+                    last_price = None
+                    for dt in datetime_dates:
+                        dt_str = dt.strftime("%Y-%m-%d")
+                        if dt_str in price_dict:
+                            val = float(price_dict[dt_str])
+                            if not pd.isna(val):
+                                last_price = val
+                        kospi_index_values.append(last_price)
+                else:
+                    kospi_index_values = [None] * len(datetime_dates)
+            else:
+                kospi_index_values = []
+        except Exception as e:
+            print(f"yfinance KOSPI 데이터 가져오기 오류: {e}")
+            kospi_index_values = [None] * len(datetime_dates)
+
+        fig, ax1 = plt.subplots(figsize=(12, 6))
+        
+        # 양수는 빨강(매수), 음수는 파랑(매도)으로 표시
+        colors = ['red' if val > 0 else 'blue' for val in kospi_data]
+        
+        # 막대 그래프 그리기 (ax1)
+        ax1.bar(datetime_dates, kospi_data, label='KOSPI 외국인 순매수', color=colors, alpha=0.7)
+        ax1.axhline(0, color='gray', linestyle='--', linewidth=1)
+        ax1.set_xlabel('날짜', fontsize=12)
+        ax1.set_ylabel('순매수 금액 (억원)', fontsize=12)
+        ax1.grid(True, linestyle='--', alpha=0.6, axis='y')
+        
+        # KOSPI 지수 선 그래프 (보조 축 ax2)
+        if kospi_index_values and any(v is not None for v in kospi_index_values):
+            ax2 = ax1.twinx()
+            ax2.plot(datetime_dates, kospi_index_values, color='black', label='KOSPI 지수', linewidth=2.0)
+            ax2.set_ylabel('KOSPI 지수', fontsize=12)
+            
+            # 범례 합치기
+            lines_1, labels_1 = ax1.get_legend_handles_labels()
+            lines_2, labels_2 = ax2.get_legend_handles_labels()
+            ax1.legend(lines_1 + lines_2, labels_1 + labels_2, loc='upper left')
+        else:
+            ax1.legend(loc='upper left')
+        
+        title_str = f'최근 120거래일 KOSPI 외국인 순매수 및 지수 추이 ({start_date_str} ~ {end_date_str})' if datetime_dates else '최근 120거래일 KOSPI 외국인 순매수 및 지수 추이'
+        plt.title(title_str, fontsize=15, fontweight='bold')
+        
+        # x축 날짜 포맷 설정
+        ax1.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
+        ax1.xaxis.set_major_locator(mdates.MonthLocator(interval=1))
+        
+        # x축 라벨 회전
+        plt.setp(ax1.get_xticklabels(), rotation=45)
+        
+        plt.tight_layout()
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+
+        return os.path.abspath(image_path)
 
 
     def future_index_trend(self) -> str:
@@ -1647,9 +1735,92 @@ class MarketTrend:
         Returns:
             str: 이미지 파일 경로
         """
+        self._setup_korean_font()
         image_path = "future_index_trend.png"
-        # TODO : 구현 필요
-        return image_path
+        
+        # 데이터 가져오기 (선물 120일)
+        futures_trends = self.ls_openapi.get_investor_trade_trends("futures", "amnt", "day", 120)
+        if not futures_trends:
+            print("외국인 선물 순매수 데이터를 가져오는데 실패했습니다.")
+            return ""
+
+        # 날짜 정렬
+        dates = sorted(list(futures_trends.keys()))
+        
+        # 문자열 날짜를 datetime 리스트로 변환
+        datetime_dates = [datetime.strptime(d, "%Y%m%d") for d in dates]
+        start_date_str = datetime_dates[0].strftime("%Y-%m-%d") if datetime_dates else ""
+        end_date_str = datetime_dates[-1].strftime("%Y-%m-%d") if datetime_dates else ""
+
+        # 선물 외국인 순매수 데이터 추출 (단위: 억원)
+        futures_data = [float(futures_trends[d].get('foreign_net_buy', 0)) for d in dates]
+
+        # yfinance로 KOSPI 지수 데이터 가져오기 (^KS11)
+        kospi_index_values = []
+        try:
+            if datetime_dates:
+                end_date_plus_1 = (datetime_dates[-1] + timedelta(days=1)).strftime("%Y-%m-%d")
+                ks11_df = yf.download("^KS11", start=start_date_str, end=end_date_plus_1, progress=False)
+                
+                if not ks11_df.empty:
+                    close_series = ks11_df['Close']
+                    if isinstance(close_series, pd.DataFrame):
+                        close_series = close_series.iloc[:, 0]
+                    
+                    price_dict = {str(idx.date()): val for idx, val in close_series.items() if not pd.isna(val)}
+                    
+                    last_price = None
+                    for dt in datetime_dates:
+                        dt_str = dt.strftime("%Y-%m-%d")
+                        if dt_str in price_dict:
+                            val = float(price_dict[dt_str])
+                            if not pd.isna(val):
+                                last_price = val
+                        kospi_index_values.append(last_price)
+                else:
+                    kospi_index_values = [None] * len(datetime_dates)
+            else:
+                kospi_index_values = []
+        except Exception as e:
+            print(f"yfinance KOSPI 데이터 가져오기 오류 (선물 그래프): {e}")
+            kospi_index_values = [None] * len(datetime_dates)
+
+        fig, ax1 = plt.subplots(figsize=(12, 6))
+        
+        # 기본 축(ax1)에 선물 순매수 꺾은선 그리기
+        ax1.plot(datetime_dates, futures_data, label='선물 외국인 순매수', color='purple', linewidth=1.5)
+        ax1.axhline(0, color='gray', linestyle='--', linewidth=1)
+        ax1.set_xlabel('날짜', fontsize=12)
+        ax1.set_ylabel('순매수 금액 (억원)', fontsize=12)
+        ax1.grid(True, linestyle='--', alpha=0.6)
+        
+        # 보조 축(ax2)에 KOSPI 지수 선 그래프 그리기
+        if kospi_index_values and any(v is not None for v in kospi_index_values):
+            ax2 = ax1.twinx()
+            ax2.plot(datetime_dates, kospi_index_values, color='black', label='KOSPI 지수', linewidth=2.0)
+            ax2.set_ylabel('KOSPI 지수', fontsize=12)
+            
+            lines_1, labels_1 = ax1.get_legend_handles_labels()
+            lines_2, labels_2 = ax2.get_legend_handles_labels()
+            ax1.legend(lines_1 + lines_2, labels_1 + labels_2, loc='upper left')
+        else:
+            ax1.legend(loc='upper left')
+        
+        title_str = f'최근 120거래일 외국인 선물 순매수 및 KOSPI 추이 ({start_date_str} ~ {end_date_str})' if datetime_dates else '최근 120거래일 외국인 선물 순매수 및 KOSPI 추이'
+        plt.title(title_str, fontsize=15, fontweight='bold')
+        
+        # x축 날짜 포맷 설정
+        ax1.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
+        ax1.xaxis.set_major_locator(mdates.MonthLocator(interval=1))
+        
+        # x축 라벨 회전
+        plt.setp(ax1.get_xticklabels(), rotation=45)
+        
+        plt.tight_layout()
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+
+        return os.path.abspath(image_path)
 
     
     def calculate_rs_index(self, tickers: List[Tuple[str, str]], market: str) -> str:
@@ -1919,13 +2090,6 @@ class MarketTrend:
         # 상위 top 개 종목 추출
         return investor_data[:top]
 
-
-
-
-
-
-
-
     def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
         """
         개별 조건을 검사하는 헬퍼 함수
@@ -2059,7 +2223,7 @@ class MarketTrend:
             if option == '2':
                 await send_image_func(self.foreign_net_buying_amount())
                 await send_image_func(self.future_index_trend())
-                print("외국인 선현물 순매수 확인 완료\n")
+                print("외국인 선물/현물 순매수 확인 완료\n")
             elif option == '4':
                 await send_document_func(self.generate_high_volume_report(kospi_tickers, kosdaq_tickers))
                 print("고거래량 종목 확인 완료")
@@ -2415,16 +2579,8 @@ class MarketTrend:
         plt.close()
 
         return image_path
-
-
-
-
         print(f"\n분석 완료: {len(results)}개 종목")
         print(f"이미지 저장: {image_path}")
-
-
-
-
 
     def compare_btc_nasdaq_kospi_trend(self) -> str:
         """
@@ -2684,15 +2840,6 @@ class MarketTrend:
         """티커 목록에 대해 고거래량 종목을 찾아 HTML 페이지 경로를 반환한다."""
         high_volume_stocks = self.generate_high_volume_report(tickers)
         return high_volume_stocks
-
-
-
-
-
-
-
-
-
 
     def _get_naver_finance_chart_url(self, ticker) -> str:
         naver_finance_url = "https://finance.naver.com/item/fchart.naver?code="
