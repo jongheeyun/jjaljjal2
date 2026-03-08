@@ -114,7 +114,7 @@ class JjalJjalE:
             self._send_telegram_message)
 
 
-    async def execute_strategy1(self):
+    async def execute_strategy(self):
         func_name = inspect.currentframe().f_code.co_name
 
         if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >= 31):
@@ -586,7 +586,7 @@ async def main_menu():
             await jje.check_market_trend()
         elif choice == '4':
             jje = JjalJjalE()
-            await jje.execute_strategy1()
+            await jje.execute_strategy()
         elif choice == '8':
             jje = JjalJjalE()
             days = input("점검할 일수를 입력하세요: ")

@@ -73,9 +73,9 @@ class QuantBacktesting:
 
         # Prepare data
         screener = StockScreener()
-        kospi200_tickers = screener.get_n_kospi200_tickers(200)
+        kospi200_tickers = screener.get_n_kospi200_tickers(100)
         kospi200_tickers = [ticker for ticker, _ in kospi200_tickers]
-        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(1)
+        kosdaq150_tickers = screener.get_n_kosdaq150_tickers(100)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kosdaq150_tickers + kospi200_tickers
         # kospi200 종목 수와 kosdaq150 종목 수 출력
@@ -111,17 +111,22 @@ class QuantBacktesting:
                     # daily_data.index를 유지하면서 백테스팅할 데이터까지만 추출
                     today_data = daily_data.loc[:date]
 
-                    quant = QuantStrategy(ticker, "test", today_data)
-                    #strategy_signal = quant.strategy1()
-                    strategy_signal = quant.strategy2()
+                    # ── 팩토리 패턴으로 전략 객체 생성 ──────────────────────────────────
+                    strategy = create_strategy(
+                        name='strategy1',
+                        config=strategy_config,
+                        ls_openapi=self.ls_openapi,
+                        screener=self.screener,
+                        logger=self.logger,
+                    )
+
+                    strategy.execute_buy()
                     if ticker in holdings:
                         buy_price = holdings[ticker]['buy_price']
                         prev_close = prev_data['close']
                         
                         # 매도
-                        #sell_signal, reason = quant.check_sell_signal(ticker, "", curr_price, buy_price, prev_close)
-                        #sell_signal, reason = quant.check_sell_signal2(ticker, "", curr_price, buy_price, prev_close)
-                        sell_signal, reason = quant.check_sell_signal3(ticker, "", curr_price, buy_price, prev_close)
+                        sell_signal, reason = strategy.execute_sell(ticker, "", curr_price, buy_price, prev_close)
                         if sell_signal:
                             if reason == "손절":
                                 curr_price = buy_price * 0.97

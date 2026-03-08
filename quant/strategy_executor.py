@@ -129,7 +129,7 @@ class Strategy1(BaseStrategy):
 
     def execute_buy(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> int:
         """
-        매수 조건을 충족하는 종목을 매수합니다.
+        최근 5거래일 평균 거래량보다 2배 이상의 거래량을 가진 종목을 매수한다.
         Returns:
             int: 이번 호출에서 새로 매수한 종목 수
         """
@@ -158,8 +158,17 @@ class Strategy1(BaseStrategy):
                 continue
             curr_price = ticker_daily_data.iloc[-1]['close']
             curr_high = ticker_daily_data.iloc[-1]['high']
+            curr_volume = ticker_daily_data.iloc[-1]['volume']
             prev_data = ticker_daily_data.iloc[-2]
             prev_close = prev_data['close']
+
+            # 어제부터 최근 5거래일 평균 거래량 계산 (오늘 제외: iloc[-6:-1])
+            avg_volume_5d = ticker_daily_data.iloc[-6:-1]['volume'].mean()
+            volume_condition = curr_volume >= avg_volume_5d * 2
+            if not volume_condition:
+                print_func(f"{func_name} [{self.name}] SKIP {name} 거래량 조건 미충족 (오늘: {curr_volume:,.0f}, 5일평균: {avg_volume_5d:,.0f})")
+                sleep(1)
+                continue
 
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             buy_signal = quant.check_buy_signal1(curr_price, prev_close, curr_high)
