@@ -3,6 +3,7 @@ from pykrx import stock
 from matplotlib import pyplot as plt
 from screener.stock_screener import StockScreener
 from quant.quant_strategy import QuantStrategy
+from quant.strategy_executor import create_strategy
 from typing import List, Tuple
 import pandas as pd
 from datetime import datetime, timedelta
@@ -68,8 +69,9 @@ class QuantBacktesting:
         # Initial setup
         holdings = {}  # {ticker: {'buy_price': price, 'quantity': qty, 'buy_date': date}}
         daily_profits_amount = []
-        investment_amount = 0
         total_profit_amount = 0
+        num_sell_stocks = 0
+        num_profit_stocks = 0
 
         # Prepare data
         screener = StockScreener()
@@ -78,20 +80,30 @@ class QuantBacktesting:
         kosdaq150_tickers = screener.get_n_kosdaq150_tickers(100)
         kosdaq150_tickers = [ticker for ticker, _ in kosdaq150_tickers]
         test_stock_tickers = kosdaq150_tickers + kospi200_tickers
-        # kospi200 종목 수와 kosdaq150 종목 수 출력
         print(f"[종목 후보 수] kospi: {len(kospi200_tickers)}, kosdaq: {len(kosdaq150_tickers)}")
 
         db = StockDB()
-        # Adjust start_date to be 10 weeks before the original start_date
+        # 이동평균 계산에 필요한 사전 데이터 확보를 위해 백테스팅 시작일 65주 전부터 로드
         adjusted_start_date = (datetime.strptime(self.start_date, "%Y%m%d") - timedelta(weeks=65)).strftime("%Y%m%d")
         test_stock_data = db.get_stock_data(test_stock_tickers, adjusted_start_date, self.end_date)
         test_stock_df = db.convert_db_data_to_df(test_stock_data)
 
-        dates = test_stock_df.index.unique()
-        date = None
+        # 전략 객체는 루프 밖에서 한 번만 생성 (백테스팅이므로 ls_openapi/screener = None)
+        strategy_config = {
+            'amount_per_stock': self.max_buy_amount,
+            'max_num_buy_stocks': self.max_buy_stocks,
+            'candidated_stock_list': None,
+        }
+        strategy = create_strategy(
+            name='strategy1',
+            config=strategy_config,
+            ls_openapi=None,
+            screener=None,
+            logger=self.logger,
+        )
 
-        num_sell_stocks = 0
-        num_profit_stocks = 0
+        dates = test_stock_df.index.unique()
+
         for i in range(1, len(dates)):
             date = dates[i]
             if date < datetime.strptime(self.start_date, "%Y%m%d"):
@@ -107,84 +119,68 @@ class QuantBacktesting:
                     prev_data = daily_data.loc[prev_date]
                     curr_price = curr_data['close']
                     curr_high = curr_data['high']
-                    
-                    # daily_data.index를 유지하면서 백테스팅할 데이터까지만 추출
+                    prev_close = prev_data['close']
+
+                    # look-ahead 방지: 해당 날짜까지의 데이터만 사용
                     today_data = daily_data.loc[:date]
+                    if len(today_data) < 300:
+                        continue
 
-                    # ── 팩토리 패턴으로 전략 객체 생성 ──────────────────────────────────
-                    strategy = create_strategy(
-                        name='strategy1',
-                        config=strategy_config,
-                        ls_openapi=self.ls_openapi,
-                        screener=self.screener,
-                        logger=self.logger,
-                    )
-
-                    strategy.execute_buy()
                     if ticker in holdings:
+                        # ── 매도 신호 확인 ──────────────────────────────────────────────
                         buy_price = holdings[ticker]['buy_price']
-                        prev_close = prev_data['close']
-                        
-                        # 매도
-                        sell_signal, reason = strategy.execute_sell(ticker, "", curr_price, buy_price, prev_close)
+                        sell_signal, reason = strategy.check_sell_signal(
+                            ticker, today_data, curr_price, buy_price, prev_close
+                        )
                         if sell_signal:
+                            # 매도 이유별 실제 체결가 조정
                             if reason == "손절":
-                                curr_price = buy_price * 0.97
-                                self.logger.info(f"손절 매도: {ticker} {reason} {curr_price} {buy_price}")
-                            elif reason in ["급락", "10% 급락"]:
-                                curr_price = prev_close * 0.90
-                                self.logger.info(f"급락 매도: {ticker} {reason} {curr_price} {buy_price}")
-                            elif reason == "10일 이평선 하회":
-                                self.logger.info(f"10일 이평선 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
-                            elif reason == "연속 하락":
-                                self.logger.info(f"연속 하락 매도: {ticker} {reason} {curr_price} {buy_price}")
-                            elif reason == "5일 이평선 하회":
-                                self.logger.info(f"5일 이평선 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
-                            elif reason == "5주 이평선 2% 하회":
-                                self.logger.info(f"5주 이평선 2% 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
-                            elif reason == "60주 이평선 1% 하회":
-                                self.logger.info(f"60주 이평선 1% 하회 매도: {ticker} {reason} {curr_price} {buy_price}")
+                                sell_price = buy_price * 0.93
+                            elif reason in ["급락", "5% 급락"]:
+                                sell_price = prev_close * 0.95
+                            else:
+                                sell_price = curr_price
+                            self.logger.info(f"매도: {ticker} {reason} sell_price={sell_price:.0f} buy_price={buy_price:.0f}")
 
                             quantity = holdings[ticker]['quantity']
                             buy_date = holdings[ticker]['buy_date']
                             hold_period = (date - buy_date).days
-                            profit = (curr_price - buy_price) / buy_price * 100
-                            total_profit_amount += (curr_price - buy_price) * quantity
+                            profit = (sell_price - buy_price) / buy_price * 100
+                            total_profit_amount += (sell_price - buy_price) * quantity
                             del holdings[ticker]
                             color_profit = "\033[91m" if profit > 0 else "\033[94m"
-                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m 보유: {len(holdings)}, 이유: {reason}, 보유일: {hold_period}일")
+                            print(f"\033[94m[SELL]\033[0m {ticker} {color_profit}{profit:.1f}%\033[0m "
+                                  f"보유: {len(holdings)}, 이유: {reason}, 보유일: {hold_period}일")
                             num_sell_stocks += 1
                             if profit > 0:
                                 num_profit_stocks += 1
                     else:
-                        # 매수
+                        # ── 매수 신호 확인 ──────────────────────────────────────────────
                         if len(holdings) < self.max_buy_stocks:
-                            prev_close = prev_data['close']
-                            buy_signal = quant.check_buy_signal(curr_price, prev_close, curr_high)
-                            if strategy_signal == "BUY" and buy_signal:
-                                quantity = int(self.max_buy_amount / curr_price)
+                            buy_signal = strategy.check_buy_signal(
+                                ticker, today_data, curr_price, prev_close, curr_high
+                            )
+                            if buy_signal:
+                                quantity = int(self.max_buy_amount / curr_price) if curr_price <= self.max_buy_amount else 1
                                 holdings[ticker] = {
                                     'buy_price': curr_price,
                                     'quantity': quantity,
-                                    'buy_date': date
+                                    'buy_date': date,
                                 }
                                 print(f"\033[91m[BUY]\033[0m {ticker} 매수가: {curr_price:,.0f}원, 보유: {len(holdings)}")
                 except KeyError:
-                    self.logger.error(f"KeyError: {ticker} not found in data")
+                    self.logger.error(f"KeyError: {ticker} {date}")
                     continue
-            if total_profit_amount > 0:
-                color = "\033[91m"  # Red color for positive profit
-            else:
-                color = "\033[94m"  # Blue color for negative profit
+
             investment_amount = self.max_buy_amount * self.max_buy_stocks
             total_profit_rate = (total_profit_amount / investment_amount) * 100
             daily_profits_amount.append((date, total_profit_rate, num_sell_stocks, num_profit_stocks))
+            color = "\033[91m" if total_profit_amount > 0 else "\033[94m"
             print(f"오늘까지 수익률: {color}{total_profit_rate:,.1f}%\033[0m")
 
-        # 투자금 대비 수익률 계산
+        # 최종 요약
         investment_amount = self.max_buy_amount * self.max_buy_stocks
         total_profit_rate = (total_profit_amount / investment_amount) * 100
-        # 승률: 이익이 난 종목 수의 합계(num_profit_stocks) / 매도한 종목 수의 합계(num_sell_stocks)
         win_rate = num_profit_stocks / num_sell_stocks * 100 if num_sell_stocks > 0 else 0
         print(f"최종 수익률: {total_profit_rate:.1f}% / 승률: {win_rate:.1f}%")
 
@@ -208,10 +204,10 @@ class QuantBacktesting:
             self.logger.warning("No profit data to plot")
             return
 
-        # 코스피 지수의 티커는 "1001"입니다.
-        # 인덱스 OHLCV 데이터 조회 (날짜가 인덱스로, '종가' 등 컬럼 포함)
-        index_ticker = "1001"
-        df = stock.get_index_ohlcv(start_date, end_date, index_ticker)
+        # Yahoo Finance에서 KOSPI 지수 데이터 조회 (^KS11)
+        start_dt = datetime.strptime(start_date, "%Y%m%d").strftime("%Y-%m-%d")
+        end_dt = datetime.strptime(end_date, "%Y%m%d").strftime("%Y-%m-%d")
+        df = yf.download("^KS11", start=start_dt, end=end_dt, progress=False)
 
         # daily_profits 데이터를 날짜와 수익률으로 분리
         dates, profits, _, _ = zip(*daily_profits)
@@ -234,7 +230,7 @@ class QuantBacktesting:
 
         # KOSPI 지수 (빨간 선)
         ax2 = ax1.twinx()
-        ax2.plot(df.index, df["종가"], label="KOSPI (종가)", color='red')
+        ax2.plot(df.index, df["Close"], label="KOSPI (종가)", color='red')
         ax2.set_ylabel("KOSPI 종가", color='red')
         ax2.tick_params(axis='y', labelcolor='red')
 

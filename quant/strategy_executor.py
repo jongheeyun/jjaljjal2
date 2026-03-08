@@ -11,7 +11,7 @@ import screener.stock_screener as stock_screener
 import sys_trading.ls_security_openapi as ls_api
 
 class BaseStrategy:
-    def __init__(self, name: str, config: dict, ls_openapi: ls_api.LSSecurityOpenAPI, screener: stock_screener.StockScreener, logger):
+    def __init__(self, name: str, config: dict, ls_openapi, screener, logger):
         self.name = name
         self.amount_per_stock = config.get('amount_per_stock')
         self.max_num_buy_stocks = config.get('max_num_buy_stocks')
@@ -27,6 +27,25 @@ class BaseStrategy:
 
     def execute_buy(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> tuple:
         raise NotImplementedError("Subclasses should implement execute_buy()")
+
+
+    def check_buy_signal(self, ticker: str, today_data: pd.DataFrame,
+                         curr_price: float, prev_close: float, curr_high: float) -> bool:
+        """
+        백테스팅 전용: 실제 주문 없이 매수 신호만 반환.
+        today_data: 해당 날짜까지의 일봉 데이터 (look-ahead 방지)
+        """
+        raise NotImplementedError("Subclasses should implement check_buy_signal()")
+
+
+    def check_sell_signal(self, ticker: str, today_data: pd.DataFrame,
+                          curr_price: float, buy_price: float, prev_close: float) -> tuple:
+        """
+        백테스팅 전용: 실제 주문 없이 매도 신호 여부와 이유를 반환.
+        Returns:
+            tuple[bool, str]: (매도 여부, 매도 이유)
+        """
+        raise NotImplementedError("Subclasses should implement check_sell_signal()")
 
 
     def _execute_sell_order(self, ticker: str, holdings: dict, func_name: str) -> tuple:
@@ -182,6 +201,34 @@ class Strategy1(BaseStrategy):
                     print_func(f"{func_name} [{self.name}] BUY {name} ERROR 매수 실패!!")
             sleep(1)
         return newly_bought
+
+
+    def check_buy_signal(self, ticker: str, today_data: pd.DataFrame,
+                         curr_price: float, prev_close: float, curr_high: float) -> bool:
+        """
+        백테스팅 전용 매수 신호 확인.
+        Strategy1 매수 조건:
+          1. 최근 5거래일(어제 포함) 평균 거래량 대비 오늘 거래량 2배 이상
+          2. check_buy_signal1: 주봉 5/60주 이평선 조건, 상승률 조건
+        """
+        if len(today_data) < 6:
+            return False
+        curr_volume = today_data.iloc[-1]['volume']
+        avg_volume_5d = today_data.iloc[-6:-1]['volume'].mean()
+        if curr_volume < avg_volume_5d * 2:
+            return False
+        quant = QuantStrategy(ticker, "", today_data)
+        return quant.check_buy_signal1(curr_price, prev_close, curr_high)
+
+
+    def check_sell_signal(self, ticker: str, today_data: pd.DataFrame,
+                          curr_price: float, buy_price: float, prev_close: float) -> tuple:
+        """
+        백테스팅 전용 매도 신호 확인.
+        Strategy1 매도 조건: check_sell_signal3 사용
+        """
+        quant = QuantStrategy(ticker, "", today_data)
+        return quant.check_sell_signal3(ticker, "", curr_price, buy_price, prev_close)
 
 # ==========================================
 # 전략 생성 팩토리
