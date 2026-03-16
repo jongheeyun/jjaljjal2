@@ -111,7 +111,8 @@ class JjalJjalE:
             self.kospi_tickers,
             self.kosdaq_tickers,
             self._send_telegram_image,
-            self._send_telegram_message)
+            self._send_telegram_message,
+            self._send_telegram_document)
 
 
     async def execute_strategy(self):
