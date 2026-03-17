@@ -234,11 +234,11 @@ class QuantStrategy:
             self.logger.info(f"{func_name} {ticker} {name} 5주 이평선 2% 하회 매도 신호")
             reason = "5주 이평선 2% 하회"
         # 급락
-        elif curr_price <= prev_close * 0.95:
+        elif curr_price <= prev_close * 0.93:
             sell_signal = True
-            print(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
-            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 5% 하락 매도 신호")
-            reason = "5% 급락"
+            print(f"{func_name} {ticker} {name} 어제 대비 7% 하락 매도 신호")
+            self.logger.info(f"{func_name} {ticker} {name} 어제 대비 7% 하락 매도 신호")
+            reason = "7% 급락"
         else:
             # 주봉 데이터 기준으로 Stochastic Slow에 매도 신호 발생
             stoch_slow = self._cal_stochastic_slow(14, 5, 3, self.weekly_data)

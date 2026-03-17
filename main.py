@@ -1,3 +1,4 @@
+from quant.strategy_executor import Strategy1
 import asyncio
 from typing import List, Tuple
 import sys_trading.ls_security_openapi as ls_api
@@ -132,7 +133,7 @@ class JjalJjalE:
         }
 
         # ── 팩토리 패턴으로 전략 객체 생성 ──────────────────────────────────
-        strategy = create_strategy(
+        strategy: Strategy1 = create_strategy(
             name='strategy1',
             config=strategy_config,
             ls_openapi=self.ls_openapi,
