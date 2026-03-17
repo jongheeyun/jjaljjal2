@@ -145,9 +145,7 @@ class JjalJjalE:
             f"종목당 투자금액: {strategy.amount_per_stock:,}원]")
 
         # ── 후보 종목 리스트 로드 ─────────────────────────────────────────────
-        sel_tickers_and_names = self.screener.get_trend_stock_candidates(
-            strategy.candidated_stock_list_file
-        )
+        sel_tickers_and_names = self.screener.get_trend_stock_candidates(strategy.candidated_stock_list_file)
         sel_tickers_and_names = [list(t) for t in set(tuple(i) for i in sel_tickers_and_names)]
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
@@ -271,8 +269,14 @@ class JjalJjalE:
 
         while datetime.now().hour < 16:
             sleep(600)
-        if datetime.now().hour >= 16:
-            await self.check_all_market_trends()
+        await self.check_all_market_trends()
+        await self._print_logger_telegram("Market trend 확인 완료")
+
+        while datetime.now().hour < 19:
+            sleep(600)
+        market_trend = MarketTrend(self.ls_openapi)
+        market_trend.save_trend_stock_candidates_to_csv(self.kospi_tickers, self.kosdaq_tickers)
+        await self._print_logger_telegram("후보 종목 파일 갱신 완료")
 
 
     def execute_sell_all(self):
