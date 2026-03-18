@@ -354,7 +354,7 @@ class JjalJjalE:
                         await asyncio.sleep(2 ** attempt)  # 지수 백오프
                     else:
                         print(f"메시지 전송 최종 실패: {str(e)}")
-                        raise
+                        return
 
     async def _send_telegram_image(self, image_path: str):
         """텔레그램 이미지 전송 (재시도 로직 및 최적화 포함)"""
