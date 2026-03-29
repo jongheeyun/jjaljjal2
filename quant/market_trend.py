@@ -1271,7 +1271,7 @@ class MarketTrend:
         if updated_dfs:
             data_df = pd.concat(updated_dfs)
 
-        # 수익률 계산
+        # 수익률 계산: 1D는 가장 최근, 1W는 5거래일, 1M은 20거래일, 3M은 60거래일, 6M은 120거래일, 9M은 180거래일, 1Y는 240거래일
         periods = {'1D': 1, '1W': 5, '1M': 20, '3M': 60, '6M': 120, '9M': 180, '1Y': 240}
         results = []
 
@@ -1291,7 +1291,20 @@ class MarketTrend:
             y1_return = -999999.0
 
             for period_name, days_ago in periods.items():
-                if len(stock_df) >= days_ago:
+                if period_name == '1D':
+                    # 1D: 실시간 현재가 대신 DB의 최근 두 거래일 종가를 비교
+                    # (일요일/휴장일에도 올바른 전일 등락률을 표시하기 위함)
+                    if len(stock_df) >= 2:
+                        latest_price = stock_df['close'].iloc[-1]
+                        prev_price = stock_df['close'].iloc[-2]
+                        if prev_price != 0:
+                            ret = ((latest_price - prev_price) / prev_price) * 100
+                            row['returns'][period_name] = ret
+                        else:
+                            row['returns'][period_name] = None
+                    else:
+                        row['returns'][period_name] = None
+                elif len(stock_df) >= days_ago:
                     past_price = stock_df['close'].iloc[-days_ago]
                     if past_price != 0:
                         ret = ((current_price - past_price) / past_price) * 100
