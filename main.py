@@ -76,9 +76,9 @@ class JjalJjalE:
         """
         계좌 정보를 출력하는 함수
         """
-        account_info = self.ls_openapi.get_account_balance()
+        #account_info = self.ls_openapi.get_account_balance()
         print("\n[계좌 정보]")
-        print(f"◼︎ 계좌번호: {account_info['account_number']}")
+        #print(f"◼︎ 계좌번호: {account_info['account_number']}")
         print("◼︎ 보유 종목")
         holdings = self.ls_openapi.get_holding_stocks()
         if not holdings:
