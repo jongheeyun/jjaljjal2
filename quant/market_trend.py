@@ -1838,17 +1838,467 @@ class MarketTrend:
     
     def calculate_rs_index(self, tickers: List[Tuple[str, str]], market: str) -> str:
         """
-        KOSPI 지수 대비 종목의 상대강도(RS)를 계산하고 엑셀 파일로 저장
+        KOSPI 지수 대비 종목의 상대강도(RS)를 계산하고 HTML 파일로 저장
         RS = ((종목현재가 / 종목과거가) / (지수현재가 / 지수과거가)) * 100
         기간: 1주, 1개월, 3개월, 6개월, 12개월
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
             market (str): "KOSPI200" 또는 "KOSDAQ150"
         Returns:
-            str: 엑셀 파일 경로
+            str: HTML 파일 경로
         """
-        # TODO : 구현 필요
-        return ""
+        print(f"\n[{market}] RS 지표 분석 시작 (총 {len(tickers)}개 종목)...")
+        
+        # 1. 지수 데이터 다운로드
+        index_ticker = "^KS11" if market == "KOSPI200" else "^KQ11"
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=550) # 약 1년 6개월 (250 영업일 보장용)
+        
+        try:
+            index_df = yf.download(index_ticker, start=start_date.strftime("%Y-%m-%d"), 
+                                   end=(end_date + timedelta(days=1)).strftime("%Y-%m-%d"), 
+                                   progress=False, auto_adjust=False)
+            if index_df.empty:
+                print(f"지수 데이터를 가져오는데 실패했습니다: {index_ticker}")
+                return ""
+            if isinstance(index_df.columns, pd.MultiIndex):
+                index_df.columns = index_df.columns.get_level_values(0)
+            index_df.index = pd.to_datetime(index_df.index).tz_localize(None)
+        except Exception as e:
+            print(f"지수 데이터 다운로드 중 오류 발생 ({index_ticker}): {e}")
+            return ""
+
+        # 2. 종목 데이터 로드
+        ticker_list = [t[0] for t in tickers]
+        db = StockDB()
+        stock_data = db.get_stock_data(ticker_list, start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d"))
+        db.close()
+        
+        if not stock_data:
+            print("데이터베이스에 해당 종목들의 데이터가 존재하지 않습니다.")
+            return ""
+            
+        df = self._convert_db_to_df(stock_data)
+        df['close'] = pd.to_numeric(df['close'], errors='coerce')
+        
+        # 3. 각 종목별 RS 및 Mansfield RS 계산
+        rs_results = []
+        grouped = df.groupby('ticker')
+        
+        for i, (ticker, name) in enumerate(tickers):
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r지표 분석 중: {progress:.1f}% ({name})", end="")
+            
+            if ticker not in grouped.groups:
+                continue
+                
+            ticker_df = grouped.get_group(ticker).sort_index().copy()
+            
+            # 날짜 정합성 매칭 (inner join)
+            merged = pd.merge(ticker_df[['close']], index_df[['Close']], left_index=True, right_index=True, how='inner')
+            merged.rename(columns={'close': 'stock_close', 'Close': 'index_close'}, inplace=True)
+            
+            if len(merged) < 5:
+                continue
+                
+            # RS 계산 헬퍼 함수
+            def calc_rs(days):
+                if len(merged) < days + 1:
+                    return None
+                s_curr = merged['stock_close'].iloc[-1]
+                s_past = merged['stock_close'].iloc[-days-1]
+                i_curr = merged['index_close'].iloc[-1]
+                i_past = merged['index_close'].iloc[-days-1]
+                
+                if pd.isna(s_curr) or pd.isna(s_past) or pd.isna(i_curr) or pd.isna(i_past):
+                    return None
+                if s_past == 0 or i_past == 0:
+                    return None
+                
+                return ((s_curr / s_past) / (i_curr / i_past)) * 100
+
+            rs_1w = calc_rs(5)
+            rs_1m = calc_rs(20)
+            rs_3m = calc_rs(60)
+            rs_6m = calc_rs(120)
+            rs_12m = calc_rs(250)
+            
+            # Mansfield RS 계산 (250일 기준)
+            mansfield_rs_val = None
+            mansfield_rs_prev = None
+            mansfield_trend = False
+            
+            n_ma = 250
+            if len(merged) >= n_ma:
+                rs_base = merged['stock_close'] / merged['index_close']
+                rs_ma = rs_base.rolling(window=n_ma).mean()
+                mansfield_rs = ((rs_base / rs_ma) - 1) * 100
+                
+                if not pd.isna(mansfield_rs.iloc[-1]) and not pd.isna(mansfield_rs.iloc[-2]):
+                    mansfield_rs_val = float(mansfield_rs.iloc[-1])
+                    mansfield_rs_prev = float(mansfield_rs.iloc[-2])
+                    mansfield_trend = (mansfield_rs_val > 0) and (mansfield_rs_val > mansfield_rs_prev)
+            
+            curr_price = float(merged['stock_close'].iloc[-1])
+            
+            rs_results.append({
+                'ticker': ticker,
+                'name': name,
+                'price': curr_price,
+                'rs_1w': rs_1w,
+                'rs_1m': rs_1m,
+                'rs_3m': rs_3m,
+                'rs_6m': rs_6m,
+                'rs_12m': rs_12m,
+                'mansfield_rs': mansfield_rs_val,
+                'mansfield_trend': mansfield_trend
+            })
+            
+        print("\n데이터 정렬 및 보고서 생성 중...")
+        if not rs_results:
+            print("분석 가능한 종목이 없습니다.")
+            return ""
+            
+        # 12개월 RS를 기준으로 내림차순 정렬 (데이터가 없으면 뒤로 보냄)
+        res_df = pd.DataFrame(rs_results)
+        res_df.sort_values(by='rs_12m', ascending=False, na_position='last', inplace=True)
+        
+        # 4. 프리미엄 HTML 행 생성
+        rows_html = ""
+        rank = 1
+        for _, row in res_df.iterrows():
+            ticker = row['ticker']
+            name = row['name']
+            price = row['price']
+            rs_1w = row['rs_1w']
+            rs_1m = row['rs_1m']
+            rs_3m = row['rs_3m']
+            rs_6m = row['rs_6m']
+            rs_12m = row['rs_12m']
+            mansfield = row['mansfield_rs']
+            trend = row['mansfield_trend']
+            
+            naver_url = self._get_naver_finance_url(ticker)
+            
+            # 포맷팅 헬퍼 함수
+            def fmt_rs(val):
+                if val is None or pd.isna(val):
+                    return "<span class='val-neutral'>-</span>"
+                val_str = f"{val:.2f}"
+                if val > 100:
+                    return f"<span class='val-up'>{val_str}</span>"
+                elif val < 100:
+                    return f"<span class='val-down'>{val_str}</span>"
+                else:
+                    return f"<span class='val-neutral'>{val_str}</span>"
+                    
+            def fmt_mansfield(val):
+                if val is None or pd.isna(val):
+                    return "<span class='val-neutral'>-</span>"
+                val_str = f"{val:.2f}"
+                if val > 0:
+                    return f"<span class='val-up'>{val_str}</span>"
+                elif val < 0:
+                    return f"<span class='val-down'>{val_str}</span>"
+                else:
+                    return f"<span class='val-neutral'>{val_str}</span>"
+            
+            row_class = "trend-highlight" if trend else ""
+            badge_html = "<span class='badge badge-green'>우상향</span>" if trend else "<span class='badge badge-gray'>-</span>"
+            
+            rs_1w_html = fmt_rs(rs_1w)
+            rs_1m_html = fmt_rs(rs_1m)
+            rs_3m_html = fmt_rs(rs_3m)
+            rs_6m_html = fmt_rs(rs_6m)
+            rs_12m_html = fmt_rs(rs_12m)
+            mansfield_html = fmt_mansfield(mansfield)
+            
+            rows_html += f"""
+                        <tr class='{row_class}'>
+                            <td class='center'>{rank}</td>
+                            <td><span class='ticker-code'>{ticker}</span></td>
+                            <td><a href='{naver_url}' target='_blank' class='stock-link'>{name}</a></td>
+                            <td class='num'>{price:,.0f}원</td>
+                            <td class='num'>{rs_1w_html}</td>
+                            <td class='num'>{rs_1m_html}</td>
+                            <td class='num'>{rs_3m_html}</td>
+                            <td class='num'>{rs_6m_html}</td>
+                            <td class='num'>{rs_12m_html}</td>
+                            <td class='num'>{mansfield_html}</td>
+                            <td class='center'>{badge_html}</td>
+                        </tr>"""
+            rank += 1
+            
+        generation_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        
+        # HTML 템플릿 결합
+        html_content = f"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{market} RS 지표 분석 보고서</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {{
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --accent-blue: #38bdf8;
+            --header-bg: #1e293b;
+            --row-hover: rgba(51, 65, 85, 0.5);
+            --highlight-bg: rgba(16, 185, 129, 0.1);
+            --highlight-border: rgba(16, 185, 129, 0.3);
+        }}
+        
+        * {{
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }}
+        
+        body {{
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at top right, rgba(99, 102, 241, 0.08), transparent 400px),
+                              radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.05), transparent 400px);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 2rem 1.5rem;
+            line-height: 1.5;
+        }}
+        
+        .container {{
+            max-width: 1200px;
+            margin: 0 auto;
+            animation: fadeIn 0.6s ease-out;
+        }}
+        
+        header {{
+            margin-bottom: 2rem;
+            text-align: center;
+        }}
+        
+        h1 {{
+            font-size: 2.25rem;
+            font-weight: 700;
+            letter-spacing: -0.05em;
+            background: linear-gradient(to right, #60a5fa, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+        }}
+        
+        .meta-info {{
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            font-weight: 400;
+        }}
+        
+        .card {{
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }}
+        
+        .table-responsive {{
+            width: 100%;
+            overflow-x: auto;
+        }}
+        
+        table {{
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9375rem;
+            text-align: left;
+        }}
+        
+        th {{
+            background-color: var(--header-bg);
+            color: var(--text-primary);
+            font-weight: 600;
+            padding: 1rem 1.25rem;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            border-bottom: 2px solid var(--border-color);
+        }}
+        
+        th.num, td.num {{
+            text-align: right;
+        }}
+        
+        th.center, td.center {{
+            text-align: center;
+        }}
+        
+        td {{
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid var(--border-color);
+            color: var(--text-primary);
+            transition: all 0.2s ease;
+        }}
+        
+        tr:last-child td {{
+            border-bottom: none;
+        }}
+        
+        tr {{
+            transition: background-color 0.2s ease;
+        }}
+        
+        tr:hover {{
+            background-color: var(--row-hover);
+        }}
+        
+        /* Highlight row when trend is true */
+        tr.trend-highlight {{
+            background-color: var(--highlight-bg);
+        }}
+        
+        tr.trend-highlight td {{
+            border-bottom: 1px solid var(--highlight-border);
+        }}
+        
+        .stock-link {{
+            color: var(--accent-blue);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.2s ease;
+        }}
+        
+        .stock-link:hover {{
+            color: #60a5fa;
+            text-decoration: underline;
+        }}
+        
+        .ticker-code {{
+            font-family: monospace;
+            font-size: 0.8rem;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 0.15rem 0.35rem;
+            border-radius: 4px;
+            color: var(--text-secondary);
+        }}
+        
+        .badge {{
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.25rem 0.75rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border-radius: 9999px;
+        }}
+        
+        .badge-green {{
+            background-color: rgba(16, 185, 129, 0.15);
+            color: var(--accent-green);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }}
+        
+        .badge-gray {{
+            background-color: rgba(148, 163, 184, 0.1);
+            color: var(--text-secondary);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }}
+        
+        .val-up {{
+            color: var(--accent-green);
+            font-weight: 500;
+        }}
+        
+        .val-down {{
+            color: var(--accent-red);
+            opacity: 0.85;
+        }}
+        
+        .val-neutral {{
+            color: var(--text-secondary);
+        }}
+        
+        @keyframes fadeIn {{
+            from {{
+                opacity: 0;
+                transform: translateY(10px);
+            }}
+            to {{
+                opacity: 1;
+                transform: translateY(0);
+            }}
+        }}
+        
+        /* Responsive tweaks */
+        @media (max-width: 768px) {{
+            body {{
+                padding: 1rem 0.5rem;
+            }}
+            
+            h1 {{
+                font-size: 1.75rem;
+            }}
+            
+            td, th {{
+                padding: 0.75rem 0.5rem;
+                font-size: 0.85rem;
+            }}
+        }}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>{market} RS 지표 분석 보고서</h1>
+            <div class="meta-info">생성 일시: {generation_time} | 기준 지수: {index_ticker}</div>
+        </header>
+        
+        <div class="card">
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="center">순위</th>
+                            <th>종목코드</th>
+                            <th>종목명</th>
+                            <th class="num">현재가</th>
+                            <th class="num">1주 RS</th>
+                            <th class="num">1M RS</th>
+                            <th class="num">3M RS</th>
+                            <th class="num">6M RS</th>
+                            <th class="num">12M RS (기준 정렬)</th>
+                            <th class="num">Mansfield RS (250)</th>
+                            <th class="center">추세</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows_html}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+"""
+        # HTML 파일 저장
+        date_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+        file_path = f"rs_analysis_{market}_{date_str}.html"
+        
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write(html_content)
+            
+        print(f"\n[{market}] RS 분석 리포트 완료: {file_path}")
+        return os.path.abspath(file_path)
+
         
 
     def save_trend_stock_candidates_to_csv(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]):
@@ -2267,11 +2717,11 @@ class MarketTrend:
                 await send_document_func(self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers))
                 print("외국인 누적 순매수 상위 종목 확인 완료.\n")
             elif option == '18':
-                print("TODO: KOSPI 200 종목 RS 지표 분석 시작...")
+                print("KOSPI 200 종목 RS 지표 분석 시작...")
                 file_path = self.calculate_rs_index(kospi_tickers, "KOSPI200")
                 if file_path:
                     await send_document_func(file_path)
-                print("TODO: KOSDAQ 150 종목 RS 지표 분석 시작...")
+                print("KOSDAQ 150 종목 RS 지표 분석 시작...")
                 file_path = self.calculate_rs_index(kosdaq_tickers, "KOSDAQ150")
                 if file_path:
                     await send_document_func(file_path)
