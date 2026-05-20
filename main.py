@@ -5,7 +5,7 @@ import sys_trading.ls_security_openapi as ls_api
 from db.stock_db import StockDB
 from screener.stock_screener import StockScreener
 from quant.market_trend import MarketTrend
-from telegram import Bot
+from sys_trading.telegram_notifier import TelegramNotifier
 import json
 from datetime import datetime, timedelta
 from time import sleep
@@ -25,23 +25,16 @@ class JjalJjalE:
         config = configparser.ConfigParser()
         config.read('config.ini', encoding='utf-8')
         t_bot_token = config['telegram']['T_BOT_TOKEN']
-        self.t_chat_id = config['telegram']['T_CHAT_ID']
+        t_chat_id = config['telegram']['T_CHAT_ID']
 
         self.ls_openapi = ls_api.LSSecurityOpenAPI()
         
-        # Telegram Bot 초기화 (timeout 설정 포함)
-        from telegram.request import HTTPXRequest
-        request = HTTPXRequest(
-            connection_pool_size=8,
-            read_timeout=30,
-            write_timeout=30,
-            connect_timeout=30
-        )
-        self.t_bot = Bot(token=t_bot_token, request=request)
+        # Telegram Notifier 초기화
+        self.notifier = TelegramNotifier(token=t_bot_token, chat_id=t_chat_id)
         self.screener = StockScreener()
         self.kospi_tickers = self.screener.get_kospi200_tickers()
-        #self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
-        self.kosdaq_tickers = self.screener.get_kosdaq_over_400B_ticker()
+        self.kosdaq_tickers = self.screener.get_kosdaq150_tickers()
+        #self.kosdaq_tickers = self.screener.get_kosdaq_over_400B_ticker()
         self.etf_tickers = self.screener.get_etf_all_tickers()
         self.all_tickers = self.kosdaq_tickers + self.kospi_tickers + self.etf_tickers
         self.amount_per_stock = 2000000 # 종목당 투자 금액
@@ -94,16 +87,16 @@ class JjalJjalE:
         await market_trend.display_market_trend_menu(
             self.kospi_tickers,
             self.kosdaq_tickers,
-            self._send_telegram_message,
-            self._send_telegram_image,
-            self._send_telegram_document)
+            self.notifier.send_message,
+            self.notifier.send_image,
+            self.notifier.send_document)
 
 
     async def evaluate_bullish_alignment(self):
         """KOSPI 200 및 KOSDAQ 150 추세 평가 및 리포트 전송"""
         market_trend = MarketTrend(self.ls_openapi)
         report_path = market_trend.evaluate_bullish_alignment(self.kospi_tickers, self.kosdaq_tickers)
-        await self._send_telegram_document(report_path)
+        await self.notifier.send_document(report_path)
 
 
     async def check_all_market_trends(self):
@@ -111,9 +104,9 @@ class JjalJjalE:
         await market_trend.check_all_market_trends(
             self.kospi_tickers,
             self.kosdaq_tickers,
-            self._send_telegram_image,
-            self._send_telegram_message,
-            self._send_telegram_document)
+            self.notifier.send_image,
+            self.notifier.send_message,
+            self.notifier.send_document)
 
 
     async def execute_strategy(self):
@@ -123,7 +116,25 @@ class JjalJjalE:
             print(f"{func_name} 마감 시간입니다. 종료합니다.")
             return
 
-        # ── config.ini 에서 strategy1 설정 로드 ──────────────────────────────
+        # 1. 전략 초기화
+        strategy = self._initialize_strategy(func_name)
+        if not strategy:
+            return
+
+        # 2. 개장 전 데이터 로딩 및 DB 동기화
+        stock_df, sel_tickers = await self._prepare_premarket_data(strategy, func_name)
+
+        # 3. 9시 개장 대기
+        self._wait_for_market_open(func_name)
+
+        # 4. 장중 매매 루프 실행
+        holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks = await self._run_trading_loop(strategy, stock_df, sel_tickers, func_name)
+
+        # 5. 장 마감 후 처리
+        await self._run_post_market_processing(holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks, func_name)
+
+    def _initialize_strategy(self, func_name: str) -> Strategy1:
+        """1단계: config.ini 에서 설정을 분석하고 팩토리 패턴을 사용해 전략 객체 생성"""
         config = configparser.ConfigParser()
         config.read('config.ini', encoding='utf-8')
         strategy_config = {
@@ -132,7 +143,6 @@ class JjalJjalE:
             'max_num_buy_stocks':    int(config['strategy1']['max_num_buy_stocks']),
         }
 
-        # ── 팩토리 패턴으로 전략 객체 생성 ──────────────────────────────────
         strategy: Strategy1 = create_strategy(
             name='strategy1',
             config=strategy_config,
@@ -140,17 +150,18 @@ class JjalJjalE:
             screener=self.screener,
             logger=self.logger,
         )
+        return strategy
 
+    async def _prepare_premarket_data(self, strategy: Strategy1, func_name: str) -> Tuple[pd.DataFrame, List[str]]:
+        """2단계: 개장 전 데이터를 준비하고 DB의 주가 일봉을 동기화"""
         await self._print_logger_telegram(f"{func_name} Start! "
             f"[최대 종목 수: {strategy.max_num_buy_stocks}, "
             f"종목당 투자금액: {strategy.amount_per_stock:,}원]")
 
-        # ── 후보 종목 리스트 로드 ─────────────────────────────────────────────
         sel_tickers_and_names = self.screener.get_trend_stock_candidates(strategy.candidated_stock_list_file)
         sel_tickers_and_names = [list(t) for t in set(tuple(i) for i in sel_tickers_and_names)]
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
-        # ── 8시까지 대기 후 전일 주가 데이터 로드 ────────────────────────────
         while datetime.now().hour < 8:
             sleep(60)
         self.ls_openapi = ls_api.LSSecurityOpenAPI()  # 매매 시작 전 토큰 재발급
@@ -171,24 +182,24 @@ class JjalJjalE:
                 stock_df   = db.convert_db_data_to_df(stock_data)
                 await self._print_logger_telegram(f"{func_name} 주가 데이터 업데이트 완료")
         db.close()
+        return stock_df, sel_tickers
 
-        # ── 시간 조건 헬퍼 ───────────────────────────────────────────────────
-        def __is_sell_time__() -> bool:
-            now = datetime.now()
-            # 오후 3시까지 매도
-            return now.hour < 15
-
-        def __is_buy_time__() -> bool:
-            now = datetime.now()
-            # 오후 3시부터 매수 시작
-            return now.hour >= 15 and now.minute >= 00
-
-        # ── 9시까지 대기 ─────────────────────────────────────────────────────
+    def _wait_for_market_open(self, func_name: str):
+        """3단계: 9시 개장 시점까지 대기 제어"""
         while datetime.now().hour < 9:
             self._print_logger(f"{func_name} 9시까지 대기")
             sleep(60)
 
-        # ── 매매 상태 변수 초기화 ─────────────────────────────────────────────
+    async def _run_trading_loop(self, strategy: Strategy1, stock_df: pd.DataFrame, sel_tickers: List[str], func_name: str) -> Tuple[dict, float, int, int, int]:
+        """4단계: 9:00 ~ 15:20 장중 매매 루프 실행 (매도/매수 위임)"""
+        def __is_sell_time__() -> bool:
+            now = datetime.now()
+            return now.hour < 15
+
+        def __is_buy_time__() -> bool:
+            now = datetime.now()
+            return now.hour >= 15 and now.minute >= 00
+
         holdings = self.ls_openapi.get_holding_stocks()
         if not holdings:
             await self._print_logger_telegram(f"{func_name} 보유 종목이 없습니다.")
@@ -202,13 +213,11 @@ class JjalJjalE:
 
         await self._print_logger_telegram(f"{func_name} 트레이딩 시작!!")
 
-        # ── 메인 트레이딩 루프 ────────────────────────────────────────────────
         while True:
             if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute > 20):
                 await self._print_logger_telegram(f"{func_name} 트레이딩 종료!!")
                 break
 
-            # ── 매도 시간대 (장중 ~ 14:59): Strategy 객체에 위임 ──────────────
             if __is_sell_time__():
                 profit_amount, sell_cnt, profit_cnt = strategy.execute_sell(
                     holdings, stock_df,
@@ -219,7 +228,6 @@ class JjalJjalE:
                 num_sell_stocks           += sell_cnt
                 num_profit_stocks         += profit_cnt
 
-            # ── 매수 시간대 (15:00~): 보유 종목 갱신 후 Strategy 객체에 위임 ──
             if __is_buy_time__():
                 if not is_update_holdings_at_buy_time:
                     holdings = self.ls_openapi.get_holding_stocks()
@@ -232,28 +240,28 @@ class JjalJjalE:
                     self._print_logger_telegram,
                 )
                 num_buy_stocks += bought_cnt
-                # 매수 후 보유 종목 갱신
                 holdings = self.ls_openapi.get_holding_stocks()
 
-            # ── 매시 정각 Heartbeat ───────────────────────────────────────────
             now = datetime.now()
             if now.minute == 0 and 1 <= now.second <= 2:
                 holdings = self.ls_openapi.get_holding_stocks()
                 await self._print_logger_telegram(
                     f"💖 Heartbeat {now.strftime('%Y-%m-%d %H:%M:%S')}")
 
-            # ── 14시~14시10분: 거래량 급등 리포트 전송 ───────────────────────
             if not sent_current_high_volume_stock_list and \
                datetime.now().hour == 14 and datetime.now().minute < 10:
                 sent_current_high_volume_stock_list = True
                 market_trend = MarketTrend(self.ls_openapi)
                 report_path  = market_trend.generate_high_volume_report(
                     self.kospi_tickers, self.kosdaq_tickers)
-                await self._send_telegram_document(report_path)
+                await self.notifier.send_document(report_path)
 
             sleep(1)
 
-        # ── 트레이딩 종료 후 처리 ─────────────────────────────────────────────
+        return holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks
+
+    async def _run_post_market_processing(self, holdings: dict, daily_total_profit_amount: float, num_sell_stocks: int, num_profit_stocks: int, num_buy_stocks: int, func_name: str):
+        """5단계: 장 마감 후 수익 통계 저장 및 리포터/후보종목 갱신 가동"""
         await self._print_logger_telegram(
             f"{func_name} 오늘 수익금: {daily_total_profit_amount:,.0f}원")
 
@@ -266,7 +274,7 @@ class JjalJjalE:
             for ticker, details in holdings.items():
                 url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
                 tele_msg += f"{details['name']} {url}\n"
-            await self._send_telegram_message(tele_msg)
+            await self.notifier.send_message(tele_msg)
 
         while datetime.now().hour < 16:
             sleep(600)
@@ -321,117 +329,6 @@ class JjalJjalE:
         print(df[['close', 'open', 'high', 'low', 'volume', 'diff', 'sign']])
 
 
-    ######################################################
-    # Private Methods
-    ######################################################
-
-    async def _send_telegram_message(self, message: str):
-        """텔레그램 메시지 전송 (재시도 로직 및 긴 메시지 분할 포함)"""
-        max_length = 4090
-        messages = []
-
-        if len(message) > max_length:
-            for i in range(0, len(message), max_length):
-                messages.append(message[i:i + max_length])
-        else:
-            messages.append(message)
-
-        for msg in messages:
-            max_retries = 3
-            for attempt in range(max_retries):
-                try:
-                    await self.t_bot.send_message(
-                        chat_id=self.t_chat_id, 
-                        text=msg,
-                        read_timeout=30,
-                        write_timeout=30,
-                        connect_timeout=30
-                    )
-                    break 
-                except Exception as e:
-                    if attempt < max_retries - 1:
-                        print(f"메시지 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
-                        await asyncio.sleep(2 ** attempt)  # 지수 백오프
-                    else:
-                        print(f"메시지 전송 최종 실패: {str(e)}")
-                        return
-
-    async def _send_telegram_image(self, image_path: str):
-        """텔레그램 이미지 전송 (재시도 로직 및 최적화 포함)"""
-        import os
-        
-        if not os.path.exists(image_path):
-            print(f"이미지 파일이 존재하지 않습니다: {image_path}")
-            return
-            
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                # 파일 크기 확인
-                file_size = os.path.getsize(image_path)
-                print(f"이미지 전송 시도 {attempt + 1}/{max_retries}: {image_path} ({file_size/1024:.1f}KB)")
-                
-                # 큰 파일의 경우 더 긴 timeout 설정
-                timeout_seconds = 60 if file_size > 1024*1024 else 30  # 1MB 이상이면 60초
-                
-                with open(image_path, 'rb') as photo_file:
-                    await self.t_bot.send_photo(
-                        chat_id=self.t_chat_id, 
-                        photo=photo_file,
-                        read_timeout=timeout_seconds,
-                        write_timeout=timeout_seconds,
-                        connect_timeout=30
-                    )
-                print(f"✅ 이미지 전송 성공: {image_path}")
-                return
-                
-            except Exception as e:
-                if attempt < max_retries - 1:
-                    wait_time = 2 ** attempt  # 지수 백오프: 2초, 4초, 8초
-                    print(f"❌ 이미지 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
-                    print(f"⏳ {wait_time}초 후 재시도...")
-                    await asyncio.sleep(wait_time)
-                else:
-                    print(f"💥 이미지 전송 최종 실패: {str(e)}")
-                    # 최종 실패 시에도 프로그램 중단하지 않음
-                    return
-
-    async def _send_telegram_document(self, file_path: str):
-        """텔레그램 파일 전송"""
-        import os
-        
-        if not os.path.exists(file_path):
-            print(f"파일이 존재하지 않습니다: {file_path}")
-            return
-            
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                file_size = os.path.getsize(file_path)
-                print(f"파일 전송 시도 {attempt + 1}/{max_retries}: {file_path} ({file_size/1024:.1f}KB)")
-                
-                timeout_seconds = 60 if file_size > 1024*1024 else 30
-                
-                with open(file_path, 'rb') as doc_file:
-                    await self.t_bot.send_document(
-                        chat_id=self.t_chat_id, 
-                        document=doc_file,
-                        read_timeout=timeout_seconds,
-                        write_timeout=timeout_seconds,
-                        connect_timeout=30
-                    )
-                print(f"✅ 파일 전송 성공: {file_path}")
-                return
-            except Exception as e:
-                if attempt < max_retries - 1:
-                    wait_time = 2 ** attempt
-                    print(f"❌ 파일 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
-                    await asyncio.sleep(wait_time)
-                else:
-                    print(f"💥 파일 전송 최종 실패: {str(e)}")
-                    return
-
-
     def _execute_sell(self, ticker: str, holdings: dict) -> tuple:
         """
         종목 매도
@@ -443,25 +340,20 @@ class JjalJjalE:
         """
         func_name = inspect.currentframe().f_code.co_name
         print(f"{func_name} {ticker} {holdings[ticker]['name']} {holdings[ticker]['price']}원, {holdings[ticker]['quantity']}주 매도")
-        sell_result = self.ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
-        if not sell_result:
-            print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_result}")
-            self.logger.error("%s %s sell_result is invalid: %s", func_name, ticker, sell_result)
+        sell_order_status = self.ls_openapi.order_stock_sync(
+            ticker=ticker,
+            name=holdings[ticker]['name'],
+            price=holdings[ticker]['price'],
+            quantity=holdings[ticker]['quantity'],
+            bns_tp_code="1",
+            ordprc_ptn_code="03"
+        )
+        if not sell_order_status:
+            print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_order_status}")
+            self.logger.error("%s %s sell_result is invalid: %s", func_name, ticker, sell_order_status)
             # 매도 실패 시 보유 종목 정보 업데이트
             holdings = self.ls_openapi.get_holding_stocks()
             return None
-        print(f"{func_name} {ticker} sell order: {sell_result}")
-        self.logger.info("%s %s sell order: %s", func_name, ticker, sell_result)
-
-        # 2초마다 매도가 체결되었는지 확인하고, 체결되면 holdings에서 삭제
-        sell_order_status = None
-        while True:
-            sleep(2)
-            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="1", sortgb="1", ord_no="")
-            print(f"{func_name} {ticker} check sell order status: {sell_order_status}")
-            self.logger.info("%s %s check sell order status: %s", func_name, ticker, sell_order_status)
-            if 'ordrem' in sell_order_status and sell_order_status['ordrem'] == 0:
-                break
 
         sell_quantity = sell_order_status['cheqty']
         sell_price = sell_order_status['cheprice']
@@ -476,45 +368,6 @@ class JjalJjalE:
         self.logger.info("%s SELL %s %s 수익금: %.0f원 수익률: %.1f%% 보유종목 수: %d", 
                         func_name, ticker, name, profit_amount, profit_rate, len(holdings))
         return profit_amount, profit_rate
-
-    def _execute_buy(self, ticker: str, name: str, curr_price: float) -> bool:
-        """
-        매수 로직을 처리하는 메서드
-        Args:
-            ticker (str): 주식 티커
-            name (str): 주식 이름
-            curr_price (float): 현재 주가
-            holdings (dict): 보유 주식 정보
-        """
-        func_name = inspect.currentframe().f_code.co_name
-
-        # self.amount_per_stock 보다 curr_price가 크면 1주만 매수
-        if curr_price > self.amount_per_stock:
-            quantity = 1
-        else:
-            quantity = int(self.amount_per_stock / curr_price)
-        # ls_openapi로 매수 체결을 요청
-        buy_result = self.ls_openapi.order_stock(ticker, curr_price, quantity, "2", "03")
-        if not buy_result:
-            print(f"{func_name} ERROR {ticker} {name} buy_result is invalid: {buy_result}")
-            self.logger.error(f"{func_name} {ticker} {name} buy_result is invalid: {buy_result}")
-            return False
-
-        print(f"{func_name} {ticker} {name} buy_result: {buy_result}")
-        self.logger.info(f"{func_name} {ticker} {name} buy_result: {buy_result}")
-
-        # 2초마다 매수가 체결되었는지 확인하고, 체결되면 holdings에 추가
-        while True:
-            sleep(1)
-            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="2", sortgb="1",
-                                                                  ord_no=buy_result['ord_no'])
-            print(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
-            self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
-            sleep(1)
-            if buy_order_status['ordrem'] == 0:
-                break
-
-        return True
 
 
     def _update_ticker_daily_data(self, ticker: str, name: str, ticker_daily_data: pd.DataFrame):
@@ -558,7 +411,7 @@ class JjalJjalE:
     async def _print_logger_telegram(self, message: str):
         print(message)
         self.logger.info(message)
-        await self._send_telegram_message(message)
+        await self.notifier.send_message(message)
 
     def _print_logger(self, message: str):
         print(message)

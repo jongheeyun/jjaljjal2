@@ -50,23 +50,18 @@ class BaseStrategy:
 
     def _execute_sell_order(self, ticker: str, holdings: dict, func_name: str) -> tuple:
         print(f"{func_name} {ticker} {holdings[ticker]['name']} {holdings[ticker]['price']}원, {holdings[ticker]['quantity']}주 매도")
-        sell_result = self.ls_openapi.order_stock(ticker, holdings[ticker]['price'], holdings[ticker]['quantity'], "1", "03")
-        if not sell_result:
-            print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_result}")
-            self.logger.error("%s %s sell_result is invalid: %s", func_name, ticker, sell_result)
+        sell_order_status = self.ls_openapi.order_stock_sync(
+            ticker=ticker,
+            name=holdings[ticker]['name'],
+            price=holdings[ticker]['price'],
+            quantity=holdings[ticker]['quantity'],
+            bns_tp_code="1",
+            ordprc_ptn_code="03"
+        )
+        if not sell_order_status:
+            print(f"{func_name} ERROR {ticker} sell_result is invalid: {sell_order_status}")
+            self.logger.error("%s %s sell_result is invalid: %s", func_name, ticker, sell_order_status)
             return None
-        print(f"{func_name} {ticker} sell order: {sell_result}")
-        self.logger.info("%s %s sell order: %s", func_name, ticker, sell_result)
-
-        # 2초마다 매도가 체결되었는지 확인
-        sell_order_status = None
-        while True:
-            sleep(2)
-            sell_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="1", sortgb="1", ord_no="")
-            print(f"{func_name} {ticker} check sell order status: {sell_order_status}")
-            self.logger.info("%s %s check sell order status: %s", func_name, ticker, sell_order_status)
-            if 'ordrem' in sell_order_status and sell_order_status['ordrem'] == 0:
-                break
 
         sell_quantity = sell_order_status['cheqty']
         sell_price = sell_order_status['cheprice']
@@ -83,24 +78,18 @@ class BaseStrategy:
         else:
             quantity = int(self.amount_per_stock / curr_price)
             
-        buy_result = self.ls_openapi.order_stock(ticker, curr_price, quantity, "2", "03")
-        if not buy_result:
-            print(f"{func_name} ERROR {ticker} {name} buy_result is invalid: {buy_result}")
-            self.logger.error(f"{func_name} {ticker} {name} buy_result is invalid: {buy_result}")
+        buy_order_status = self.ls_openapi.order_stock_sync(
+            ticker=ticker,
+            name=name,
+            price=curr_price,
+            quantity=quantity,
+            bns_tp_code="2",
+            ordprc_ptn_code="03"
+        )
+        if not buy_order_status:
+            print(f"{func_name} ERROR {ticker} {name} buy_result is invalid: {buy_order_status}")
+            self.logger.error(f"{func_name} {ticker} {name} buy_result is invalid: {buy_order_status}")
             return False
-
-        print(f"{func_name} {ticker} {name} buy_result: {buy_result}")
-        self.logger.info(f"{func_name} {ticker} {name} buy_result: {buy_result}")
-
-        while True:
-            sleep(1)
-            buy_order_status = self.ls_openapi.check_order_status(ticker, chegb="0", medosu="2", sortgb="1",
-                                                                  ord_no=buy_result['ord_no'])
-            print(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
-            self.logger.info(f"{func_name} {ticker} {name} check buy order status: {buy_order_status}")
-            sleep(1)
-            if buy_order_status['ordrem'] == 0:
-                break
 
         return True
 

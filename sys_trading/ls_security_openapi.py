@@ -172,6 +172,62 @@ class LSSecurityOpenAPI:
             print(f"{func_name} 현물주문에 실패했습니다.")
             return {}
 
+    def order_stock_sync(self, ticker: str, name: str, price: float, quantity: int, bns_tp_code: str, ordprc_ptn_code: str, paper_trading: bool = False) -> dict:
+        """
+        현물주문 및 체결 완료 대기 (Sync)
+        Args:
+            ticker (str): 종목코드
+            name (str): 종목명
+            price (float): 주문가
+            quantity (int): 주문수량
+            bns_tp_code (str): 매매구분 "1":매도, "2":매수
+            ordprc_ptn_code (str): 호가유형코드 "00":지정가, "03":시장가
+            paper_trading (bool): 모의투자 여부
+        Returns:
+            dict: 체결 완료된 주문의 최종 상태 (check_order_status 결과) 또는 빈 딕셔너리
+        """
+        func_name = inspect.currentframe().f_code.co_name
+        
+        # 1. 주문 실행
+        order_result = self.order_stock(
+            ticker=ticker,
+            price=price,
+            quantity=quantity,
+            bns_tp_code=bns_tp_code,
+            ordprc_ptn_code=ordprc_ptn_code,
+            paper_trading=paper_trading
+        )
+        if not order_result:
+            print(f"{func_name} ERROR {ticker} {name} order_result is invalid: {order_result}")
+            self.logger.error("%s %s %s order_result is invalid: %s", func_name, ticker, name, order_result)
+            return {}
+            
+        ord_no = order_result.get('ord_no', '')
+        print(f"{func_name} {ticker} {name} order placed: {order_result}")
+        self.logger.info("%s %s %s order placed: %s", func_name, ticker, name, order_result)
+        
+        # 2. 체결 대기 루프 (매도는 2초 간격, 매수는 1초 간격 + 1초 추가 sleep)
+        sleep_interval = 2 if bns_tp_code == "1" else 1
+        
+        while True:
+            time.sleep(sleep_interval)
+            order_status = self.check_order_status(
+                ticker=ticker,
+                chegb="0",
+                medosu=bns_tp_code,
+                sortgb="1",
+                ord_no=ord_no
+            )
+            print(f"{func_name} {ticker} {name} check order status: {order_status}")
+            self.logger.info("%s %s %s check order status: %s", func_name, ticker, name, order_status)
+            
+            if bns_tp_code == "2":
+                # 매수 로직의 sleep(1) 추가 복제
+                time.sleep(1)
+                
+            if 'ordrem' in order_status and order_status['ordrem'] == 0:
+                return order_status
+
     def get_holding_stocks(self) -> dict:
         """
         현물계좌 보유종목 조회

@@ -251,9 +251,9 @@ class MarketTrend:
         kosdaq_strong_buy_set = {t[0] for t in kosdaq_strong_buy_list}
 
         kospi_results = self._evaluate_ticker_group(kospi_tickers, kospi_return, kospi_strong_buy_set)
-        kospi_top_30 = kospi_results[:30]
+        kospi_top_15 = kospi_results[:15]
         kosdaq_results = self._evaluate_ticker_group(kosdaq_tickers, kosdaq_return, kosdaq_strong_buy_set)
-        kosdaq_top_30 = kosdaq_results[:30]
+        kosdaq_top_15 = kosdaq_results[:15]
 
         # Generate HTML
         html_content = """
@@ -279,9 +279,9 @@ class MarketTrend:
             <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
         """
         # KOSPI Table
-        html_content += self._generate_html_table("KOSPI 200 Top 30", kospi_top_30)
+        html_content += self._generate_html_table("KOSPI 200 Top 15", kospi_top_15)
         # KOSDAQ Table
-        html_content += self._generate_html_table("KOSDAQ 150 Top 30", kosdaq_top_30)
+        html_content += self._generate_html_table("KOSDAQ 150 Top 15", kosdaq_top_15)
 
         html_content += """
         </body>
