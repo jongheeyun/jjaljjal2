@@ -1959,9 +1959,9 @@ class MarketTrend:
             print("분석 가능한 종목이 없습니다.")
             return ""
             
-        # 12개월 RS를 기준으로 내림차순 정렬 (데이터가 없으면 뒤로 보냄)
+        # 1개월 RS를 기준으로 내림차순 정렬 (데이터가 없으면 뒤로 보냄)
         res_df = pd.DataFrame(rs_results)
-        res_df.sort_values(by='rs_12m', ascending=False, na_position='last', inplace=True)
+        res_df.sort_values(by='rs_1m', ascending=False, na_position='last', inplace=True)
         
         # 4. 프리미엄 HTML 행 생성
         rows_html = ""
@@ -1969,7 +1969,6 @@ class MarketTrend:
         for _, row in res_df.iterrows():
             ticker = row['ticker']
             name = row['name']
-            price = row['price']
             rs_1w = row['rs_1w']
             rs_1m = row['rs_1m']
             rs_3m = row['rs_3m']
@@ -2018,7 +2017,6 @@ class MarketTrend:
                             <td class='center'>{rank}</td>
                             <td><span class='ticker-code'>{ticker}</span></td>
                             <td><a href='{naver_url}' target='_blank' class='stock-link'>{name}</a></td>
-                            <td class='num'>{price:,.0f}원</td>
                             <td class='num'>{rs_1w_html}</td>
                             <td class='num'>{rs_1m_html}</td>
                             <td class='num'>{rs_3m_html}</td>
@@ -2226,6 +2224,31 @@ class MarketTrend:
             color: var(--text-secondary);
         }}
         
+        th.sortable {{
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.2s ease;
+        }}
+        
+        th.sortable:hover {{
+            background-color: rgba(255, 255, 255, 0.05);
+        }}
+        
+        .sort-indicator {{
+            margin-left: 4px;
+            font-size: 0.85em;
+            color: var(--text-secondary);
+            display: inline-block;
+        }}
+        
+        th.sorted-desc .sort-indicator {{
+            color: var(--accent-blue);
+        }}
+        
+        th.sorted-asc .sort-indicator {{
+            color: var(--accent-blue);
+        }}
+        
         @keyframes fadeIn {{
             from {{
                 opacity: 0;
@@ -2269,23 +2292,72 @@ class MarketTrend:
                             <th class="center">순위</th>
                             <th>종목코드</th>
                             <th>종목명</th>
-                            <th class="num">현재가</th>
-                            <th class="num">1주 RS</th>
-                            <th class="num">1M RS</th>
-                            <th class="num">3M RS</th>
-                            <th class="num">6M RS</th>
-                            <th class="num">12M RS (기준 정렬)</th>
-                            <th class="num">Mansfield RS (250)</th>
+                            <th class="num sortable" data-col="3">1주 RS <span class="sort-indicator">↕</span></th>
+                            <th class="num sortable sorted-desc" data-col="4">1M RS <span class="sort-indicator">↓</span></th>
+                            <th class="num sortable" data-col="5">3M RS <span class="sort-indicator">↕</span></th>
+                            <th class="num sortable" data-col="6">6M RS <span class="sort-indicator">↕</span></th>
+                            <th class="num sortable" data-col="7">12M RS <span class="sort-indicator">↕</span></th>
+                            <th class="num sortable" data-col="8">Mansfield RS (250) <span class="sort-indicator">↕</span></th>
                             <th class="center">추세</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="table-body">
                         {rows_html}
                     </tbody>
                 </table>
             </div>
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {{
+            const tableBody = document.getElementById('table-body');
+            const headers = document.querySelectorAll('th.sortable');
+            
+            headers.forEach(header => {{
+                header.addEventListener('click', () => {{
+                    const colIndex = parseInt(header.getAttribute('data-col'));
+                    const isDesc = header.classList.contains('sorted-desc');
+                    
+                    headers.forEach(h => {{
+                        h.classList.remove('sorted-asc', 'sorted-desc');
+                        h.querySelector('.sort-indicator').textContent = '↕';
+                    }});
+                    
+                    const newDirection = isDesc ? 'asc' : 'desc';
+                    header.classList.add(newDirection === 'desc' ? 'sorted-desc' : 'sorted-asc');
+                    header.querySelector('.sort-indicator').textContent = newDirection === 'desc' ? '↓' : '↑';
+                    
+                    const rows = Array.from(tableBody.querySelectorAll('tr'));
+                    
+                    rows.sort((a, b) => {{
+                        let aValText = a.cells[colIndex].textContent.trim();
+                        let bValText = b.cells[colIndex].textContent.trim();
+                        
+                        let aVal = aValText === '-' ? -Infinity : parseFloat(aValText.replace(/,/g, ''));
+                        let bVal = bValText === '-' ? -Infinity : parseFloat(bValText.replace(/,/g, ''));
+                        
+                        if (isNaN(aVal)) aVal = -Infinity;
+                        if (isNaN(bVal)) bVal = -Infinity;
+                        
+                        if (newDirection === 'desc') {{
+                            return bVal - aVal;
+                        }} else {{
+                            if (aVal === -Infinity && bVal !== -Infinity) return 1;
+                            if (bVal === -Infinity && aVal !== -Infinity) return -1;
+                            return aVal - bVal;
+                        }}
+                    }});
+                    
+                    let rank = 1;
+                    rows.forEach(row => {{
+                        tableBody.appendChild(row);
+                        row.cells[0].textContent = rank++;
+                    }});
+                }});
+            }});
+        }});
+    </script>
 </body>
 </html>
 """
