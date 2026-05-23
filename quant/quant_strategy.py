@@ -157,7 +157,7 @@ class QuantStrategy:
             macd_osc_trend = True
 
         # Stochastic Slow에 과매수 이고 매수 신호 발생
-        stoch_slow = self._cal_stochastic_slow(14, 5, 3, data)
+        stoch_slow = self._cal_stochastic_slow(20, 5, 3, data)
         if stoch_slow.empty:
             return "NONE"
         stoch_slow_trend = False
@@ -241,7 +241,7 @@ class QuantStrategy:
             reason = "7% 급락"
         else:
             # 주봉 데이터 기준으로 Stochastic Slow에 매도 신호 발생
-            stoch_slow = self._cal_stochastic_slow(14, 5, 3, self.weekly_data)
+            stoch_slow = self._cal_stochastic_slow(20, 5, 3, self.weekly_data)
             if not stoch_slow.empty and stoch_slow["Stoch_Signal"].iloc[-1] == "SELL":
                 sell_signal = True
                 print(f"{func_name} {ticker} {name} 주봉 Stochastic Slow 매도 신호")
@@ -502,7 +502,7 @@ class QuantStrategy:
         Returns:
             bool: 발생했으면 True
         """
-        stoch_slow = self._cal_stochastic_slow(14, 5, 3)
+        stoch_slow = self._cal_stochastic_slow(20, 5, 3)
         if stoch_slow.empty or len(stoch_slow) < 5:
              return False
         
