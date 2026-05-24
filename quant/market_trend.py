@@ -2825,46 +2825,86 @@ class MarketTrend:
                                      send_image_func: Callable[[str], asyncio.Future],
                                      send_message_func: Callable[[str], asyncio.Future],
                                      send_document_func: Callable[[str], asyncio.Future]):
+        sent_files = []
+
         print("고거래량 종목 확인 중...\n")
-        await send_document_func(self.generate_high_volume_report(kospi_tickers, kosdaq_tickers))
+        file1 = self.generate_high_volume_report(kospi_tickers, kosdaq_tickers)
+        if file1:
+            sent_files.append(file1)
+            await send_document_func(file1)
         await asyncio.sleep(1)
 
         print("오늘 52주 신고가 종목 확인 중...\n")
-        await send_document_func(self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers))
+        file2 = self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers)
+        if file2:
+            sent_files.append(file2)
+            await send_document_func(file2)
         await asyncio.sleep(1)
 
         print("60주 이동 평균선 돌파 종목 확인 중...\n")
-        await send_document_func(self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers))
+        file3 = self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers)
+        if file3:
+            sent_files.append(file3)
+            await send_document_func(file3)
         await asyncio.sleep(1)
 
         print("일봉 이평선 정배열 종목 확인 중...\n")
-        await send_document_func(self.generate_daily_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
+        file4 = self.generate_daily_bullish_alignment_report(kospi_tickers, kosdaq_tickers)
+        if file4:
+            sent_files.append(file4)
+            await send_document_func(file4)
         await asyncio.sleep(1)
 
         print("주봉 이평선 정배열 종목 확인 중...\n")
-        await send_document_func(self.generate_weekly_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
+        file5 = self.generate_weekly_bullish_alignment_report(kospi_tickers, kosdaq_tickers)
+        if file5:
+            sent_files.append(file5)
+            await send_document_func(file5)
         await asyncio.sleep(1)
 
         print("ETF 수익률 분석 중...\n")
-        await send_document_func(self.generate_etf_profit_report())
+        file6 = self.generate_etf_profit_report()
+        if file6:
+            sent_files.append(file6)
+            await send_document_func(file6)
         await asyncio.sleep(1)
 
         print("외국인/기관 연속 순매수 종목 확인 중...\n")
-        await send_document_func(self.generate_consecutive_buy_report(5, kospi_tickers, kosdaq_tickers))
+        file7 = self.generate_consecutive_buy_report(5, kospi_tickers, kosdaq_tickers)
+        if file7:
+            sent_files.append(file7)
+            await send_document_func(file7)
         await asyncio.sleep(1)
 
         print("외국인 누적 순매수 상위 종목 확인 중...\n")
-        await send_document_func(self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers))
+        file8 = self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers)
+        if file8:
+            sent_files.append(file8)
+            await send_document_func(file8)
         await asyncio.sleep(1)
 
         print("전략3 후보 종목 확인 중...\n")
-        await send_document_func(self.generate_strategy3_candidates_report(kospi_tickers + kosdaq_tickers))
+        file9 = self.generate_strategy3_candidates_report(kospi_tickers + kosdaq_tickers)
+        if file9:
+            sent_files.append(file9)
+            await send_document_func(file9)
         await asyncio.sleep(1)
 
         print("KOSPI/KOSDAQ 종목별 점수화 보고서 생성 중...\n")
         html_report = self.evaluate_bullish_alignment(kospi_tickers, kosdaq_tickers)
-        await send_document_func(html_report)
+        if html_report:
+            sent_files.append(html_report)
+            await send_document_func(html_report)
         await asyncio.sleep(1)
+
+        # 텔레그램으로 전송한 html 파일들을 모두 삭제 한다.
+        for file_path in sent_files:
+            try:
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+                    print(f"임시 파일 삭제 완료: {file_path}")
+            except Exception as e:
+                print(f"파일 삭제 오류 ({file_path}): {str(e)}")
 
 
     def find_60w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
