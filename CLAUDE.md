@@ -62,15 +62,18 @@ install_windows.ps1
 
 ### Core System Structure
 ```
-main.py                    # Entry point with interactive menu
+main.py                    # Entry point with interactive menu (Options 11 & 12 integrated)
 ├── JjalJjalE             # Main trading orchestrator class
+├── run_screener.py        # Cup with Handle real-time screener standalone script
+├── run_backtest_screener.py # Screener performance backtest standalone script
 ├── db/                   # SQLite database layer
 │   ├── stock_db.py       # Stock data storage/retrieval
 │   ├── stock_finance_info.py
 │   └── stock_market_info.py
 ├── quant/                # Trading strategies and analysis
-│   ├── quant_strategy.py  # Strategy1/Strategy2 implementations
-│   ├── quant_backtesting.py
+│   ├── quant_strategy.py  # Strategy1/Strategy2 & Cup-with-Handle screener
+│   ├── quant_backtesting.py # Auto-trading strategy backtester
+│   ├── screener_backtesting.py # Modular screener performance backtester
 │   └── market_trend.py    # Market analysis and visualization
 ├── screener/             # Stock filtering and selection
 │   └── stock_screener.py  # KOSPI200/KOSDAQ150 screening
@@ -106,6 +109,11 @@ main.py                    # Entry point with interactive menu
 - Generates trend visualizations (PBR, foreign buying, credit trends)
 - Creates PNG charts sent via Telegram
 - Monitors market-wide indicators
+
+**ScreenerBacktester** (quant/screener_backtesting.py): Extensible Screener Backtester
+- Decoupled from strategy logic using Strategy Injection pattern.
+- Simulates historical screening dates and tracks forward returns (5d, 20d, 60d) via SQLite DB.
+- Caps downside with -7% stop-loss, leaves upside uncapped, and computes wins as return >= 21%.
 
 ### Data Flow
 1. **Data Collection**: LSSecurityOpenAPI fetches OHLCV → StockDB stores
@@ -153,10 +161,28 @@ python test_6month_avg.py  # Moving average test
 - Database queries: Use StockDB methods in isolation
 
 ### Backtesting
+
+**1. Auto-trading Strategy Backtest**
 ```python
 from quant.quant_backtesting import QuantBacktesting
 backtester = QuantBacktesting("20240101", "20241231", "strategy1")
 backtester.run()
+```
+
+**2. Screener Performance Backtest**
+```python
+from quant.screener_backtesting import ScreenerBacktester
+backtester = ScreenerBacktester(
+    start_date="20251001",
+    end_date="20251231",
+    strategy_name="새로운 컵앤핸들 전략",
+    candidate_check_func_name="is_new_strategy_candidate"
+)
+backtester.run_backtest(step_days=5)
+```
+Or via terminal script:
+```bash
+python run_backtest_screener.py --start 20251001 --end 20251231 --step 5
 ```
 
 ## Dependencies

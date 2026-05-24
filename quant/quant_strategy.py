@@ -524,6 +524,43 @@ class QuantStrategy:
         # 3일 연속 상승: [0] < [1] < [2] (즉, 2일전 < 1일전 < 오늘)
         return (recent_osc.iloc[0] < recent_osc.iloc[1]) and (recent_osc.iloc[1] < recent_osc.iloc[2])
 
+    def is_new_strategy_candidate(self, data: pd.DataFrame = None) -> bool:
+        """
+        새로운 투자 전략의 4가지 조건을 모두 만족하는지 여부를 판단
+        1. 최근 5거래일 평균 거래량 대비 당일 거래량이 50% 이상 증가
+        2. 컵 앤 핸들(Cup with Handle) 패턴에 속하는 경우
+        3. 당일 또는 최근 5거래일 이내에 Stochastic Slow 매수 신호가 발생한 경우
+        4. 현재가가 60일 이동평균선 위에 있는 경우
+        """
+        df = self.daily_data if data is None else data
+        
+        if df is None or len(df) < 60:
+            return False
+            
+        # 1. 거래량 조건 (50% 이상 증가)
+        if not self._check_screener_volume(df):
+            return False
+            
+        # 4. 60일 이평선 위에 있는지 체크
+        if not self._is_price_above_60ma(df):
+            return False
+            
+        # 3. 스토캐스틱 슬로우 매수 신호 체크 (최근 5일 이내)
+        stoch_slow = self._cal_stochastic_slow(20, 5, 3, df)
+        if stoch_slow.empty or len(stoch_slow) < 5:
+            stoch_buy = False
+        else:
+            recent_signals = stoch_slow['Stoch_Signal'].iloc[-5:]
+            stoch_buy = "BUY" in recent_signals.values
+        if not stoch_buy:
+            return False
+            
+        # 2. 컵 앤 핸들 패턴 체크
+        if not self._is_cup_with_handle(df):
+            return False
+            
+        return True
+
 
     ##########################################################
     # internal methods
@@ -539,6 +576,107 @@ class QuantStrategy:
         close = self.kospi_data["close"].iloc[-1]  # 오늘 KOSPI 종가
         daily_5ma = self.kospi_data["close"].rolling(window=5).mean().iloc[-1]  # KOSPI 5일 이동평균
         return close > daily_5ma
+
+    def _check_screener_volume(self, df: pd.DataFrame) -> bool:
+        """
+        최근 5거래일 평균 거래량 대비 당일 거래량이 50% 이상 증가했는지 확인
+        """
+        if len(df) < 6:
+            return False
+        curr_volume = df.iloc[-1]['volume']
+        # 어제부터 최근 5거래일 평균 거래량 (오늘 제외: iloc[-6:-1])
+        avg_volume_5d = df.iloc[-6:-1]['volume'].mean()
+        if pd.isna(avg_volume_5d) or avg_volume_5d == 0:
+            return False
+        return curr_volume >= avg_volume_5d * 1.5
+
+    def _is_price_above_60ma(self, df: pd.DataFrame) -> bool:
+        """
+        현재가가 60일 이동평균선 위에 있는지 확인
+        """
+        if len(df) < 60:
+            return False
+        curr_price = df.iloc[-1]['close']
+        ma60 = df['close'].rolling(window=60).mean().iloc[-1]
+        if pd.isna(ma60):
+            return False
+        return curr_price > ma60
+
+    def _is_cup_with_handle(self, df: pd.DataFrame) -> bool:
+        """
+        주어진 종목 데이터가 컵 앤 핸들(Cup with Handle) 패턴에 해당하는지 판별
+        """
+        # 컵 앤 핸들을 판별하려면 최소 60일 이상의 충분한 데이터 필요
+        if len(df) < 60:
+            return False
+            
+        # 최근 120일(또는 전체 데이터 길이) 범위 내에서 분석
+        window_size = min(120, len(df))
+        df_window = df.iloc[-window_size:].copy()
+        prices = df_window['close'].values
+        
+        # 1. 왼쪽 고점(Left Peak) 찾기: 전체 창의 앞쪽 60% 영역에서 최고가 탐색
+        left_region_end = int(window_size * 0.6)
+        if left_region_end < 10:
+            return False
+            
+        idx_left = np.argmax(prices[:left_region_end])
+        P_left = prices[idx_left]
+        
+        # 왼쪽 고점이 최소한 앞쪽에 형성되었는지 확인
+        if idx_left >= left_region_end - 5:
+            return False
+            
+        # 2. 컵 바닥(Cup Bottom) 찾기: 왼쪽 고점 이후부터 핸들 시작 전(마지막 10일 전) 사이의 최저가
+        bottom_region_end = window_size - 10
+        if bottom_region_end <= idx_left + 5:
+            return False
+            
+        idx_bottom = idx_left + np.argmin(prices[idx_left:bottom_region_end])
+        P_bottom = prices[idx_bottom]
+        
+        # 컵 깊이(수정 비율) 계산: 15% ~ 50% 이내
+        cup_depth = (P_left - P_bottom) / P_left
+        if not (0.15 <= cup_depth <= 0.50):
+            return False
+            
+        # 3. 오른쪽 고점(Right Peak) 찾기: 바닥 이후부터 마지막 5일 전 사이의 최고가
+        right_region_start = idx_bottom + 1
+        right_region_end = window_size - 5
+        if right_region_end <= right_region_start:
+            return False
+            
+        idx_right = right_region_start + np.argmax(prices[right_region_start:right_region_end])
+        P_right = prices[idx_right]
+        
+        # 오른쪽 고점이 왼쪽 고점 가격과 근접한지 확인 (80% ~ 120% 수준)
+        if not (P_left * 0.80 <= P_right <= P_left * 1.20):
+            return False
+            
+        # 컵의 기간(좌측 고점 ~ 우측 고점)이 20일 ~ 120일 범위인지 확인
+        cup_duration = idx_right - idx_left
+        if not (20 <= cup_duration <= 120):
+            return False
+            
+        # 4. 핸들(Handle) 영역 판별: 오른쪽 고점 이후부터 현재(마지막 날)까지
+        handle_prices = prices[idx_right:]
+        if len(handle_prices) < 3: # 핸들 기간이 너무 짧으면 제외
+            return False
+            
+        P_handle_min = np.min(handle_prices)
+        
+        # 핸들 되돌림 비율(오른쪽 고점 대비 핸들 최저점 하락 비율) 계산: 최대 20% 이내
+        handle_retracement = (P_right - P_handle_min) / P_right
+        if handle_retracement < 0 or handle_retracement > 0.20:
+            return False
+            
+        # 5. 현재가 위치(Breakout/Trigger): 현재 종가가 오른쪽 고점 가격 근처에 있거나 돌파 시도 중인지 확인
+        P_today = prices[-1]
+        # 현재가가 오른쪽 고점의 -10% ~ +10% 범위 내에 위치
+        if not (P_right * 0.90 <= P_today <= P_right * 1.10):
+            return False
+            
+        return True
     
 
     def _cal_stochastic_slow(self, P: int, K: int, D: int, data: pd.DataFrame = None) -> pd.DataFrame:

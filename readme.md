@@ -87,7 +87,9 @@ APP_SECRET = YOUR_LS_SECURITY_APP_SECRET
 
 ```
 jjaljjal2/
-├── main.py                 # 메인 프로그램
+├── main.py                 # 메인 프로그램 (대화형 메뉴 통합)
+├── run_screener.py         # 컵앤핸들 실시간 스크리너 단독 실행 스크립트
+├── run_backtest_screener.py # 컵앤핸들 스크리너 백테스팅 단독 실행 스크립트
 ├── requirements.txt        # 필수 패키지 목록
 ├── config.ini             # 설정 파일 (사용자 생성)
 ├── 
@@ -97,8 +99,9 @@ jjaljjal2/
 │   └── stock_market_info.py  # 시장정보 조회
 ├── 
 ├── quant/                 # 퀀트 전략
-│   ├── quant_strategy.py  # 매매 전략 구현
-│   ├── quant_backtesting.py # 백테스팅 엔진
+│   ├── quant_strategy.py  # 매매 전략 및 컵앤핸들 스크리너 로직 구현
+│   ├── quant_backtesting.py # 매매 백테스팅 엔진 (자동매매 시뮬레이션)
+│   ├── screener_backtesting.py # 스크리너 성과 백테스팅 엔진 (전략 주입식)
 │   └── market_trend.py    # 시장 분석
 ├── 
 ├── screener/              # 종목 스크리닝
@@ -129,16 +132,25 @@ jjaljjal2/
 
 ## 📊 주요 전략
 
-### Strategy 1
+### Strategy 1 (자동 매매)
 - 5주 이평선 이상, 60주 이평선 돌파
 - MACD 오실레이터 신호
 - 60일 이평선 이격도 20% 이하
 - RSI 상승 추세 (70 이하)
 
-### Strategy 2
+### Strategy 2 (자동 매매)
 - 주봉 5주/60주 이평선 기반
 - 현재가 기준 상승률 제한 (50% 이하)
 - 이평선 대비 일정 비율 이상 위치
+
+### Cup with Handle & Stochastic Slow 스크리너 전략 (알림/분석)
+- 대상: KOSPI200 종목 전체
+- **매수 후보 검출 조건 (4가지 동시 충족)**:
+  1. **거래량**: 당일 현재 누적 거래량 $\ge$ 최근 5거래일(전일 기준) 평균 거래량의 1.5배 (50% 이상 폭발)
+  2. **차트 패턴**: 윌리엄 오닐의 컵 앤 핸들(Cup with Handle) 패턴 만족 (최근 120일 기준 15~50% 깊이의 U자형 조정, 우측 고점 근처에서 얕은 20% 이내 핸들 되돌림 후 돌파 임박 검출)
+  3. **보조 지표**: 당일 또는 최근 5거래일 이내에 Stochastic Slow (20, 5, 3) 골든크로스 매수 신호 발생
+  4. **이동평균선**: 현재 종가가 60일 단순 이동평균선(60MA) 위에 위치
+- **출력**: 조건 만족 종목 중 **3M 상대강도(RS 3M)** 지표가 가장 높은 **상위 20개 종목**만 네이버 증권 연결 링크를 포함한 프리미엄 다크 테마 HTML 리포트로 텔레그램 전송 (오전 10시, 12시, 오후 2시 자동 전송 및 즉시 수동 분석 지원)
 
 ## 🛡️ 리스크 관리
 
@@ -147,14 +159,28 @@ jjaljjal2/
 - **최대 보유 종목**: 동시 보유 종목 수 제한
 - **시장 상황 모니터링**: 외국인/기관 매매 동향 추적
 
-## 📈 백테스팅
-
+### 1. 자동 매매 전략 백테스팅 (QuantBacktesting)
 ```python
-# 백테스트 실행 예시
+# 백테스트 실행 예시 (매매 손익/시뮬레이션)
 from quant.quant_backtesting import QuantBacktesting
 
 backtester = QuantBacktesting("20240101", "20241231", "strategy1")
 backtester.run()
+```
+
+### 2. 스크리너 성과 추적 백테스팅 (ScreenerBacktester)
+전략 주입(Strategy Injection) 구조로 설계되어 어떤 스크리닝 조건 함수도 파라미터로 주입받아 과거 검출 시점 대비 미래(5일, 20일, 60일 후) 성과와 승률을 역추적 시각화합니다.
+```python
+from quant.screener_backtesting import ScreenerBacktester
+
+backtester = ScreenerBacktester(
+    start_date="20251001",
+    end_date="20251231",
+    strategy_name="새로운 컵앤핸들 전략",
+    candidate_check_func_name="is_new_strategy_candidate"
+)
+# 5 영업일 주기로 시뮬레이션 실행 및 성과 추적 HTML 보고서 파일 경로 반환
+report_path = backtester.run_backtest(step_days=5)
 ```
 
 ## 🔍 문제 해결

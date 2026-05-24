@@ -128,10 +128,108 @@ class JjalJjalE:
         self._wait_for_market_open(func_name)
 
         # 4. 장중 매매 루프 실행
-        holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks = await self._run_trading_loop(strategy, stock_df, sel_tickers, func_name)
+        holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks = \
+            await self._run_trading_loop(strategy, stock_df, sel_tickers, func_name)
 
         # 5. 장 마감 후 처리
         await self._run_post_market_processing(holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks, func_name)
+
+    async def execute_cup_handle_scheduler(self):
+        """
+        새로운 컵앤핸들 스크리너 자동 실행 스케줄러.
+        지정된 시간인 오전 10시, 12시, 오후 2시(14시)가 되면 스크리너를 실행하고 결과를 전송합니다.
+        """
+        from run_screener import run_screener_job
+        
+        func_name = inspect.currentframe().f_code.co_name
+        await self._print_logger_telegram(f"🕒 [{func_name}] 컵앤핸들 스크리너 스케줄러 작동 시작")
+        
+        target_hours = [10, 12, 14]
+        sent_today = {h: False for h in target_hours}
+        last_date = datetime.now().date()
+        
+        print("🕒 10시, 12시, 14시 스케줄 대기 중... (중단을 원하시면 Ctrl+C를 누르세요)")
+        
+        while True:
+            now = datetime.now()
+            
+            # 날짜가 바뀌면 오늘 전송 상태 리셋
+            if now.date() != last_date:
+                sent_today = {h: False for h in target_hours}
+                last_date = now.date()
+                
+            current_hour = now.hour
+            current_minute = now.minute
+            
+            # 지정된 시각이 되었고, 오늘 아직 전송하지 않은 경우 스크리너 실행
+            if current_hour in target_hours and current_minute == 0 and not sent_today[current_hour]:
+                await self._print_logger_telegram(f"⏰ [{func_name}] {current_hour}시 정각! 스크리닝 분석을 시작합니다.")
+                
+                try:
+                    # 스크리닝 실행
+                    run_screener_job(
+                        ls_openapi=self.ls_openapi,
+                        db=self.db,
+                        screener=self.screener,
+                        notifier=self.notifier
+                    )
+                    sent_today[current_hour] = True
+                except Exception as e:
+                    await self._print_logger_telegram(f"⚠️ [{func_name}] 스크리너 실행 중 오류 발생: {e}")
+                    
+                # 중복 전송 방지를 위해 실행 후 60초 대기
+                await asyncio.sleep(60)
+                continue
+                
+            # 매 분 하트비트 체크 및 간략 출력
+            if now.second == 0:
+                print(f"\r🕒 스케줄러 대기 중 - 현재 시간: {now.strftime('%H:%M:%S')} (전송 완료 상태: {sent_today})", end="")
+                
+            await asyncio.sleep(1)
+
+    async def execute_screener_backtest(self):
+        """
+        새로운 컵앤핸들 스크리너 백테스팅 실행 및 텔레그램 전송
+        """
+        from quant.screener_backtesting import ScreenerBacktester
+        import os
+        
+        func_name = inspect.currentframe().f_code.co_name
+        await self._print_logger_telegram(f"🧪 [{func_name}] 새로운 컵앤핸들 스크리너 백테스팅을 준비합니다.")
+        
+        default_start = "20251001"
+        default_end = "20251231"
+        
+        start_input = input(f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: ").strip()
+        start_date = start_input if start_input else default_start
+        
+        end_input = input(f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: ").strip()
+        end_date = end_input if end_input else default_end
+        
+        step_input = input("검사 주기(영업일 수, 기본값: 5): ").strip()
+        step_days = int(step_input) if step_input else 5
+        
+        await self._print_logger_telegram(f"⌛ 백테스팅 실행 시작 ({start_date} ~ {end_date}, 주기: {step_days}일)...")
+        
+        try:
+            # 전략 주입 구조로 백테스터 생성 및 실행
+            backtester = ScreenerBacktester(
+                start_date=start_date,
+                end_date=end_date,
+                strategy_name="새로운 컵앤핸들 전략",
+                candidate_check_func_name="is_new_strategy_candidate"
+            )
+            
+            # 백테스팅 실행
+            report_path = backtester.run_backtest(step_days=step_days)
+            
+            if report_path and os.path.exists(report_path):
+                await self._print_logger_telegram(f"✅ 백테스팅 완료! 결과 리포트를 텔레그램으로 전송합니다.")
+                await self.notifier.send_document(report_path)
+            else:
+                await self._print_logger_telegram("⚠️ 백테스팅이 완료되었으나 검출된 종목이 없어 리포트가 생성되지 않았습니다.")
+        except Exception as e:
+            await self._print_logger_telegram(f"❌ 백테스팅 중 예외 발생: {e}")
 
     def _initialize_strategy(self, func_name: str) -> Strategy1:
         """1단계: config.ini 에서 설정을 분석하고 팩토리 패턴을 사용해 전략 객체 생성"""
@@ -428,6 +526,8 @@ async def main_menu():
         print("8. DB 점검")
         print("9. 백테스트 실행")
         print("10. 전체 매도")
+        print("11. 새로운 컵앤핸들 스크리너 실행 (10시/12시/14시 자동 대기)")
+        print("12. 새로운 컵앤핸들 스크리너 백테스트 실행 (과거 성과 추적)")
         print("q. 종료")
 
         choice = input("원하는 메뉴의 숫자를 입력하세요: ")
@@ -463,6 +563,12 @@ async def main_menu():
         elif choice == '10':
             jje = JjalJjalE()
             jje.execute_sell_all()
+        elif choice == '11':
+            jje = JjalJjalE()
+            await jje.execute_cup_handle_scheduler()
+        elif choice == '12':
+            jje = JjalJjalE()
+            await jje.execute_screener_backtest()
         elif choice == 'q':
             print("프로그램을 종료합니다.")
             break
