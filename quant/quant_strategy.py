@@ -526,11 +526,11 @@ class QuantStrategy:
 
     def is_new_strategy_candidate(self, data: pd.DataFrame = None) -> bool:
         """
-        새로운 투자 전략의 4가지 조건을 모두 만족하는지 여부를 판단
+        새로운 투자 전략의 조건을 모두 만족하는지 여부를 판단
         1. 최근 5거래일 평균 거래량 대비 당일 거래량이 50% 이상 증가
-        2. 컵 앤 핸들(Cup with Handle) 패턴에 속하는 경우
-        3. 당일 또는 최근 5거래일 이내에 Stochastic Slow 매수 신호가 발생한 경우
-        4. 현재가가 60일 이동평균선 위에 있는 경우
+        2. 5일 이평선 위에 있는지 체크 (단기 모멘텀 지지)
+        3. 당일 상승 마감 여부 체크 (음봉 및 하락 마감 종목 배제)
+        4. 컵 앤 핸들(Cup with Handle) 패턴에 속하는 경우
         """
         df = self.daily_data if data is None else data
         
@@ -541,34 +541,20 @@ class QuantStrategy:
         if not self._check_screener_volume(df):
             return False
             
-        # 4. 60일 이평선 위에 있는지 체크
-        if not self._is_price_above_60ma(df):
-            return False
-            
-        # 5. 5일 이평선 위에 있는지 체크 (단기 모멘텀 지지)
+        # 2. 5일 이평선 위에 있는지 체크 (단기 모멘텀 지지)
         if len(df) >= 5:
             ma5 = df['close'].rolling(window=5).mean().iloc[-1]
             if df.iloc[-1]['close'] <= ma5:
                 return False
                 
-        # 6. 당일 상승 마감 여부 체크 (음봉 및 하락 마감 종목 배제)
+        # 3. 당일 상승 마감 여부 체크 (음봉 및 하락 마감 종목 배제)
         if len(df) >= 2:
             prev_close = df.iloc[-2]['close']
             curr_close = df.iloc[-1]['close']
             if curr_close < prev_close:
                 return False
             
-        # 3. 스토캐스틱 슬로우 매수 신호 체크 (최근 5일 이내)
-        stoch_slow = self._cal_stochastic_slow(20, 5, 3, df)
-        if stoch_slow.empty or len(stoch_slow) < 5:
-            stoch_buy = False
-        else:
-            recent_signals = stoch_slow['Stoch_Signal'].iloc[-5:]
-            stoch_buy = "BUY" in recent_signals.values
-        if not stoch_buy:
-            return False
-            
-        # 2. 컵 앤 핸들 패턴 체크
+        # 4. 컵 앤 핸들 패턴 체크
         if not self._is_cup_with_handle(df):
             return False
             

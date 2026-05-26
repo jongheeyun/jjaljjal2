@@ -77,7 +77,7 @@ def run_screener_job(ls_openapi=None, db=None, screener=None, notifier=None):
     print("\n✅ 실시간 시세 수집 완료!")
 
     # 5. 과거 데이터와 오늘 실시간 데이터 병합 후 기술적 조건 검증
-    print("🔍 스크리닝 조건 검증 중 (Volume, Cup with Handle, Stoch Slow, 60MA)...")
+    print("🔍 스크리닝 조건 검증 중 (Volume, Cup with Handle, 5일 이동평균선 5MA)...")
     candidates = []
     today_str = datetime.now().strftime("%Y%m%d")
     grouped = df_all.groupby('ticker')
