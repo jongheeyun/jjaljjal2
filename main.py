@@ -134,6 +134,121 @@ class JjalJjalE:
         # 5. 장 마감 후 처리
         await self._run_post_market_processing(holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks, func_name)
 
+    async def execute_strategy_trend(self):
+        """신규 트렌드 추종 전략 실시간 모니터링 및 자동 손절 매매 실행"""
+        func_name = inspect.currentframe().f_code.co_name
+
+        if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >= 21):
+            print(f"[{func_name}] 장 마감 시간(15:20)이 지났으므로 종료합니다.")
+            return
+
+        # 1. 전략 초기화
+        strategy = self._initialize_strategy_trend(func_name)
+        if not strategy:
+            return
+
+        # 2. 개장 전 데이터 로딩 및 DB 동기화
+        stock_df, sel_tickers = await self._prepare_premarket_data_trend(strategy, func_name)
+
+        # 3. 9시 개장 대기
+        self._wait_for_market_open(func_name)
+
+        # 4. 장중 모니터링 루프 실행
+        await self._print_logger_telegram(f"🚀 [{func_name}] 실시간 트렌드 모니터링 루프를 구동합니다!! (종료: 15:20)")
+
+        while True:
+            now = datetime.now()
+            if now.hour >= 16 or (now.hour == 15 and now.minute > 20):
+                await self._print_logger_telegram(f"🔔 [{func_name}] 15시 20분 장 마감으로 모니터링 루프를 자동 종료합니다.")
+                break
+
+            try:
+                # 보유 종목 조회
+                holdings = self.ls_openapi.get_holding_stocks()
+                
+                # A. 매도 조건 및 7% 즉시 손절 모니터링
+                await strategy.execute_sell_monitoring(
+                    holdings, stock_df,
+                    self._update_ticker_daily_data,
+                    self._print_logger_telegram
+                )
+                
+                # B. 매수 조건 실시간 스크리닝 및 알림
+                await strategy.execute_buy_monitoring(
+                    stock_df,
+                    self._update_ticker_daily_data,
+                    self._print_logger_telegram
+                )
+
+            except Exception as e:
+                await self._print_logger_telegram(f"⚠️ [{func_name}] 모니터링 중 에러 발생: {e}")
+                self.logger.error(f"[{func_name}] 루프 에러: {e}", exc_info=True)
+
+            # 1분 대기
+            await asyncio.sleep(60)
+
+    def _initialize_strategy_trend(self, func_name: str):
+        """config.ini에서 설정을 분석하여 StrategyTrend 객체 생성"""
+        config = configparser.ConfigParser()
+        config.read('config.ini', encoding='utf-8')
+        
+        if 'strategy_trend' not in config:
+            strategy_config = {
+                'amount_per_stock': 2000000,
+                'max_num_buy_stocks': 15,
+                'candidated_stock_list': ''
+            }
+        else:
+            strategy_config = {
+                'amount_per_stock': int(config['strategy_trend'].get('amount_per_stock', 2000000)),
+                'max_num_buy_stocks': int(config['strategy_trend'].get('max_num_buy_stocks', 15)),
+                'candidated_stock_list': config['strategy_trend'].get('candidated_stock_list', '')
+            }
+
+        strategy = create_strategy(
+            name='strategy_trend',
+            config=strategy_config,
+            ls_openapi=self.ls_openapi,
+            screener=self.screener,
+            logger=self.logger,
+        )
+        return strategy
+
+    async def _prepare_premarket_data_trend(self, strategy, func_name: str) -> Tuple[pd.DataFrame, List[str]]:
+        """트렌드 전략용 개장 전 데이터 준비 및 DB의 주가 일봉을 동기화"""
+        await self._print_logger_telegram(f"🕒 [{func_name}] 트렌드 추종 전략 모니터링 준비를 시작합니다. "
+            f"[최대 종목 수: {strategy.max_num_buy_stocks}, "
+            f"종목당 투자금액: {strategy.amount_per_stock:,}원]")
+
+        sel_tickers_and_names = self.screener.get_kospi200_tickers()
+        sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
+
+        while datetime.now().hour < 8:
+            sleep(60)
+        self.ls_openapi = ls_api.LSSecurityOpenAPI()  # 매매 시작 전 토큰 재발급
+        strategy.ls_openapi = self.ls_openapi         # 전략 객체에도 갱신된 인스턴스 반영
+
+        start_date = (datetime.now() - timedelta(weeks=165)).strftime("%Y%m%d")
+        end_date   = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
+        db = StockDB()
+        stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
+        stock_df   = db.convert_db_data_to_df(stock_data)
+
+        if not stock_df.empty:
+            last_date = stock_df.index.max().strftime("%Y%m%d")
+        else:
+            last_date = "19700101"
+
+        if last_date != (datetime.now() - timedelta(days=1)).strftime("%Y%m%d"):
+            days_diff = (datetime.now() - datetime.strptime(last_date, "%Y%m%d")).days - 1
+            if days_diff > 0:
+                self.update_recent_all_stock_data(days_diff, sel_tickers_and_names)
+                stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
+                stock_df   = db.convert_db_data_to_df(stock_data)
+                await self._print_logger_telegram(f"[{func_name}] KOSPI200 주가 데이터 업데이트 완료")
+        db.close()
+        return stock_df, sel_tickers
+
     async def execute_cup_handle_scheduler(self):
         """
         새로운 컵앤핸들 스크리너 자동 실행 스케줄러.
@@ -523,6 +638,7 @@ async def main_menu():
         print("2. 종목 데이터 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
+        print("5. 신규 트렌드 추종 전략 모니터링 실행")
         print("8. DB 점검")
         print("9. 백테스트 실행")
         print("10. 전체 매도")
@@ -546,6 +662,9 @@ async def main_menu():
         elif choice == '4':
             jje = JjalJjalE()
             await jje.execute_strategy()
+        elif choice == '5':
+            jje = JjalJjalE()
+            await jje.execute_strategy_trend()
         elif choice == '8':
             jje = JjalJjalE()
             days = input("점검할 일수를 입력하세요: ")

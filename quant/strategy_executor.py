@@ -227,8 +227,10 @@ def create_strategy(name: str, config: dict, ls_openapi, screener, logger) -> Ba
     config.ini의 섹션 이름(name)을 바탕으로 알맞은 전략 객체를 생성하여 반환합니다.
     새로운 전략을 추가했다면, 아래 STRATEGY_MAP 에 클래스를 등록하세요.
     """
+    from quant.strategy_trend import StrategyTrend
     STRATEGY_MAP = {
         'strategy1': Strategy1, # config.ini의 [strategy1] 섹션은 Strategy1 클래스와 연결
+        'strategy_trend': StrategyTrend,
     }
     
     # 전략 이름과 매핑되는 클래스가 없으면 에러를 발생시킵니다.
