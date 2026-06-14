@@ -56,13 +56,23 @@ class JjalJjalE:
         if tickers is None:
             tickers = self.all_tickers
         total_stocks = len(tickers)
+        failed_tickers = []
         for idx, (ticker, name) in enumerate(tickers, 1):
             progress = (idx / total_stocks) * 100
-            print(f"\r주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}")
-            price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
-            self.db.store_stock_data(price_data)
+            print(f"\r주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}", end="", flush=True)
+            try:
+                price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
+                self.db.store_stock_data(price_data)
+            except Exception as e:
+                print(f"\n❌ [{ticker} {name}] 업데이트 중 오류 발생: {e}")
+                self.logger.error(f"[{ticker} {name}] 업데이트 중 오류 발생: {e}")
+                failed_tickers.append((ticker, name, str(e)))
         self.db.close()
-        print("\r최근 주식 정보가 업데이트되었습니다.")
+        print("\n최근 주식 정보 업데이트가 완료되었습니다.")
+        if failed_tickers:
+            print(f"\n⚠️ 업데이트 실패한 종목 ({len(failed_tickers)}개):")
+            for t_code, t_name, err in failed_tickers:
+                print(f" - {t_code} ({t_name}): {err}")
 
 
     def display_account_info(self):

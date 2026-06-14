@@ -1021,15 +1021,30 @@ class LSSecurityOpenAPI:
             all_data = []
             for _ in range(total_years):
                 time.sleep(1)
-                # POST 요청 전송
-                response = requests.post(
-                    url=url,
-                    headers=headers,
-                    json=request_body,
-                    timeout=10
-                )
+                # POST 요청 전송 (최대 3회 재시도)
+                max_retries = 3
+                response = None
+                for attempt in range(max_retries):
+                    try:
+                        response = requests.post(
+                            url=url,
+                            headers=headers,
+                            json=request_body,
+                            timeout=15
+                        )
+                        if response.status_code == 200:
+                            break
+                        else:
+                            print(f"\n[{ticker} {name}] API 응답 오류 (상태코드: {response.status_code}), {attempt+1}/{max_retries} 재시도 중...")
+                            time.sleep(2 * (attempt + 1))
+                    except requests.exceptions.RequestException as req_err:
+                        if attempt == max_retries - 1:
+                            raise req_err
+                        print(f"\n[{ticker} {name}] 네트워크 오류 발생 ({str(req_err)}), {attempt+1}/{max_retries} 재시도 중...")
+                        time.sleep(2 * (attempt + 1))
+
                 # 응답 처리
-                if response.status_code == 200:
+                if response is not None and response.status_code == 200:
                     data = response.json()
                     if 't1305OutBlock' not in data:
                         print(f"{func_name} 't1305OutBlock' not in response data: {data}")
@@ -1061,6 +1076,10 @@ class LSSecurityOpenAPI:
                     else:
                         # next_date가 없으면 더 이상 조회할 데이터가 없는 것이므로 중단합니다.
                         break
+                else:
+                    status = response.status_code if response is not None else "Unknown"
+                    text = response.text if response is not None else "No response"
+                    raise ValueError(f"API 응답 오류 (상태코드: {status}): {text}")
             # 전체 수집된 데이터를 결과 딕셔너리에 저장
             result = {
                 'ticker': ticker,
@@ -1150,9 +1169,17 @@ class LSSecurityOpenAPI:
         kospi_tickers = screener.get_kospi200_tickers()
         #kosdaq_tickers = screener.get_kosdaq150_tickers()
         kosdaq_tickers = screener.get_kosdaq_over_400B_ticker()
-        all_tickers = kospi_tickers + kosdaq_tickers
+        failed_tickers = []
         for (ticker, name) in all_tickers:
             print(f"{ticker} - {name}")
-            price_data = ls_security_openapi.get_historical_stock_data(ticker, name, cnt)
-            db.store_stock_data(price_data)
+            try:
+                price_data = ls_security_openapi.get_historical_stock_data(ticker, name, cnt)
+                db.store_stock_data(price_data)
+            except Exception as e:
+                print(f"❌ {ticker} - {name} 주가 데이터 수집 오류 발생: {e}")
+                failed_tickers.append((ticker, name, str(e)))
         db.close()
+        if failed_tickers:
+            print(f"\n⚠️ 데이터 수집 실패 종목 ({len(failed_tickers)}개):")
+            for ticker, name, err in failed_tickers:
+                print(f" - {ticker} ({name}): {err}")
