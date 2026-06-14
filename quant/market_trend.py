@@ -2716,6 +2716,17 @@ class MarketTrend:
                                         send_message_func: Callable[[str], asyncio.Future],
                                         send_image_func: Callable[[str], asyncio.Future],
                                         send_document_func: Callable[[str], asyncio.Future] = None):
+        async def send_document_and_cleanup(file_path: str):
+            if not file_path:
+                return
+            await send_document_func(file_path)
+            try:
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+                    print(f"임시 파일 삭제 완료: {file_path}")
+            except Exception as e:
+                print(f"임시 파일 삭제 오류 ({file_path}): {str(e)}")
+
         while True:
             print("\n시장 추세 확인 옵션:")
             print("1. KOSPI/KOSDAQ 시장 추세")
@@ -2749,13 +2760,13 @@ class MarketTrend:
                 await send_image_func(self.future_index_trend())
                 print("외국인 선물/현물 순매수 확인 완료\n")
             elif option == '4':
-                await send_document_func(self.generate_high_volume_report(kospi_tickers, kosdaq_tickers))
+                await send_document_and_cleanup(self.generate_high_volume_report(kospi_tickers, kosdaq_tickers))
                 print("고거래량 종목 확인 완료")
             elif option == '5':
-                await send_document_func(self.generate_daily_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
+                await send_document_and_cleanup(self.generate_daily_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
                 print("일봉 이평선 정배열 종목 확인 완료\n")
             elif option == '6':
-                await send_document_func(self.generate_weekly_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
+                await send_document_and_cleanup(self.generate_weekly_bullish_alignment_report(kospi_tickers, kosdaq_tickers))
                 print("주봉 이평선 정배열 종목 확인 완료\n")
             elif option == '7':
                 await send_image_func(self.krw_usd_kospi_trend())
@@ -2763,43 +2774,43 @@ class MarketTrend:
                 await send_image_func(self.krw_yen_kospi_trend())
                 print("환율과 KOSPI 그래프 확인 완료\n")
             elif option == '8':
-                await send_document_func(self.generate_consecutive_buy_report(5, kospi_tickers, kosdaq_tickers))
+                await send_document_and_cleanup(self.generate_consecutive_buy_report(5, kospi_tickers, kosdaq_tickers))
                 print("외국인/기관 연속 순매수 종목 확인 완료\n")
             elif option == '10':
-                await send_document_func(self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers))
+                await send_document_and_cleanup(self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers))
                 print("52주 신고가 종목 확인 완료\n")
             elif option == '12':
                 report_paths = self.generate_all_sector_profit_reports(2025, 2026)
                 for path in report_paths:
-                    await send_document_func(path)
+                    await send_document_and_cleanup(path)
                     time.sleep(1)
                 print("섹터 내 종목별 수익률 분석 확인 완료\n") 
             elif option == '13':
-                await send_document_func(self.generate_top_profit_stock_list_report(kospi_tickers, 2020, 2025))
+                await send_document_and_cleanup(self.generate_top_profit_stock_list_report(kospi_tickers, 2020, 2025))
                 print("연도별 최고 수익률 종목 확인 완료\n")
             elif option == '14':
                 print("주요 산업 ETF 수익률 분석을 시작합니다...\n")
                 html_path = self.generate_etf_profit_report()
                 if html_path:
-                    await send_document_func(html_path)
+                    await send_document_and_cleanup(html_path)
                     print("ETF 수익률 분석 완료.\n")
                 else:
                     print("ETF 수익률 분석 실패.\n")
             elif option == '15':
-                await send_document_func(self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers))
+                await send_document_and_cleanup(self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers))
                 print("60주 이동 평균선 돌파 종목 전송 완료.\n")
             elif option == '16':
-                await send_document_func(self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers))
+                await send_document_and_cleanup(self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers))
                 print("외국인 누적 순매수 상위 종목 확인 완료.\n")
             elif option == '18':
                 print("KOSPI 200 종목 RS 지표 분석 시작...")
                 file_path = self.calculate_rs_index(kospi_tickers, "KOSPI200")
                 if file_path:
-                    await send_document_func(file_path)
+                    await send_document_and_cleanup(file_path)
                 print("KOSDAQ 150 종목 RS 지표 분석 시작...")
                 file_path = self.calculate_rs_index(kosdaq_tickers, "KOSDAQ150")
                 if file_path:
-                    await send_document_func(file_path)
+                    await send_document_and_cleanup(file_path)
                 print("RS 지표 분석 완료.\n")
             elif option == '19':
                 print("나스닥 vs 코스피 vs 비트코인 추세 비교 시작...")
@@ -2814,7 +2825,7 @@ class MarketTrend:
                 csv_file = self.save_trend_stock_candidates_to_csv(kospi_tickers, kosdaq_tickers)
                 print(f"종목 후보 리스트가 {csv_file}에 저장되었습니다.\n")
             elif option == 'c':
-                await send_document_func(self.generate_strategy3_candidates_report(all_tickers))
+                await send_document_and_cleanup(self.generate_strategy3_candidates_report(all_tickers))
                 print("전략3 후보 리스트가 전송 되었습니다.\n")
             elif option == 'q':
                 print("시장 추세 확인 종료.\n")
@@ -3214,6 +3225,15 @@ class MarketTrend:
                 print(f"전송용 임시 압축 파일 삭제 완료: {zip_filename}")
             except Exception as e:
                 print(f"임시 압축 파일 삭제 실패: {str(e)}")
+
+        # 4. reports 폴더 및 하위 HTML 파일 삭제
+        if os.path.exists("reports"):
+            try:
+                import shutil
+                shutil.rmtree("reports")
+                print("임시 reports 디렉토리 및 HTML 보고서 삭제 완료")
+            except Exception as e:
+                print(f"reports 디렉토리 삭제 실패: {str(e)}")
 
 
     def find_60w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
