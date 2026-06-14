@@ -638,12 +638,10 @@ async def main_menu():
         print("2. 종목 데이터 업데이트")
         print("3. 시장 추세 확인")
         print("4. 전략1 실행")
-        print("5. 신규 트렌드 추종 전략 모니터링 실행")
+        print("5. 전략: 추세추종 #1")
         print("8. DB 점검")
         print("9. 백테스트 실행")
         print("10. 전체 매도")
-        print("11. 새로운 컵앤핸들 스크리너 실행 (10시/12시/14시 자동 대기)")
-        print("12. 새로운 컵앤핸들 스크리너 백테스트 실행 (과거 성과 추적)")
         print("q. 종료")
 
         choice = input("원하는 메뉴의 숫자를 입력하세요: ")
@@ -682,12 +680,6 @@ async def main_menu():
         elif choice == '10':
             jje = JjalJjalE()
             jje.execute_sell_all()
-        elif choice == '11':
-            jje = JjalJjalE()
-            await jje.execute_cup_handle_scheduler()
-        elif choice == '12':
-            jje = JjalJjalE()
-            await jje.execute_screener_backtest()
         elif choice == 'q':
             print("프로그램을 종료합니다.")
             break

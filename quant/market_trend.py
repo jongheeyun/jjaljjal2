@@ -290,7 +290,8 @@ class MarketTrend:
         
         # Save to file
         date_str = datetime.now().strftime("%Y%m%d")
-        file_path = f"market_bullish_{date_str}.html"
+        os.makedirs("reports", exist_ok=True)
+        file_path = os.path.join("reports", f"market_bullish_{date_str}.html")
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(html_content)
             
@@ -1204,8 +1205,8 @@ class MarketTrend:
         </body>
         </html>
         """
-        
-        filename = f"sector_profit_{sector_name}_{begin_year}_{end_year}.html"
+        os.makedirs("reports", exist_ok=True)
+        filename = os.path.join("reports", f"sector_profit_{sector_name.replace(' ', '_')}_{begin_year}_{end_year}.html")
         full_path = os.path.abspath(filename)
         with open(full_path, "w", encoding="utf-8") as f:
             f.write(html_content)
@@ -1450,7 +1451,8 @@ class MarketTrend:
         """
 
         date_str = datetime.now().strftime("%Y%m%d")
-        file_path = f"{file_prefix}_{date_str}.html"
+        os.makedirs("reports", exist_ok=True)
+        file_path = os.path.join("reports", f"{file_prefix}_{date_str}.html")
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(html_content)
             
@@ -1507,7 +1509,8 @@ class MarketTrend:
         
         # Save to file
         date_str = datetime.now().strftime("%Y%m%d")
-        file_path = f"{file_prefix}_{date_str}.html"
+        os.makedirs("reports", exist_ok=True)
+        file_path = os.path.join("reports", f"{file_prefix}_{date_str}.html")
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(html_content)
             
@@ -2825,86 +2828,392 @@ class MarketTrend:
                                      send_image_func: Callable[[str], asyncio.Future],
                                      send_message_func: Callable[[str], asyncio.Future],
                                      send_document_func: Callable[[str], asyncio.Future]):
-        sent_files = []
+        import zipfile
 
         print("고거래량 종목 확인 중...\n")
         file1 = self.generate_high_volume_report(kospi_tickers, kosdaq_tickers)
-        if file1:
-            sent_files.append(file1)
-            await send_document_func(file1)
         await asyncio.sleep(1)
 
         print("오늘 52주 신고가 종목 확인 중...\n")
         file2 = self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers)
-        if file2:
-            sent_files.append(file2)
-            await send_document_func(file2)
         await asyncio.sleep(1)
 
         print("60주 이동 평균선 돌파 종목 확인 중...\n")
         file3 = self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers)
-        if file3:
-            sent_files.append(file3)
-            await send_document_func(file3)
         await asyncio.sleep(1)
 
         print("일봉 이평선 정배열 종목 확인 중...\n")
         file4 = self.generate_daily_bullish_alignment_report(kospi_tickers, kosdaq_tickers)
-        if file4:
-            sent_files.append(file4)
-            await send_document_func(file4)
         await asyncio.sleep(1)
 
         print("주봉 이평선 정배열 종목 확인 중...\n")
         file5 = self.generate_weekly_bullish_alignment_report(kospi_tickers, kosdaq_tickers)
-        if file5:
-            sent_files.append(file5)
-            await send_document_func(file5)
         await asyncio.sleep(1)
 
         print("ETF 수익률 분석 중...\n")
         file6 = self.generate_etf_profit_report()
-        if file6:
-            sent_files.append(file6)
-            await send_document_func(file6)
         await asyncio.sleep(1)
 
         print("외국인/기관 연속 순매수 종목 확인 중...\n")
         file7 = self.generate_consecutive_buy_report(5, kospi_tickers, kosdaq_tickers)
-        if file7:
-            sent_files.append(file7)
-            await send_document_func(file7)
         await asyncio.sleep(1)
 
         print("외국인 누적 순매수 상위 종목 확인 중...\n")
         file8 = self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers)
-        if file8:
-            sent_files.append(file8)
-            await send_document_func(file8)
         await asyncio.sleep(1)
 
         print("전략3 후보 종목 확인 중...\n")
         file9 = self.generate_strategy3_candidates_report(kospi_tickers + kosdaq_tickers)
-        if file9:
-            sent_files.append(file9)
-            await send_document_func(file9)
         await asyncio.sleep(1)
 
         print("KOSPI/KOSDAQ 종목별 점수화 보고서 생성 중...\n")
         html_report = self.evaluate_bullish_alignment(kospi_tickers, kosdaq_tickers)
-        if html_report:
-            sent_files.append(html_report)
-            await send_document_func(html_report)
         await asyncio.sleep(1)
 
-        # 텔레그램으로 전송한 html 파일들을 모두 삭제 한다.
-        for file_path in sent_files:
+        # 1. index.html 파일 생성
+        date_str = datetime.now().strftime("%Y%m%d")
+        generated_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        reports_data = [
+            {
+                "title": "오늘의 고거래량 종목",
+                "desc": "KOSPI 200, KOSDAQ 150 종목 중 당일 거래량이 급증한 종목 목록",
+                "filename": os.path.basename(file1) if file1 else None
+            },
+            {
+                "title": "오늘 52주 신고가 종목",
+                "desc": "최근 52주(1년) 내에 최고가를 경신한 강세 종목 목록",
+                "filename": os.path.basename(file2) if file2 else None
+            },
+            {
+                "title": "60주 이동 평균선 돌파 종목",
+                "desc": "중장기 상승 추세 전환 시그널인 60주 이평선을 돌파한 종목 목록",
+                "filename": os.path.basename(file3) if file3 else None
+            },
+            {
+                "title": "일봉 이평선 정배열 종목",
+                "desc": "단기/중기 상승 추세를 보여주는 일봉 이평선 정배열(5/20/60/120) 종목 목록",
+                "filename": os.path.basename(file4) if file4 else None
+            },
+            {
+                "title": "주봉 이평선 정배열 종목",
+                "desc": "장기적인 우상향 추세가 확립된 주봉 이평선 정배열 종목 목록",
+                "filename": os.path.basename(file5) if file5 else None
+            },
+            {
+                "title": "주요 산업 ETF 수익률 분석",
+                "desc": "국내 주요 산업 섹터별 ETF의 기간별(1D~1Y) 수익률 비교 분석",
+                "filename": os.path.basename(file6) if file6 else None
+            },
+            {
+                "title": "외국인/기관 연속 순매수 종목",
+                "desc": "최근 5거래일 연속으로 메이저 수급(외국인, 기관)이 유입된 종목 목록",
+                "filename": os.path.basename(file7) if file7 else None
+            },
+            {
+                "title": "외국인 누적 순매수 상위 10",
+                "desc": "최근 일정 기간 동안 외국인이 가장 많이 누적 순매수한 상위 10개 종목",
+                "filename": os.path.basename(file8) if file8 else None
+            },
+            {
+                "title": "전략3 후보 종목",
+                "desc": "QuantStrategy의 전략3(주봉/월봉 BUY 시그널) 조건에 부합하는 종목 목록",
+                "filename": os.path.basename(file9) if file9 else None
+            },
+            {
+                "title": "KOSPI/KOSDAQ 종목별 점수화 보고서",
+                "desc": "이평선, 거래량, 수급, 스토캐스틱 등 다각도 지표로 점수화한 종합 분석 보고서",
+                "filename": os.path.basename(html_report) if html_report else None
+            }
+        ]
+
+        cards_html = ""
+        total_reports = 0
+        for r in reports_data:
+            if r["filename"]:
+                total_reports += 1
+                link_btn = f'<a href="./{r["filename"]}" class="btn" target="_blank">보고서 열기</a>'
+            else:
+                link_btn = '<a class="btn btn-disabled">데이터 없음</a>'
+            
+            cards_html += f"""
+            <div class="card">
+                <div class="card-content">
+                    <h2>{r["title"]}</h2>
+                    <p>{r["desc"]}</p>
+                </div>
+                {link_btn}
+            </div>
+            """
+
+        index_template = """<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주식 시장 분석 대시보드</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: #151b2c;
+            --card-hover: #1e263d;
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --accent-glow: #10b981;
+            --accent-glow-sub: #3b82f6;
+            --border-color: #243049;
+            --transition-speed: 0.3s;
+        }
+
+        body {
+            font-family: 'Outfit', 'Noto Sans KR', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 50px;
+        }
+
+        header h1 {
+            font-size: 2.8rem;
+            font-weight: 700;
+            margin: 0 0 10px 0;
+            background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.05em;
+        }
+
+        header p {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            margin: 0;
+            font-weight: 300;
+        }
+
+        .stats-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 40px;
+        }
+
+        .stat-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .stat-card .label {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 5px;
+        }
+
+        .stat-card .value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #10b981;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 24px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            overflow: hidden;
+            transition: all var(--transition-speed) cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, var(--accent-glow-sub), var(--accent-glow));
+            opacity: 0.3;
+            transition: opacity var(--transition-speed);
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            background-color: var(--card-hover);
+            border-color: #3b82f6;
+            box-shadow: 0 10px 30px rgba(59, 130, 246, 0.2);
+        }
+
+        .card:hover::before {
+            opacity: 1;
+        }
+
+        .card-content {
+            margin-bottom: 20px;
+        }
+
+        .card h2 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            margin: 0 0 10px 0;
+            color: var(--text-primary);
+        }
+
+        .card p {
+            font-size: 0.95rem;
+            color: var(--text-secondary);
+            line-height: 1.5;
+            margin: 0;
+            font-weight: 300;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 16px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: #ffffff;
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.9rem;
+            transition: opacity var(--transition-speed), transform var(--transition-speed);
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+            transform: scale(1.02);
+        }
+
+        .btn-disabled {
+            background: #273043;
+            color: #4b5563;
+            box-shadow: none;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        footer {
+            margin-top: 60px;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            font-weight: 300;
+        }
+
+        @media (max-width: 640px) {
+            body {
+                padding: 20px 10px;
+            }
+            header h1 {
+                font-size: 2rem;
+            }
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>STOCK MARKET DASHBOARD</h1>
+            <p>오늘의 시장 분석 보고서 포털</p>
+        </header>
+
+        <div class="stats-container">
+            <div class="stat-card">
+                <div class="label">생성 일시</div>
+                <div class="value" style="font-size: 1.3rem; margin-top: 5px;">""" + generated_time + """</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">총 보고서</div>
+                <div class="value">""" + str(total_reports) + """</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">대상 시장</div>
+                <div class="value" style="color: #3b82f6;">KOSPI / KOSDAQ</div>
+            </div>
+        </div>
+
+        <div class="grid">
+            """ + cards_html + """
+        </div>
+
+        <footer>
+            <p>© 2026 Antigravity Trading System. All rights reserved.</p>
+        </footer>
+    </div>
+</body>
+</html>"""
+
+        os.makedirs("reports", exist_ok=True)
+        index_path = os.path.join("reports", "index.html")
+        with open(index_path, "w", encoding="utf-8") as f:
+            f.write(index_template)
+        print(f"인덱스 페이지 생성 완료: {index_path}")
+
+        # 2. reports 폴더 압축
+        zip_filename = f"reports_{date_str}.zip"
+        try:
+            with zipfile.ZipFile(zip_filename, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                for root, dirs, files in os.walk("reports"):
+                    for file in files:
+                        file_path = os.path.join(root, file)
+                        # 압축 파일 내부 구조 유지 (reports/로 시작되도록)
+                        arcname = os.path.relpath(file_path, start=os.path.dirname("reports"))
+                        zipf.write(file_path, arcname)
+            print(f"보고서 압축 완료: {zip_filename}")
+        except Exception as e:
+            print(f"압축 오류: {str(e)}")
+            zip_filename = None
+
+        # 3. 텔레그램 전송
+        if zip_filename and os.path.exists(zip_filename):
+            print("텔레그램으로 압축 보고서 전송 시도...")
+            await send_document_func(zip_filename)
             try:
-                if os.path.exists(file_path):
-                    os.remove(file_path)
-                    print(f"임시 파일 삭제 완료: {file_path}")
+                os.remove(zip_filename)
+                print(f"전송용 임시 압축 파일 삭제 완료: {zip_filename}")
             except Exception as e:
-                print(f"파일 삭제 오류 ({file_path}): {str(e)}")
+                print(f"임시 압축 파일 삭제 실패: {str(e)}")
 
 
     def find_60w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
