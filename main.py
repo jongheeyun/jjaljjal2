@@ -271,7 +271,19 @@ class JjalJjalE:
             f"[최대 종목 수: {strategy.max_num_buy_stocks}, "
             f"종목당 투자금액: {strategy.amount_per_stock:,}원]")
 
-        sel_tickers_and_names = self.screener.get_kospi200_tickers()
+        # 코스피 200, 코스닥 150, ETF 전체 종목 목록 로드 및 합치기
+        kospi_list = self.screener.get_kospi200_tickers()
+        kosdaq_list = self.screener.get_kosdaq150_tickers()
+        etf_list = self.screener.get_etf_all_tickers()
+        
+        # 중복 제거를 위한 고유한 (ticker, name) 리스트 생성
+        seen_tickers = set()
+        sel_tickers_and_names = []
+        for ticker, name in (kospi_list + kosdaq_list + etf_list):
+            if ticker not in seen_tickers:
+                seen_tickers.add(ticker)
+                sel_tickers_and_names.append((ticker, name))
+
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
         while datetime.now().hour < 8:
@@ -296,7 +308,7 @@ class JjalJjalE:
                 self.update_recent_all_stock_data(days_diff, sel_tickers_and_names)
                 stock_data = db.get_stock_data(sel_tickers, start_date, end_date)
                 stock_df   = db.convert_db_data_to_df(stock_data)
-                await self._print_logger_telegram(f"[{func_name}] KOSPI200 주가 데이터 업데이트 완료")
+                await self._print_logger_telegram(f"[{func_name}] KOSPI/KOSDAQ/ETF 주가 데이터 업데이트 완료")
         db.close()
         return stock_df, sel_tickers
 
