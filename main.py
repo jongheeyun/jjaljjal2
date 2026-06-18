@@ -167,9 +167,13 @@ class JjalJjalE:
         await self._print_logger_telegram(f"🚀 [{func_name}] 실시간 트렌드 모니터링 루프를 구동합니다!! (종료: 15:20)")
 
         # 스케줄러 상태 초기화 (날짜 및 전송 여부)
-        target_hours_high_vol = [10, 13]
-        target_hours_trend = [11, 14]
-        sent_today = {h: False for h in (target_hours_high_vol + target_hours_trend)}
+        sent_today = {
+            "10:00": False,
+            "11:00": False,
+            "13:00": False,
+            "14:00": False,
+            "14:30": False
+        }
         last_date = datetime.now().date()
 
         while True:
@@ -180,7 +184,13 @@ class JjalJjalE:
 
             # 날짜가 변경되면 전송 이력 초기화
             if now.date() != last_date:
-                sent_today = {h: False for h in (target_hours_high_vol + target_hours_trend)}
+                sent_today = {
+                    "10:00": False,
+                    "11:00": False,
+                    "13:00": False,
+                    "14:00": False,
+                    "14:30": False
+                }
                 last_date = now.date()
 
             try:
@@ -196,40 +206,58 @@ class JjalJjalE:
                 
                 # B. 스케줄 보고서 전송 및 파일 삭제
                 current_hour = now.hour
+                current_minute = now.minute
                 import os
 
-                # 10시, 13시: 고거래량 종목 보고서
-                if current_hour in target_hours_high_vol and not sent_today[current_hour]:
-                    await self._print_logger_telegram(f"⏰ [{func_name}] {current_hour}시 정각! 오늘의 고거래량 종목 보고서를 전송합니다.")
-                    try:
-                        market_trend = MarketTrend(self.ls_openapi)
-                        report_path = market_trend.generate_high_volume_report(self.kospi_tickers, self.kosdaq_tickers)
-                        if report_path and os.path.exists(report_path):
-                            await self.notifier.send_document(report_path)
-                            os.remove(report_path)
-                            self.logger.info(f"[{func_name}] 고거래량 보고서 전송 및 로컬 파일 삭제 완료: {report_path}")
-                        else:
-                            await self._print_logger_telegram(f"⚠️ [{func_name}] 고거래량 보고서 파일이 생성되지 않았습니다.")
-                        sent_today[current_hour] = True
-                    except Exception as ex:
-                        await self._print_logger_telegram(f"❌ [{func_name}] {current_hour}시 고거래량 보고서 생성/전송 실패: {ex}")
-                        self.logger.error(f"[{func_name}] 고거래량 보고서 에러: {ex}", exc_info=True)
+                # 10:00, 13:00: 고거래량 종목 보고서
+                if current_hour in [10, 13] and 0 <= current_minute < 5:
+                    time_key = f"{current_hour}:00"
+                    if not sent_today[time_key]:
+                        await self._print_logger_telegram(f"⏰ [{func_name}] {current_hour}시 정각! 오늘의 고거래량 종목 보고서를 전송합니다.")
+                        try:
+                            market_trend = MarketTrend(self.ls_openapi)
+                            report_path = market_trend.generate_high_volume_report(self.kospi_tickers, self.kosdaq_tickers)
+                            if report_path and os.path.exists(report_path):
+                                await self.notifier.send_document(report_path)
+                                os.remove(report_path)
+                                self.logger.info(f"[{func_name}] 고거래량 보고서 전송 및 로컬 파일 삭제 완료: {report_path}")
+                            else:
+                                await self._print_logger_telegram(f"⚠️ [{func_name}] 고거래량 보고서 파일이 생성되지 않았습니다.")
+                            sent_today[time_key] = True
+                        except Exception as ex:
+                            await self._print_logger_telegram(f"❌ [{func_name}] {current_hour}시 고거래량 보고서 생성/전송 실패: {ex}")
+                            self.logger.error(f"[{func_name}] 고거래량 보고서 에러: {ex}", exc_info=True)
 
-                # 11시, 14시: 추세추종 매수 후보 종목 보고서
-                elif current_hour in target_hours_trend and not sent_today[current_hour]:
-                    await self._print_logger_telegram(f"⏰ [{func_name}] {current_hour}시 정각! 트렌드 추종 전략 후보 종목 보고서를 전송합니다.")
-                    try:
-                        report_path = strategy.generate_buy_candidates_report(stock_df, self._update_ticker_daily_data)
-                        if report_path and os.path.exists(report_path):
-                            await self.notifier.send_document(report_path)
-                            os.remove(report_path)
-                            self.logger.info(f"[{func_name}] 트렌드 후보 보고서 전송 및 로컬 파일 삭제 완료: {report_path}")
-                        else:
-                            await self._print_logger_telegram(f"⚠️ [{func_name}] 트렌드 후보 보고서 파일이 생성되지 않았습니다.")
-                        sent_today[current_hour] = True
-                    except Exception as ex:
-                        await self._print_logger_telegram(f"❌ [{func_name}] {current_hour}시 트렌드 후보 보고서 생성/전송 실패: {ex}")
-                        self.logger.error(f"[{func_name}] 트렌드 후보 보고서 에러: {ex}", exc_info=True)
+                # 11:00, 14:00: 추세추종 매수 후보 종목 보고서
+                elif current_hour in [11, 14] and 0 <= current_minute < 5:
+                    time_key = f"{current_hour}:00"
+                    if not sent_today[time_key]:
+                        await self._print_logger_telegram(f"⏰ [{func_name}] {current_hour}시 정각! 트렌드 추종 전략 후보 종목 보고서를 전송합니다.")
+                        try:
+                            report_path = strategy.generate_buy_candidates_report(stock_df, self._update_ticker_daily_data)
+                            if report_path and os.path.exists(report_path):
+                                await self.notifier.send_document(report_path)
+                                os.remove(report_path)
+                                self.logger.info(f"[{func_name}] 트렌드 후보 보고서 전송 및 로컬 파일 삭제 완료: {report_path}")
+                            else:
+                                await self._print_logger_telegram(f"⚠️ [{func_name}] 트렌드 후보 보고서 파일이 생성되지 않았습니다.")
+                            sent_today[time_key] = True
+                        except Exception as ex:
+                            await self._print_logger_telegram(f"❌ [{func_name}] {current_hour}시 트렌드 후보 보고서 생성/전송 실패: {ex}")
+                            self.logger.error(f"[{func_name}] 트렌드 후보 보고서 에러: {ex}", exc_info=True)
+
+                # 14:30: 시장 추세 전체 분석 (모두 확인하기)
+                elif current_hour == 14 and 30 <= current_minute < 35:
+                    time_key = "14:30"
+                    if not sent_today[time_key]:
+                        await self._print_logger_telegram(f"⏰ [{func_name}] 14시 30분! 시장 추세 전체 분석 보고서(모두 확인하기)를 전송합니다.")
+                        try:
+                            await self.check_all_market_trends()
+                            self.logger.info(f"[{func_name}] 시장 추세 전체 분석 보고서(모두 확인하기) 전송 완료")
+                            sent_today[time_key] = True
+                        except Exception as ex:
+                            await self._print_logger_telegram(f"❌ [{func_name}] 14시 30분 시장 추세 전체 분석 보고서 전송 실패: {ex}")
+                            self.logger.error(f"[{func_name}] 14:30 시장 분석 에러: {ex}", exc_info=True)
 
             except Exception as e:
                 await self._print_logger_telegram(f"⚠️ [{func_name}] 모니터링 중 에러 발생: {e}")
