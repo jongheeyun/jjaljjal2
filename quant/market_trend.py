@@ -2729,7 +2729,7 @@ class MarketTrend:
 
         while True:
             print("\n시장 추세 확인 옵션:")
-            print("1. KOSPI/KOSDAQ 시장 추세")
+            print("1. 코스피 시장 폭 추세 보고서 생성")
             print("2. 외국인 선물/현물 순매수")
             print("4. 오늘의 고거래량 종목")
             print("5. 일봉 이평선 정배열 종목")
@@ -2745,6 +2745,7 @@ class MarketTrend:
             print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
             print("18. RS 지표 분석")
             print("19. 나스닥 vs 코스피 vs 비트코인")
+            print("20. 코스피 지수 vs 스티브 지수 비교")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("c. 전략3 후보 종목")
@@ -2755,7 +2756,14 @@ class MarketTrend:
 
             # TODO: 오늘의 주가 정보와 최근 600 거래일의 주가 정보를 담은 데이터프레임을 미리 생성해 놓고 각 함수에서 사용한다.
 
-            if option == '2':
+            if option == '1':
+                from quant.market_breadth import calculate_market_breadth
+                print("코스피 시장 폭 분석 시작...")
+                report_path = calculate_market_breadth()
+                if report_path:
+                    await send_document_and_cleanup(report_path)
+                print("시장 폭 추세 보고서 전송 완료\n")
+            elif option == '2':
                 await send_image_func(self.foreign_net_buying_amount())
                 await send_image_func(self.future_index_trend())
                 print("외국인 선물/현물 순매수 확인 완료\n")
@@ -2818,6 +2826,12 @@ class MarketTrend:
                 if img:
                     await send_image_func(img)
                     print("추세 비교 완료.\n")
+            elif option == '20':
+                print("코스피 지수 vs 스티브 지수 비교 시작...")
+                img = self.compare_steve_kospi_index()
+                if img:
+                    await send_image_func(img)
+                    print("비교 완료.\n")
             elif option == 'a':
                 await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func, send_document_func)
                 print("모든 시장 추세 확인 완료.\n")
@@ -2877,6 +2891,11 @@ class MarketTrend:
         file9 = self.generate_strategy3_candidates_report(kospi_tickers + kosdaq_tickers)
         await asyncio.sleep(1)
 
+        print("코스피 시장 폭 추세 보고서 생성 중...\n")
+        from quant.market_breadth import calculate_market_breadth
+        file_breadth = calculate_market_breadth()
+        await asyncio.sleep(1)
+
         print("KOSPI/KOSDAQ 종목별 점수화 보고서 생성 중...\n")
         html_report = self.evaluate_bullish_alignment(kospi_tickers, kosdaq_tickers)
         await asyncio.sleep(1)
@@ -2886,6 +2905,11 @@ class MarketTrend:
         generated_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         reports_data = [
+            {
+                "title": "코스피 시장 폭 추세 보고서",
+                "desc": "KOSPI 200 종목 동일가중 지수의 200일선 이탈 및 200일선 상회 종목 비율 분석",
+                "filename": os.path.basename(file_breadth) if file_breadth else None
+            },
             {
                 "title": "오늘의 고거래량 종목",
                 "desc": "KOSPI 200, KOSDAQ 150 종목 중 당일 거래량이 급증한 종목 목록",
@@ -3383,6 +3407,176 @@ class MarketTrend:
         plt.grid(True)
         fig.tight_layout()
 
+        plt.savefig(image_path, dpi=300)
+        plt.close()
+
+        return image_path
+
+
+    def compare_steve_kospi_index(self, start_date_str: str = "2025-01-01", end_date_str: str = "2026-06-26") -> str:
+        """
+        코스피 지수(^KS11)와 코스피200 종목 중 특정 4대 종목(삼성전자, SK하이닉스, 삼성전기, SK스퀘어)을
+        제외한 '스티브 지수'의 상승률을 비교하는 그래프를 생성한다.
+        - 기간: 2025-01-01 ~ 2026-06-26 (또는 인자로 지정된 범위)
+        - 기준: 2025-01-02 (첫 거래일) = 100
+        Returns:
+            str: 생성된 이미지 파일 경로
+        """
+        import numpy as np
+
+        image_path = "steve_kospi_comparison.png"
+
+        # 1. 코스피 200 종목 로드 및 특정 종목 제외
+        csv_path = 'screener/kospi200_2025.csv'
+        if not os.path.exists(csv_path):
+            raise FileNotFoundError(f"{csv_path} 파일을 찾을 수 없습니다.")
+
+        tickers_info = []
+        with open(csv_path, 'r', encoding='utf-8') as f:
+            reader = csv.reader(f)
+            next(reader)
+            for row in reader:
+                tickers_info.append((row[0].zfill(6), row[1]))
+
+        tickers = [t[0] for t in tickers_info]
+
+        exclude_names = ['삼성전자', '하이닉스', '삼성전기', 'SK스퀘어']
+        exclude_tickers = []
+        for ticker, name in tickers_info:
+            for ex in exclude_names:
+                if ex in name:
+                    exclude_tickers.append(ticker)
+                    break
+        exclude_tickers = list(set(exclude_tickers))
+        steve_tickers = [t for t in tickers if t not in exclude_tickers]
+
+        # 2. 로컬 DB에서 데이터 가져오기 (YYYYMMDD 형식 날짜 변환)
+        db_start = datetime.strptime(start_date_str, "%Y-%m-%d").strftime("%Y%m%d")
+        db_end = datetime.strptime(end_date_str, "%Y-%m-%d").strftime("%Y%m%d")
+
+        db = StockDB()
+        try:
+            stock_data = db.get_stock_data(tickers, db_start, db_end)
+            db_df = db.convert_db_data_to_df(stock_data)
+        finally:
+            db.close()
+
+        if db_df.empty:
+            raise ValueError("데이터베이스에서 주가 데이터를 가져오지 못했습니다.")
+
+        # date 컬럼을 datetime으로 변환했으므로 tz-localize
+        if db_df.index.tz is not None:
+            db_df.index = db_df.index.tz_localize(None)
+
+        db_df = db_df.reset_index()
+        latest_db_date = db_df['date'].max()
+
+        # 3. KOSPI 지수 (^KS11) yfinance 다운로드
+        kospi_df = yf.download("^KS11", start=start_date_str, end=(datetime.strptime(end_date_str, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d"), progress=False)
+        if isinstance(kospi_df.columns, pd.MultiIndex):
+            kospi_df.columns = kospi_df.columns.get_level_values(0)
+        kospi_df.index = pd.to_datetime(kospi_df.index).tz_localize(None)
+
+        # 4. DB에 없는 영업일 처리
+        trading_dates = kospi_df.index
+        missing_dates = [d for d in trading_dates if d > latest_db_date]
+
+        if len(missing_dates) > 0:
+            yf_tickers = [t + ".KS" for t in tickers]
+            start_yf = missing_dates[0].strftime("%Y-%m-%d")
+            end_yf = (missing_dates[-1] + timedelta(days=1)).strftime("%Y-%m-%d")
+
+            yf_data = yf.download(yf_tickers, start=start_yf, end=end_yf, progress=False)
+            if isinstance(yf_data.columns, pd.MultiIndex):
+                yf_close = yf_data['Close']
+            else:
+                yf_close = yf_data
+            yf_close.index = pd.to_datetime(yf_close.index).tz_localize(None)
+
+            # latest DB 일자 기준 상장주식수 계산
+            latest_db_data = db_df[db_df['date'] == latest_db_date]
+            shares_outstanding = {}
+            for _, row in latest_db_data.iterrows():
+                t = row['ticker']
+                c = row['close']
+                mc = row['market_cap']
+                if c > 0:
+                    shares_outstanding[t] = mc / c
+                else:
+                    shares_outstanding[t] = 0
+
+            missing_rows = []
+            for d in missing_dates:
+                if d not in yf_close.index:
+                    continue
+                for t in tickers:
+                    yf_col = t + ".KS"
+                    if yf_col in yf_close.columns:
+                        close_price = float(yf_close.loc[d, yf_col])
+                    else:
+                        close_price = float(latest_db_data[latest_db_data['ticker'] == t]['close'].values[0])
+
+                    if np.isnan(close_price):
+                        close_price = float(latest_db_data[latest_db_data['ticker'] == t]['close'].values[0])
+
+                    sh = shares_outstanding.get(t, 0)
+                    mc = close_price * sh
+                    missing_rows.append({
+                        'ticker': t,
+                        'date': d,
+                        'close': close_price,
+                        'market_cap': int(mc)
+                    })
+            if missing_rows:
+                missing_df = pd.DataFrame(missing_rows)
+                db_df = pd.concat([db_df[['ticker', 'date', 'close', 'market_cap']], missing_df], ignore_index=True)
+
+        # 5. 피벗 후 누적 시가총액 계산
+        market_cap_pivot = db_df.pivot(index='date', columns='ticker', values='market_cap').sort_index()
+
+        # 6. 스티브 지수 계산 (steve_tickers 시가총액 합)
+        steve_market_cap = market_cap_pivot[steve_tickers].sum(axis=1)
+
+        # 기준일(2025-01-02) 찾기
+        valid_base_dates = trading_dates[trading_dates >= '2025-01-02']
+        if len(valid_base_dates) == 0:
+            raise ValueError("2025년 1월 2일 이후의 기준일을 찾을 수 없습니다.")
+        base_date = valid_base_dates[0]
+
+        # 지수 표준화 (2025-01-02 = 100)
+        steve_base_val = steve_market_cap.loc[base_date]
+        steve_index = (steve_market_cap / steve_base_val) * 100
+
+        kospi_base_val = float(kospi_df.loc[base_date, 'Close'])
+        kospi_index = (kospi_df['Close'] / kospi_base_val) * 100
+
+        comparison_df = pd.DataFrame({
+            'KOSPI': kospi_index,
+            'Steve_Index': steve_index
+        }).dropna()
+
+        # 7. 그래프 시각화
+        fig, ax = plt.subplots(figsize=(14, 8), dpi=300)
+        self._setup_korean_font()
+
+        kospi_return = comparison_df['KOSPI'].iloc[-1] - 100
+        steve_return = comparison_df['Steve_Index'].iloc[-1] - 100
+
+        ax.plot(comparison_df.index, comparison_df['KOSPI'], label=f'코스피 지수 ({kospi_return:+.2f}%)', color='#3b82f6', linewidth=2.5)
+        ax.plot(comparison_df.index, comparison_df['Steve_Index'], label=f'스티브 지수 (4대형주 제외) ({steve_return:+.2f}%)', color='#ef4444', linewidth=2.5)
+
+        ax.set_title('코스피 지수 vs 스티브 지수 비교 (2025.01.02 ~ 2026.06.26)', fontsize=16, fontweight='bold', pad=20)
+        ax.set_xlabel('날짜', fontsize=12, labelpad=10)
+        ax.set_ylabel('지수 (2025.01.02 = 100)', fontsize=12, labelpad=10)
+        ax.grid(True, linestyle='--', alpha=0.5)
+
+        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
+        fig.autofmt_xdate()
+
+        ax.legend(fontsize=12, loc='upper left', frameon=True, facecolor='white', edgecolor='#e2e8f0')
+
+        fig.tight_layout()
         plt.savefig(image_path, dpi=300)
         plt.close()
 

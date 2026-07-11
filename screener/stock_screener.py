@@ -90,8 +90,10 @@ class StockScreener:
         response = requests.get(url, timeout=5)
         response.encoding = "euc-kr"
         df = pd.read_html(StringIO(response.text), header=0)[0]
+        # 한글 컬럼명을 영문명으로 변경하여 KeyError 방지
+        df = df.rename(columns={'종목코드': 'ticker', '회사명': 'name'})
         df["ticker"] = df["ticker"].apply(
-            lambda x: f"{x:06d}" if market_type == "stockMkt" else f"{x:06d}"
+            lambda x: f"{x:06d}" if isinstance(x, int) else f"{int(x):06d}" if str(x).isdigit() else str(x).zfill(6)
         )
         df = df[~df["name"].str.contains("스팩")]  # '스팩'이 포함된 종목 제외
         df["market"] = "KOSPI" if market_type == "stockMkt" else "KOSDAQ"
