@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KOSPI 시장 폭(Market Breadth) & 추세 대시보드</title>
+    <!-- Premium Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(22, 28, 45, 0.7);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --primary: #6366f1; /* Indigo */
+            --primary-glow: rgba(99, 102, 241, 0.15);
+            --success: #10b981; /* Emerald */
+            --success-glow: rgba(16, 185, 129, 0.15);
+            --warning: #f59e0b; /* Amber */
+            --warning-glow: rgba(245, 158, 11, 0.15);
+            --danger: #ef4444; /* Rose */
+            --danger-glow: rgba(239, 68, 68, 0.15);
+            --font-main: 'Plus Jakarta Sans', 'Noto Sans KR', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: var(--font-main);
+            padding: 2rem;
+            min-height: 100vh;
+            line-height: 1.5;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.03) 0%, transparent 45%);
+            background-attachment: fixed;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 1.5rem;
+        }
+
+        .header-title h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #ffffff 0%, #a5b4fc 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.25rem;
+        }
+
+        .header-title p {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .header-info {
+            text-align: right;
+        }
+
+        .header-info .timestamp {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            background: rgba(255, 255, 255, 0.03);
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            border: 1px solid var(--card-border);
+            display: inline-block;
+        }
+
+        /* Responsive Grid for Cards */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .metric-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background-color: var(--primary);
+        }
+
+        .metric-card.status-safe::before { background-color: var(--success); }
+        .metric-card.status-warn::before { background-color: var(--warning); }
+        .metric-card.status-danger::before { background-color: var(--danger); }
+
+        .metric-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .metric-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+        }
+
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: baseline;
+            gap: 0.5rem;
+        }
+
+        .metric-change {
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .change-up { color: #ef4444; } /* 한국 시장 상승: 빨간색 */
+        .change-down { color: #3b82f6; } /* 한국 시장 하락: 파란색 */
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .badge-safe { background-color: var(--success-glow); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.3); }
+        .badge-warn { background-color: var(--warning-glow); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge-danger { background-color: var(--danger-glow); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.3); }
+
+        .metric-desc {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 0.75rem;
+            line-height: 1.4;
+        }
+
+        /* Charts Layout */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(550px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        @media (max-width: 768px) {
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .chart-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .chart-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #ffffff;
+        }
+
+        .chart-desc {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 380px;
+            width: 100%;
+        }
+
+        /* Detail Table Section */
+        .table-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            margin-bottom: 2rem;
+        }
+
+        .table-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .table-search {
+            position: relative;
+        }
+
+        .table-search input {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 0.5rem 1rem 0.5rem 2.5rem;
+            color: #ffffff;
+            font-size: 0.85rem;
+            width: 250px;
+            outline: none;
+            transition: border-color 0.3s ease, background-color 0.3s ease;
+        }
+
+        .table-search input:focus {
+            border-color: var(--primary);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .table-search::before {
+            content: '🔍';
+            position: absolute;
+            left: 0.8rem;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 0.85rem;
+            opacity: 0.6;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.85rem;
+        }
+
+        th {
+            background: rgba(22, 28, 45, 0.95);
+            color: var(--text-muted);
+            font-weight: 600;
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--card-border);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        th:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        td {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            color: var(--text-main);
+        }
+
+        tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .stock-code {
+            font-family: monospace;
+            color: var(--text-muted);
+        }
+
+        .stock-name {
+            font-weight: 500;
+        }
+
+        .deviation-badge {
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.75rem;
+        }
+
+        .deviation-above {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--success);
+        }
+
+        .deviation-below {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--danger);
+        }
+
+        /* Combined assessment guide section */
+        .info-card {
+            background: rgba(99, 102, 241, 0.05);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-bottom: 2rem;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .info-card h3 {
+            color: #ffffff;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .info-card ul {
+            padding-left: 1.2rem;
+            margin-top: 0.5rem;
+            color: var(--text-muted);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.1);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="header-title">
+                <h1>KOSPI 시장 폭(Market Breadth) & 추세 대시보드</h1>
+                <p>동일가중 지수 200일선 이탈 및 200일선 상회 종목 비율 분석</p>
+            </div>
+            <div class="header-info">
+                <span class="timestamp">분석 기준일: <span id="generated-time">{{GENERATED_TIME}}</span></span>
+            </div>
+        </header>
+
+        <!-- Combined Strategy Assessment Guide -->
+        <div class="info-card">
+            <h3>💡 시장 추세 확인 방법 가이드</h3>
+            시장 지수가 상승하더라도 내부 종목들이 힘을 잃으면 결국 지수도 붕괴됩니다. 이를 감지하기 위해 아래 두 조건이 제공됩니다.
+            <ul>
+                <li><strong>조건 1 (동일가중 지수 200일선)</strong>: 동일가중 지수는 시가총액 비중 없이 모든 종목을 똑같이 가중합니다. 이 지수가 200일선 아래로 내려가면 다수 종목이 약화되고 있다는 의미입니다.</li>
+                <li><strong>조건 2 (200일선 상회 비율)</strong>: KOSPI 종목 중 200일선 위에 있는 종목 비중이 50% 아래로 하락하면 시장 내부의 하락 추세가 확산되는 것을 뜻하며, 40% 이하는 시장이 극도로 취약함을 보여줍니다.</li>
+            </ul>
+        </div>
+
+        <!-- Metrics Cards Grid -->
+        <div class="metrics-grid">
+            <!-- KOSPI Index -->
+            <div class="metric-card" id="card-kospi">
+                <div class="metric-label">KOSPI 종합지수</div>
+                <div class="metric-value">
+                    <span id="kospi-val">-</span>
+                    <span class="metric-change" id="kospi-change">-</span>
+                </div>
+                <div class="metric-desc">시가총액 가중 방식의 종합 지수</div>
+            </div>
+
+            <!-- Equal Weighted Index Status -->
+            <div class="metric-card" id="card-ewi">
+                <div class="metric-label">동일가중 지수 (EWI)</div>
+                <div class="metric-value">
+                    <span id="ewi-val">-</span>
+                    <span class="status-badge" id="ewi-badge">-</span>
+                </div>
+                <div class="metric-desc">KOSPI 200 종목 동일가중 성과 (200일선 돌파 여부)</div>
+            </div>
+
+            <!-- Breadth Ratio (Above 200MA %) -->
+            <div class="metric-card" id="card-ratio">
+                <div class="metric-label">200일선 상회 종목 비율</div>
+                <div class="metric-value">
+                    <span id="ratio-val">-</span>
+                    <span class="status-badge" id="ratio-badge">-</span>
+                </div>
+                <div class="metric-desc">전체 구성 종목 중 장기 추세선(200MA) 상회 비율</div>
+            </div>
+
+            <!-- Market Assessment -->
+            <div class="metric-card" id="card-assessment">
+                <div class="metric-label">시장 추세 종합 진단</div>
+                <div class="metric-value" style="font-size: 1.5rem; margin-top: 0.25rem;">
+                    <span id="assess-badge" class="status-badge" style="font-size: 1.1rem; padding: 0.4rem 1rem;">-</span>
+                </div>
+                <div class="metric-desc" id="assess-desc">두 조건 충족 여부에 따른 종합 시장 성격 평가</div>
+            </div>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="charts-grid">
+            <!-- Chart 1: KOSPI vs Equal-Weighted -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div>
+                        <div class="chart-title">지수 추세 비교 (최근 6개월)</div>
+                        <div class="chart-desc">시가총액가중 지수 vs 동일가중 지수 & 동일가중 200일선 (시작시점 100으로 정규화)</div>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="indexChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Chart 2: Breadth Ratio (Percentage above 200MA) -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div>
+                        <div class="chart-title">200일선 상회 종목 비율 추이 (최근 6개월)</div>
+                        <div class="chart-desc">50% 경고선 및 40% 위험선 돌파 여부 모니터링</div>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="ratioChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stock Details Table -->
+        <div class="table-card">
+            <div class="table-header">
+                <div class="chart-title">KOSPI 200 구성 종목별 200일선 이격도 및 현황</div>
+                <div class="table-search">
+                    <input type="text" id="table-search-input" placeholder="종목명 또는 코드 검색...">
+                </div>
+            </div>
+            <div class="table-wrapper">
+                <table id="stock-table">
+                    <thead>
+                        <tr>
+                            <th onclick="sortTable(0)">종목코드</th>
+                            <th onclick="sortTable(1)">종목명</th>
+                            <th onclick="sortTable(2)" style="text-align: right;">현재가 (원)</th>
+                            <th onclick="sortTable(3)" style="text-align: right;">200일선 (원)</th>
+                            <th onclick="sortTable(4)" style="text-align: right;">이격도 (%)</th>
+                            <th style="text-align: center;">상태</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stock-table-body">
+                        <!-- Placed dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Injection -->
+    <script>
+        // Generated series data
+        const seriesData = {{DATA_JSON}};
+        
+        // Stock-by-stock detail data
+        const stockData = {{STOCK_TABLE_JSON}};
+
+        // Render dashboard values
+        document.addEventListener('DOMContentLoaded', () => {
+            const latest = seriesData[seriesData.length - 1];
+            
+            // KOSPI Card
+            document.getElementById('kospi-val').innerText = parseFloat(latest.kospi).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            
+            // Calculate KOSPI Daily Change
+            if (seriesData.length > 1) {
+                const prev = seriesData[seriesData.length - 2];
+                const change = latest.kospi - prev.kospi;
+                const changePct = (change / prev.kospi) * 100;
+                const changeSign = change >= 0 ? '+' : '';
+                const changeClass = change >= 0 ? 'change-up' : 'change-down';
+                document.getElementById('kospi-change').innerHTML = `<span class="${changeClass}">${changeSign}${change.toFixed(2)} (${changeSign}${changePct.toFixed(2)}%)</span>`;
+            }
+
+            // Condition 1: Equal-Weighted Index status
+            const ewiNorm = latest.ewi_norm;
+            const ewiMA200Norm = latest.ewi_ma200_norm;
+            const isEwiAbove200MA = ewiNorm >= ewiMA200Norm;
+            
+            document.getElementById('ewi-val').innerText = parseFloat(latest.ewi).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            const ewiBadge = document.getElementById('ewi-badge');
+            const cardEwi = document.getElementById('card-ewi');
+            if (isEwiAbove200MA) {
+                ewiBadge.innerText = '상회 (SAFE)';
+                ewiBadge.className = 'status-badge badge-safe';
+                cardEwi.className = 'metric-card status-safe';
+            } else {
+                ewiBadge.innerText = '이탈 (DANGER)';
+                ewiBadge.className = 'status-badge badge-danger';
+                cardEwi.className = 'metric-card status-danger';
+            }
+
+            // Condition 2: Breadth Ratio
+            const ratio = latest.breadth_ratio;
+            document.getElementById('ratio-val').innerText = ratio.toFixed(1) + '%';
+            const ratioBadge = document.getElementById('ratio-badge');
+            const cardRatio = document.getElementById('card-ratio');
+            
+            if (ratio > 50) {
+                ratioBadge.innerText = '정상 (SAFE)';
+                ratioBadge.className = 'status-badge badge-safe';
+                cardRatio.className = 'metric-card status-safe';
+            } else if (ratio > 40) {
+                ratioBadge.innerText = '경고 (WARNING)';
+                ratioBadge.className = 'status-badge badge-warn';
+                cardRatio.className = 'metric-card status-warn';
+            } else {
+                ratioBadge.innerText = '위험 (DANGER)';
+                ratioBadge.className = 'status-badge badge-danger';
+                cardRatio.className = 'metric-card status-danger';
+            }
+
+            // Market Assessment
+            const assessBadge = document.getElementById('assess-badge');
+            const assessDesc = document.getElementById('assess-desc');
+            const cardAssess = document.getElementById('card-assessment');
+            
+            if (!isEwiAbove200MA && ratio <= 40) {
+                assessBadge.innerText = '하락 강세 (BEARISH)';
+                assessBadge.className = 'status-badge badge-danger';
+                cardAssess.className = 'metric-card status-danger';
+                assessDesc.innerText = '동일가중 200일선 이탈 및 200일선 상회 비율 40% 이하로 시장 내부 하락세가 전방위적으로 심화된 상태입니다. 매수 보류 및 보수적인 대응 권장.';
+            } else if (!isEwiAbove200MA || ratio <= 50) {
+                assessBadge.innerText = '추세 약화 (CAUTION)';
+                assessBadge.className = 'status-badge badge-warn';
+                cardAssess.className = 'metric-card status-warn';
+                assessDesc.innerText = '지수가 상승하더라도 개별 종목들의 이평선 이탈이 확산되고 있어 내부 추세가 왜곡/약화되고 있습니다. 리스크 관리 필요.';
+            } else {
+                assessBadge.innerText = '상승세 유지 (BULLISH)';
+                assessBadge.className = 'status-badge badge-safe';
+                cardAssess.className = 'metric-card status-safe';
+                assessDesc.innerText = '동일가중 지수가 200일선 위에 머물고 있으며 50% 이상의 다수 종목이 상승 탄력을 유지하고 있는 견고한 상승세입니다.';
+            }
+
+            // Populate Table
+            populateTable(stockData);
+            
+            // Search Input Event
+            document.getElementById('table-search-input').addEventListener('input', (e) => {
+                const searchVal = e.target.value.toLowerCase().trim();
+                const filtered = stockData.filter(item => 
+                    item.name.toLowerCase().includes(searchVal) || 
+                    item.ticker.toLowerCase().includes(searchVal)
+                );
+                populateTable(filtered);
+            });
+
+            // Render Charts
+            renderCharts();
+        });
+
+        function populateTable(data) {
+            const tbody = document.getElementById('stock-table-body');
+            tbody.innerHTML = '';
+            
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">검색 결과가 없습니다.</td></tr>';
+                return;
+            }
+
+            data.forEach(item => {
+                const tr = document.createElement('tr');
+                
+                const deviationClass = item.deviation >= 0 ? 'deviation-above' : 'deviation-below';
+                const statusBadge = item.above_200ma 
+                    ? '<span class="status-badge badge-safe" style="font-size: 0.7rem; padding: 0.15rem 0.5rem;">상회</span>' 
+                    : '<span class="status-badge badge-danger" style="font-size: 0.7rem; padding: 0.15rem 0.5rem;">하회</span>';
+
+                tr.innerHTML = `
+                    <td class="stock-code">${item.ticker}</td>
+                    <td class="stock-name"><a href="https://finance.naver.com/item/main.nhn?code=${item.ticker}" target="_blank" style="color: inherit; text-decoration: none;">${item.name}</a></td>
+                    <td style="text-align: right;">${item.close.toLocaleString()}</td>
+                    <td style="text-align: right; color: var(--text-muted);">${item.ma200.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                    <td style="text-align: right;"><span class="deviation-badge ${deviationClass}">${item.deviation >= 0 ? '+' : ''}${item.deviation.toFixed(2)}%</span></td>
+                    <td style="text-align: center;">${statusBadge}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Sort state
+        let currentSortCol = -1;
+        let sortAsc = true;
+        
+        function sortTable(colIndex) {
+            if (currentSortCol === colIndex) {
+                sortAsc = !sortAsc;
+            } else {
+                currentSortCol = colIndex;
+                sortAsc = true;
+            }
+
+            stockData.sort((a, b) => {
+                let valA, valB;
+                switch (colIndex) {
+                    case 0: // Code
+                        valA = a.ticker; valB = b.ticker; break;
+                    case 1: // Name
+                        valA = a.name; valB = b.name; break;
+                    case 2: // Price
+                        valA = a.close; valB = b.close; break;
+                    case 3: // MA200
+                        valA = a.ma200; valB = b.ma200; break;
+                    case 4: // Deviation
+                        valA = a.deviation; valB = b.deviation; break;
+                    default:
+                        return 0;
+                }
+                
+                if (valA < valB) return sortAsc ? -1 : 1;
+                if (valA > valB) return sortAsc ? 1 : -1;
+                return 0;
+            });
+
+            // Update sort indicator on headers
+            const headers = document.querySelectorAll('th');
+            headers.forEach((h, idx) => {
+                if (idx === colIndex) {
+                    h.innerHTML = h.innerHTML.split(' ')[0] + (sortAsc ? ' ▴' : ' ▾');
+                } else {
+                    h.innerHTML = h.innerHTML.split(' ')[0];
+                }
+            });
+
+            populateTable(stockData);
+        }
+
+        function renderCharts() {
+            const dates = seriesData.map(d => d.date);
+            const kospiNorm = seriesData.map(d => d.kospi_norm);
+            const ewiNorm = seriesData.map(d => d.ewi_norm);
+            const ewiMA200Norm = seriesData.map(d => d.ewi_ma200_norm);
+            
+            const ratios = seriesData.map(d => d.breadth_ratio);
+
+            Chart.defaults.color = '#9ca3af';
+            Chart.defaults.font.family = "'Plus Jakarta Sans', 'Noto Sans KR', sans-serif";
+
+            // Chart 1: Index Chart
+            const indexCtx = document.getElementById('indexChart').getContext('2d');
+            new Chart(indexCtx, {
+                type: 'line',
+                data: {
+                    labels: dates,
+                    datasets: [
+                        {
+                            label: 'KOSPI 종합지수 (정규화)',
+                            data: kospiNorm,
+                            borderColor: '#ef4444', // Red
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            pointHoverRadius: 5,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'KOSPI 동일가중지수 (EWI 정규화)',
+                            data: ewiNorm,
+                            borderColor: '#6366f1', // Indigo
+                            borderWidth: 2.5,
+                            pointRadius: 0,
+                            pointHoverRadius: 5,
+                            tension: 0.1
+                        },
+                        {
+                            label: '동일가중 200일 이평선 (정규화)',
+                            data: ewiMA200Norm,
+                            borderColor: '#10b981', // Emerald
+                            borderWidth: 1.5,
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            pointHoverRadius: 0,
+                            tension: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                color: '#f3f4f6',
+                                usePointStyle: true,
+                                boxWidth: 6
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            titleColor: '#ffffff',
+                            bodyColor: '#f3f4f6',
+                            borderColor: 'rgba(255, 255, 255, 0.1)',
+                            borderWidth: 1,
+                            padding: 12
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { maxTicksLimit: 8 }
+                        },
+                        y: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toFixed(0);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Chart 2: Breadth Ratio Chart
+            const ratioCtx = document.getElementById('ratioChart').getContext('2d');
+            new Chart(ratioCtx, {
+                type: 'line',
+                data: {
+                    labels: dates,
+                    datasets: [
+                        {
+                            label: '200일선 상회 종목 비율 (%)',
+                            data: ratios,
+                            borderColor: '#a855f7', // Purple
+                            backgroundColor: 'rgba(168, 85, 247, 0.05)',
+                            fill: true,
+                            borderWidth: 2.5,
+                            pointRadius: 0,
+                            pointHoverRadius: 5,
+                            tension: 0.1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                color: '#f3f4f6',
+                                usePointStyle: true,
+                                boxWidth: 6
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            titleColor: '#ffffff',
+                            bodyColor: '#f3f4f6',
+                            borderColor: 'rgba(255, 255, 255, 0.1)',
+                            borderWidth: 1,
+                            padding: 12
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { maxTicksLimit: 8 }
+                        },
+                        y: {
+                            min: 0,
+                            max: 100,
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: {
+                                callback: function(value) { return value + '%'; }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                            callbacks: {
+                                label: function(context) { return `상회 비율: ${context.parsed.y.toFixed(1)}%`; }
+                            }
+                        }
+                    }
+                },
+                plugins: [{
+                    id: 'thresholdLines',
+                    beforeDraw: (chart) => {
+                        const { ctx, chartArea: { left, right, top, bottom }, scales: { y } } = chart;
+                        ctx.save();
+                        
+                        // 50% Line (Warning)
+                        const y50 = y.getPixelForValue(50);
+                        ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)'; // Amber
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([5, 5]);
+                        ctx.beginPath();
+                        ctx.moveTo(left, y50);
+                        ctx.lineTo(right, y50);
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(245, 158, 11, 0.8)';
+                        ctx.font = '10px sans-serif';
+                        ctx.fillText('50% 경고선', left + 10, y50 - 5);
+
+                        // 40% Line (Danger)
+                        const y40 = y.getPixelForValue(40);
+                        ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)'; // Rose
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([5, 5]);
+                        ctx.beginPath();
+                        ctx.moveTo(left, y40);
+                        ctx.lineTo(right, y40);
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(239, 68, 68, 0.8)';
+                        ctx.fillText('40% 위험선', left + 10, y40 - 5);
+
+                        ctx.restore();
+                    }
+                }]
+            });
+        }
+    </script>
+</body>
+</html>
