@@ -3413,16 +3413,19 @@ class MarketTrend:
         return image_path
 
 
-    def compare_steve_kospi_index(self, start_date_str: str = "2025-01-01", end_date_str: str = "2026-06-26") -> str:
+    def compare_steve_kospi_index(self, start_date_str: str = "2025-01-01", end_date_str: str = None) -> str:
         """
         코스피 지수(^KS11)와 코스피200 종목 중 특정 4대 종목(삼성전자, SK하이닉스, 삼성전기, SK스퀘어)을
         제외한 '스티브 지수'의 상승률을 비교하는 그래프를 생성한다.
-        - 기간: 2025-01-01 ~ 2026-06-26 (또는 인자로 지정된 범위)
+        - 기간: start_date_str ~ end_date_str (지정하지 않을 경우 오늘 날짜까지)
         - 기준: 2025-01-02 (첫 거래일) = 100
         Returns:
             str: 생성된 이미지 파일 경로
         """
         import numpy as np
+
+        if end_date_str is None:
+            end_date_str = datetime.now().strftime("%Y-%m-%d")
 
         image_path = "steve_kospi_comparison.png"
 
@@ -3565,9 +3568,12 @@ class MarketTrend:
         ax.plot(comparison_df.index, comparison_df['KOSPI'], label=f'코스피 지수 ({kospi_return:+.2f}%)', color='#3b82f6', linewidth=2.5)
         ax.plot(comparison_df.index, comparison_df['Steve_Index'], label=f'스티브 지수 (4대형주 제외) ({steve_return:+.2f}%)', color='#ef4444', linewidth=2.5)
 
-        ax.set_title('코스피 지수 vs 스티브 지수 비교 (2025.01.02 ~ 2026.06.26)', fontsize=16, fontweight='bold', pad=20)
+        base_date_str = base_date.strftime("%Y.%m.%d")
+        last_date_str = comparison_df.index[-1].strftime("%Y.%m.%d")
+
+        ax.set_title(f'코스피 지수 vs 스티브 지수 비교 ({base_date_str} ~ {last_date_str})', fontsize=16, fontweight='bold', pad=20)
         ax.set_xlabel('날짜', fontsize=12, labelpad=10)
-        ax.set_ylabel('지수 (2025.01.02 = 100)', fontsize=12, labelpad=10)
+        ax.set_ylabel(f'지수 ({base_date_str} = 100)', fontsize=12, labelpad=10)
         ax.grid(True, linestyle='--', alpha=0.5)
 
         ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
