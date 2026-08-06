@@ -141,19 +141,23 @@ class MarketTrend:
         data_df = self._convert_db_to_df(stock_data)
 
         for i, (ticker, name) in enumerate(tickers):
+            progress = (i + 1) / len(tickers) * 100
             # 주봉 데이터가 60주 보다 적다. (데이터 불충분)
             if len(data_df[data_df['ticker'] == ticker]) < 60:
+                print(f"\r진행 상황: {progress:.1f}%", end="")
                 continue
             # 현재 가격 데이터를 구하고 data_df에 추가
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            updated_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             time.sleep(0.5) # LS OpenAPI 연속 호출을 막기위한 대기 시간
-            quant = QuantStrategy(ticker, name, ticker_daily_data)
+            if updated_data is None:
+                print(f"\r진행 상황: {progress:.1f}%", end="")
+                continue
+            quant = QuantStrategy(ticker, name, updated_data)
             if quant.is_weekly_bullish_alignment():
                 weeks = quant.count_weekly_bullish_alignment_weeks()
                 weekly_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker), weeks))
             # 진행 상황을 퍼센트 (0% ~ 100%)로 표시
-            progress = (i + 1) / len(tickers) * 100
             print(f"\r진행 상황: {progress:.1f}%", end="")
         return weekly_bullish_stocks
 
@@ -179,14 +183,17 @@ class MarketTrend:
 
         daily_bullish_stocks = []
         for i, (ticker, name) in enumerate(tickers):
+            progress = (i + 1) / len(tickers) * 100
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            updated_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             time.sleep(0.3) # LS OpenAPI 연속 호출을 막기위한 대기 시간
-            quant = QuantStrategy(ticker, name, ticker_daily_data)
+            if updated_data is None:
+                print(f"\r일봉 정배열 분석 진행 상황: {progress:.1f}%", end="")
+                continue
+            quant = QuantStrategy(ticker, name, updated_data)
             if quant.is_daily_bullish_alignment():
                 daily_bullish_stocks.append((ticker, name, self._get_naver_finance_url(ticker)))
             # 진행률
-            progress = (i + 1) / len(tickers) * 100
             print(f"\r일봉 정배열 분석 진행 상황: {progress:.1f}%", end="")
         return daily_bullish_stocks
 

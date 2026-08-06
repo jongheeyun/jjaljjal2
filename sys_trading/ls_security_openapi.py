@@ -917,14 +917,14 @@ class LSSecurityOpenAPI:
                     }
                     return price_data
                 else:
-                    print(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: %s", response.text)
-                    self.logger.error(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: %s", response.text)
+                    print(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: {response.text}")
+                    self.logger.error(f"{func_name} 응답 데이터에 't1102OutBlock'이 없습니다: {response.text}")
             else:
-                print(f"{func_name} ERROR API 응답 오류: %s - %s", response.status_code, response.text)
-                self.logger.error(f"{func_name} API 응답 오류: %s - %s", response.status_code, response.text)
+                print(f"{func_name} ERROR API 응답 오류: {response.status_code} - {response.text}")
+                self.logger.error(f"{func_name} API 응답 오류: {response.status_code} - {response.text}")
         except Exception as e:
-            print(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
-            self.logger.error(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: %s", str(e))
+            print(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: {e}")
+            self.logger.error(f"{func_name} 오늘 주가 데이터 조회 중 오류 발생: {e}")
         return {}
 
 
