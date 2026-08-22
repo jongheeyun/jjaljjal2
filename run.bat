@@ -8,7 +8,10 @@ echo.
 :: 가상환경 존재 확인
 if not exist ".venv\Scripts\activate.bat" (
     echo [ERROR] 가상환경이 설정되지 않았습니다.
-    echo 먼저 install_windows.bat을 실행하여 설치를 완료해주세요.
+    echo 다음 명령으로 설치를 완료해주세요:
+    echo   python -m venv .venv
+    echo   .venv\Scripts\activate
+    echo   pip install -r requirements.txt
     echo.
     pause
     exit /b 1
@@ -27,27 +30,12 @@ if not exist "config.ini" (
     echo [WARNING] config.ini 파일이 없습니다.
     echo API 키와 토큰 설정이 필요합니다.
     echo.
-    set /p create_config="config.ini 템플릿을 생성하시겠습니까? (y/N): "
-    if /i "!create_config!"=="y" (
-        (
-        echo [telegram]
-        echo T_BOT_TOKEN = YOUR_TELEGRAM_BOT_TOKEN
-        echo T_CHAT_ID = YOUR_TELEGRAM_CHAT_ID
-        echo.
-        echo [ls_security]
-        echo APP_KEY = YOUR_LS_SECURITY_APP_KEY
-        echo APP_SECRET = YOUR_LS_SECURITY_APP_SECRET
-        ) > config.ini
-        echo [OK] config.ini 템플릿이 생성되었습니다.
-        echo 실제 값을 입력한 후 다시 실행해주세요.
-        notepad config.ini
-        pause
-        exit /b 1
-    ) else (
-        echo 설정 파일 없이는 프로그램을 실행할 수 없습니다.
-        pause
-        exit /b 1
-    )
+    copy config.example.ini config.ini > nul
+    echo [OK] config.example.ini를 config.ini로 복사했습니다.
+    echo 실제 API 키와 토큰을 입력한 후 다시 실행해주세요.
+    notepad config.ini
+    pause
+    exit /b 1
 )
 
 :: 필수 디렉토리 확인 및 생성

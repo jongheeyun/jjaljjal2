@@ -9,6 +9,7 @@ numpy
 
 yfinance
 pykrx
+pykrx-openapi
 
 # Plotting and visualization
 matplotlib

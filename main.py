@@ -122,6 +122,11 @@ class JjalJjalE:
     async def execute_strategy(self):
         func_name = inspect.currentframe().f_code.co_name
 
+        if datetime.now().weekday() >= 5:
+            await self._print_logger_telegram(
+                f"{func_name} 주말은 국내 주식시장 휴장일입니다. 전략1을 종료합니다.")
+            return
+
         if datetime.now().hour >= 16 or (datetime.now().hour == 15 and datetime.now().minute >= 31):
             print(f"{func_name} 마감 시간입니다. 종료합니다.")
             return
@@ -523,7 +528,7 @@ class JjalJjalE:
                 break
 
             if __is_sell_time__():
-                profit_amount, sell_cnt, profit_cnt = strategy.execute_sell(
+                profit_amount, sell_cnt, profit_cnt = await strategy.execute_sell(
                     holdings, stock_df,
                     self._update_ticker_daily_data,
                     self._print_logger_telegram,
@@ -538,7 +543,7 @@ class JjalJjalE:
                     is_update_holdings_at_buy_time = True
                     sleep(1)
 
-                bought_cnt = strategy.execute_buy(
+                bought_cnt = await strategy.execute_buy(
                     holdings, stock_df,
                     self._update_ticker_daily_data,
                     self._print_logger_telegram,

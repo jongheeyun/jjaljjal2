@@ -7,6 +7,7 @@ import json
 import logging
 import time
 import os
+import configparser
 import requests
 import pandas as pd
 from db.stock_db import StockDB
@@ -18,21 +19,20 @@ import inspect
 
 class LSSecurityOpenAPI:
     """LS증권 OpenAPI(REST API) 클래스"""
-    def __init__(self):
+    def __init__(self, config_path: str = "config.ini"):
         """
-        초기화 메서드
+        초기화 메서드.
+
+        LS증권 자격증명은 저장소에 하드코딩하지 않고 config.ini의
+        [ls_security] 섹션에서 읽는다.
         """
         # 로깅 설정
         self.logger = logging_config.get_logger("jjaljjal2")
-        # API 기본 설정
+        credentials = self._load_credentials(config_path)
         self.config = {
             "base_url": "https://openapi.ls-sec.co.kr:8080",
-            #"app_key": "PSPvLuMqMyMFmCLml8ZXHEeQrrvhjDEUxnpw",
-            #"app_secret": "Eb03t3lOaWyttvT93XnidkVg1XogwOiQ"
-            #"app_key": "PSpCvVD1TIfeJZhBHbYkaiYC6DxGTOrEEw33",
-            "app_key": "PS0rpVmTmYDIpEViS4XUopXMSqMLCrE5pwbZ",
-            #"app_secret": "eIDzDWC94I5WDhO5HwrBNDYCzLvMnYms"
-            "app_secret": "Fv8BkSJfzUb5N9ozQvoavlrjIY9CXpRy"
+            "app_key": credentials["app_key"],
+            "app_secret": credentials["app_secret"],
         }
         # 토큰 관련 변수
         self.token_info = {
@@ -43,6 +43,36 @@ class LSSecurityOpenAPI:
         }
         # 접근 토큰 발급
         self._issue_access_token()
+
+    @staticmethod
+    def _load_credentials(config_path: str) -> dict:
+        """config.ini에서 LS증권 APP_KEY와 APP_SECRET을 검증해 반환한다."""
+        config = configparser.ConfigParser()
+        if not config.read(config_path, encoding="utf-8"):
+            raise FileNotFoundError(
+                f"설정 파일을 찾을 수 없습니다: {config_path}. "
+                "config.example.ini를 복사해 config.ini를 생성하세요."
+            )
+
+        if "ls_security" not in config:
+            raise KeyError(
+                "config.ini에 [ls_security] 섹션이 없습니다. "
+                "APP_KEY와 APP_SECRET을 설정하세요."
+            )
+
+        app_key = config["ls_security"].get("APP_KEY", "").strip()
+        app_secret = config["ls_security"].get("APP_SECRET", "").strip()
+        placeholder_values = {
+            "YOUR_LS_SECURITY_APP_KEY",
+            "YOUR_LS_SECURITY_APP_SECRET",
+        }
+        if not app_key or not app_secret or app_key in placeholder_values or app_secret in placeholder_values:
+            raise ValueError(
+                "config.ini의 [ls_security] APP_KEY와 APP_SECRET에 "
+                "유효한 LS증권 자격증명을 입력하세요."
+            )
+
+        return {"app_key": app_key, "app_secret": app_secret}
 
     ##########################################################
     # PUBLIC METHODS
@@ -1137,7 +1167,6 @@ class LSSecurityOpenAPI:
             # 응답 처리
             if response.status_code == 200:
                 def print_data(data):
-                    print(f"access_token: {data['access_token']}")
                     print(f"scope: {data['scope']}")
                     print(f"token_type: {data['token_type']}")
                     hours, remainder = divmod(data['expires_in'], 3600)

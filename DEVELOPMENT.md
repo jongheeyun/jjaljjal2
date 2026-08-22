@@ -1,148 +1,125 @@
 # 개발 가이드
 
-## 🚨 필수 규칙: 가상환경 사용
+## 가상환경
 
-**모든 Python 명령은 반드시 가상환경에서 실행해야 합니다!**
-
-### 가상환경 활성화
+모든 Python 명령은 가상환경에서 실행합니다.
 
 ```bash
-# macOS/Linux
+# macOS/Linux: 현재 저장소에서 사용하는 환경
 source .venv-1/bin/activate
 
 # Windows
 .venv\Scripts\activate
 ```
 
-### 가상환경 확인
+새 환경을 만드는 경우:
 
-활성화가 제대로 되었는지 확인:
 ```bash
-# 터미널 프롬프트에 (.venv) 표시 확인
-# Python 경로 확인
-which python  # macOS/Linux
-where python  # Windows
-
-# 결과 예시: /Users/username/Workspace/jjaljjal2/.venv/bin/python
-```
-
-## 🛠 개발 환경 설정
-
-### 1. 초기 설정
-```bash
-# 가상환경 생성 (최초 1회만)
-python3 -m venv .venv
-
-# 현재 기기에서 가상환경 활성화
+# macOS/Linux
+python3 -m venv .venv-1
 source .venv-1/bin/activate
+pip install -r requirements.txt
 
-# 의존성 설치
+# Windows
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. 일상 개발 워크플로우
+활성화 후 `which python` 또는 `where python`으로 저장소 가상환경의 Python인지 확인합니다.
+
+## 설정 준비
+
 ```bash
-# 1. 가상환경 활성화 (매번 필수!)
-source .venv-1/bin/activate
+# macOS/Linux
+cp config.example.ini config.ini
 
-# 2. 개발/테스트 작업
-python test_6month_avg.py
-python main.py
-
-# 3. 새로운 패키지 설치 시
-pip install 새패키지명
-pip freeze > requirements.txt  # requirements.txt 업데이트
+# Windows
+copy config.example.ini config.ini
 ```
 
-## 🧪 테스트 실행
+`config.ini`의 다음 섹션을 사용할 기능에 맞게 채웁니다.
+
+- `[telegram]`: Telegram Bot 토큰과 채팅 ID
+- `[ls_security]`: LS증권 `APP_KEY`, `APP_SECRET`
+- `[pykrx-openapi]`: 시장 분석용 `API_KEY`
+- `[strategy1]`: 후보 CSV, 종목당 금액, 최대 보유 종목 수
+- `[strategy_trend]`: 추세전략 종목당 금액과 최대 종목 수
+
+실제 비밀값이 든 `config.ini`는 커밋하지 않습니다. 문서와 테스트에는 `config.example.ini`의 예시 값만 사용합니다.
+
+## 실행 명령
 
 ```bash
-# 가상환경 활성화 후
-source .venv-1/bin/activate
-
-# 특정 테스트 실행
-python test_6month_avg.py
-python test_roce.py
-
-# 메인 프로그램 실행
+# 대화형 메인 메뉴
 python main.py
+
+# 컵앤핸들 스크리너 1회 실행
+python run_screener.py --now
+
+# 스크리너 백테스트
+python run_backtest_screener.py --start 20251001 --end 20251231 --step 5
+
+# 현재 추적되는 pytest 테스트
+pytest test_market_breadth.py
 ```
 
-## 📦 패키지 관리
+`main.py`는 초기화 과정에서 LS증권 토큰을 요청하며 실제 주문 기능을 포함합니다. 단위 테스트에서는 `LSSecurityOpenAPI._issue_access_token`, 주문 메서드, Telegram 전송을 mock 처리하세요.
 
-### 새 패키지 추가
+## 개발 원칙
+
+- 신호 테스트에는 판단일 이후 데이터를 전달하지 않아 look-ahead를 방지합니다.
+- 외부 API 반복 호출의 기존 지연 시간을 임의로 제거하지 않습니다.
+- 주문 코드 변경 시 매수/매도 구분과 시장가 코드 `03`을 재확인합니다.
+- 전략 설정은 `config.ini`에서 읽고 Python 소스에 투자금이나 자격증명을 새로 하드코딩하지 않습니다.
+- SQLite 연결은 사용 후 닫고, 생성되는 DB·로그·리포트 파일은 커밋하지 않습니다.
+
+## 패키지 관리
+
 ```bash
-source .venv/bin/activate
+source .venv-1/bin/activate
 pip install 패키지명
 pip freeze > requirements.txt
 ```
 
-### 패키지 업데이트
-```bash
-source .venv/bin/activate
-pip install --upgrade 패키지명
-pip freeze > requirements.txt
-```
+`requirements.txt`에는 실행에 필요한 직접 의존성을 유지합니다. 표준 라이브러리 모듈은 새로 추가하지 않습니다.
 
-## 🚫 하지 말아야 할 것들
+## 문제 해결
 
-❌ 가상환경 없이 Python 명령 실행
-```bash
-# 잘못된 예시
-python main.py  # 가상환경 활성화 없이 실행
-```
-
-❌ 시스템 Python에 패키지 설치
-```bash
-# 잘못된 예시
-pip install pandas-ta  # 가상환경 활성화 없이 설치
-```
-
-## ✅ 올바른 방법
+### `ModuleNotFoundError`
 
 ```bash
-# 1. 항상 가상환경 먼저 활성화
-source .venv/bin/activate
-
-# 2. 프롬프트에 (.venv) 표시 확인
-(.venv) username@computer:~/Workspace/jjaljjal2$
-
-# 3. Python 명령 실행
-python main.py
-python test_6month_avg.py
-pip install 새패키지
-```
-
-## 🔧 문제 해결
-
-### ModuleNotFoundError 발생 시
-```bash
-# 1. 가상환경 활성화 확인
-source .venv/bin/activate
-
-# 2. Python 경로 확인
+source .venv-1/bin/activate
 which python
-
-# 3. 패키지 재설치
 pip install -r requirements.txt
 ```
 
-### 가상환경이 손상된 경우
+### LS증권 설정 오류
+
+`config.ini`에 다음 섹션과 실제 값이 있는지 확인합니다.
+
+```ini
+[ls_security]
+APP_KEY = 실제_APP_KEY
+APP_SECRET = 실제_APP_SECRET
+```
+
+빈 값, 예시 값, 누락된 섹션은 토큰 요청 전에 오류로 처리됩니다.
+
+### 가상환경 재생성
+
+기존 가상환경을 삭제하는 작업은 설치된 패키지를 모두 제거합니다. 필요한 경우에만 백업 여부를 확인한 뒤 재생성하세요.
+
 ```bash
-# 가상환경 삭제 후 재생성
-rm -rf .venv
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv-1
+source .venv-1/bin/activate
 pip install -r requirements.txt
 ```
 
-## 📋 체크리스트
+## 개발 시작 체크리스트
 
-개발 시작 전 확인사항:
-- [ ] `.venv` 디렉토리 존재 확인
-- [ ] `source .venv/bin/activate` 실행
-- [ ] 터미널에 `(.venv)` 표시 확인
-- [ ] `which python`으로 경로 확인
-- [ ] 필요한 패키지 설치 확인
-
-이 가이드를 항상 참고하여 가상환경에서 작업하세요!
+- [ ] `.venv-1` 또는 Windows `.venv` 활성화
+- [ ] Python 경로 확인
+- [ ] `config.ini` 존재 및 필수 섹션 확인
+- [ ] 실제 API 호출 여부 확인
+- [ ] 변경 범위의 테스트와 정적 컴파일 검사 실행

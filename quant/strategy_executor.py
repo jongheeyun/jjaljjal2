@@ -21,11 +21,11 @@ class BaseStrategy:
         self.logger = logger
 
 
-    def execute_sell(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> tuple:
+    async def execute_sell(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> tuple:
         raise NotImplementedError("Subclasses should implement execute_sell()")
 
 
-    def execute_buy(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> tuple:
+    async def execute_buy(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> tuple:
         raise NotImplementedError("Subclasses should implement execute_buy()")
 
 
@@ -95,7 +95,7 @@ class BaseStrategy:
 
 
 class Strategy1(BaseStrategy):
-    def execute_sell(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> tuple:
+    async def execute_sell(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> tuple:
         func_name = inspect.currentframe().f_code.co_name
         daily_total_profit_amount = 0
         num_sell_stocks = 0
@@ -106,11 +106,11 @@ class Strategy1(BaseStrategy):
             ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
             ticker_daily_data = update_ticker_func(ticker, name, ticker_daily_data)
             if ticker_daily_data is None:
-                print_func(f"{func_name} [{self.name}] {name} 주가 데이터 업데이트 실패")
+                await print_func(f"{func_name} [{self.name}] {name} 주가 데이터 업데이트 실패")
                 sleep(10)
                 continue
             if len(ticker_daily_data) < 300:
-                print_func(f"{func_name} [{self.name}] {name} 주가 데이터 부족 (300일)")
+                await print_func(f"{func_name} [{self.name}] {name} 주가 데이터 부족 (300일)")
                 continue
 
             quant = QuantStrategy(ticker, name, ticker_daily_data)
@@ -128,14 +128,14 @@ class Strategy1(BaseStrategy):
                     num_sell_stocks += 1
                     if profit_rate > 0:
                         num_profit_stocks += 1
-                    print_func(f"{func_name} [{self.name}] 매도 {name} 수익률: {profit_rate:.1f}%")
+                    await print_func(f"{func_name} [{self.name}] 매도 {name} 수익률: {profit_rate:.1f}%")
                 else:
-                    print_func(f"{func_name} [{self.name}] 매도 {name} ERROR 매도 실패!")
+                    await print_func(f"{func_name} [{self.name}] 매도 {name} ERROR 매도 실패!")
 
         return daily_total_profit_amount, num_sell_stocks, num_profit_stocks
 
 
-    def execute_buy(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> int:
+    async def execute_buy(self, holdings: dict, stock_df: pd.DataFrame, update_ticker_func, print_func) -> int:
         """
         최근 5거래일 평균 거래량보다 2배 이상의 거래량을 가진 종목을 매수한다.
         Returns:
@@ -158,11 +158,11 @@ class Strategy1(BaseStrategy):
             ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
             ticker_daily_data = update_ticker_func(ticker, name, ticker_daily_data)
             if ticker_daily_data is None:
-                print_func(f"{func_name} [{self.name}] {name} 주가 데이터 업데이트 실패")
+                await print_func(f"{func_name} [{self.name}] {name} 주가 데이터 업데이트 실패")
                 sleep(10)
                 continue
             if len(ticker_daily_data) < 300:
-                print_func(f"{func_name} [{self.name}] {name} 주가 데이터 부족 (300일)")
+                await print_func(f"{func_name} [{self.name}] {name} 주가 데이터 부족 (300일)")
                 continue
             curr_price = ticker_daily_data.iloc[-1]['close']
             curr_high = ticker_daily_data.iloc[-1]['high']
@@ -174,7 +174,7 @@ class Strategy1(BaseStrategy):
             avg_volume_5d = ticker_daily_data.iloc[-6:-1]['volume'].mean()
             volume_condition = curr_volume >= avg_volume_5d * 2
             if not volume_condition:
-                print_func(f"{func_name} [{self.name}] SKIP {name} 거래량 조건 미충족 (오늘: {curr_volume:,.0f}, 5일평균: {avg_volume_5d:,.0f})")
+                await print_func(f"{func_name} [{self.name}] SKIP {name} 거래량 조건 미충족 (오늘: {curr_volume:,.0f}, 5일평균: {avg_volume_5d:,.0f})")
                 sleep(1)
                 continue
 
@@ -185,9 +185,9 @@ class Strategy1(BaseStrategy):
                 if result:
                     current_holdings_count += 1
                     newly_bought += 1
-                    print_func(f"{func_name} [{self.name}] BUY {name} 매수가: {curr_price:,.0f}원 (주문가 기준)")
+                    await print_func(f"{func_name} [{self.name}] BUY {name} 매수가: {curr_price:,.0f}원 (주문가 기준)")
                 else:
-                    print_func(f"{func_name} [{self.name}] BUY {name} ERROR 매수 실패!!")
+                    await print_func(f"{func_name} [{self.name}] BUY {name} ERROR 매수 실패!!")
             sleep(1)
         return newly_bought
 

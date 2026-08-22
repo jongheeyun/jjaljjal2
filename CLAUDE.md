@@ -1,203 +1,189 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides repository-specific guidance for coding agents.
 
 ## Project Overview
 
-JjalJjal2 is a Korean stock market automated trading system featuring:
-- Quantitative trading strategies with backtesting
-- Real-time trading via LS Securities OpenAPI
-- Market trend analysis and Telegram notifications
-- Stock screening for KOSPI200/KOSDAQ150
+JjalJjal2 is a CLI-based Korean stock trading and analysis system. It combines:
+
+- Historical and real-time market data from LS Securities OpenAPI
+- Local OHLCV and investor-flow storage in SQLite
+- Strategy 1 automated trading
+- Trend-following monitoring and Telegram reports
+- KOSPI200 Cup-with-Handle screening
+- Trading-strategy and screener backtesting
+- Market-wide charts and reports
+
+This project can place real market orders. Do not run `main.py` or instantiate
+`LSSecurityOpenAPI` during tests unless network access and live trading behavior are
+explicitly intended. Mock token and order requests in automated tests.
 
 ## Development Environment
 
-### Virtual Environment (Critical)
-**All Python commands MUST be run in the virtual environment:**
+All Python commands must run in the repository virtual environment.
 
 ```bash
-# Activate virtual environment (required before any Python commands)
-source /Users/jongheeyun/Workspace/jjaljjal2/.venv-1/bin/activate  # macOS/Linux
-# source .venv-1/bin/activate  (Alternative)
+# macOS/Linux (current repository environment)
+source .venv-1/bin/activate
 
 # Windows
-.venv-1\Scripts\activate     # Windows
+.venv\Scripts\activate
 
-# Verify activation - should show (.venv-1) in prompt and correct Python path
-which python  # Should show path in .venv-1 directory
+# Verify
+which python  # macOS/Linux
+where python  # Windows
 ```
 
-### Common Commands
+Install dependencies with:
 
 ```bash
-# Run main trading program
-python main.py
-
-# Update stock data (1 day by default)
-python main.py
-# Then select menu option 2
-
-# Run backtesting
-python main.py
-# Then select menu option 9
-
-# Run specific tests
-python test_roce.py
-python test_6month_avg.py
-
-# Install new packages
-pip install package_name
-pip freeze > requirements.txt
+pip install -r requirements.txt
 ```
 
-### Windows-specific
+## Common Commands
+
 ```bash
-# Auto-run scripts (handles venv activation)
-run.bat
-install_windows.bat
-install_windows.ps1
+# Interactive main menu
+python main.py
+
+# Run the KOSPI200 Cup-with-Handle screener once
+python run_screener.py --now
+
+# Run the screener backtest
+python run_backtest_screener.py --start 20251001 --end 20251231 --step 5
+
+# Run the tracked pytest module
+pytest test_market_breadth.py
 ```
+
+The current `main.py` menu exposes account information, data update, market trend
+analysis, Strategy 1, trend-following monitoring, DB checks, Strategy 1 backtesting,
+and sell-all. Cup-with-Handle scheduler/backtest methods exist but are not wired to
+menu options; use their standalone scripts.
 
 ## Architecture
 
-### Core System Structure
-```
-main.py                    # Entry point with interactive menu (Options 11 & 12 integrated)
-├── JjalJjalE             # Main trading orchestrator class
-├── run_screener.py        # Cup with Handle real-time screener standalone script
-├── run_backtest_screener.py # Screener performance backtest standalone script
-├── db/                   # SQLite database layer
-│   ├── stock_db.py       # Stock data storage/retrieval
-│   ├── stock_finance_info.py
-│   └── stock_market_info.py
-├── quant/                # Trading strategies and analysis
-│   ├── quant_strategy.py  # Strategy1/Strategy2 & Cup-with-Handle screener
-│   ├── quant_backtesting.py # Auto-trading strategy backtester
-│   ├── screener_backtesting.py # Modular screener performance backtester
-│   └── market_trend.py    # Market analysis and visualization
-├── screener/             # Stock filtering and selection
-│   └── stock_screener.py  # KOSPI200/KOSDAQ150 screening
-└── sys_trading/          # External API integration
-    └── ls_security_openapi.py # LS Securities trading API
+```text
+main.py                         # Interactive entry point and orchestration
+├── db/stock_db.py              # SQLite OHLCV/investor-flow storage
+├── quant/quant_strategy.py     # Technical indicators and signal rules
+├── quant/strategy_executor.py  # BaseStrategy and live Strategy 1 execution
+├── quant/strategy_trend.py     # Trend candidate reports and sell monitoring
+├── quant/quant_backtesting.py  # Strategy 1 portfolio backtest
+├── quant/screener_backtesting.py # Cup-with-Handle screener backtest
+├── quant/market_trend.py       # Market-wide analysis and HTML/chart reports
+├── screener/stock_screener.py  # KOSPI200/KOSDAQ150/ETF universes
+├── sys_trading/ls_security_openapi.py # LS Securities REST integration
+└── sys_trading/telegram_notifier.py   # Telegram messages and reports
 ```
 
-### Key Classes and Responsibilities
+### Runtime data flow
 
-**JjalJjalE** (main.py:17): Central orchestrator
-- Manages trading lifecycle (data update → analysis → execution)
-- Coordinates between components (DB, API, strategies)
-- Handles Telegram notifications and error recovery
+1. `LSSecurityOpenAPI` fetches historical or current quotes.
+2. `StockDB` stores historical rows in `db/stock.db` and returns DataFrames.
+3. Strategy classes combine stored history with the current quote.
+4. `JjalJjalE` delegates signals and market orders to the selected strategy.
+5. Results, warnings, HTML reports, and charts are sent through Telegram.
 
-**StockDB** (db/stock_db.py:9): SQLite data layer
-- Stores historical OHLCV data with technical indicators
-- Optimized with WAL mode and indexing
-- Converts between API formats and pandas DataFrames
+## Current Trading Behavior
 
-**QuantStrategy** (quant/quant_strategy.py:12): Strategy engine
-- **strategy1()**: 5MA/60MA crossover + MACD + RSI + distance filters
-- **strategy2()**: Weekly MA-based with 50% gain limit
-- **check_buy_signal()**: Intraday entry timing (price > prev_close, curr_price == high)
-- **check_sell_signal()**: 3% stop-loss + trend-based exits
+### Strategy 1
 
-**LSSecurityOpenAPI** (sys_trading/ls_security_openapi.py:19): Trading execution
-- OAuth token management with auto-refresh
-- Order placement and status monitoring
-- Real-time and historical data fetching
-- Account balance and position management
+Strategy 1 reads its candidate CSV and sizing from `[strategy1]` in `config.ini`.
 
-**MarketTrend** (quant/market_trend.py): Market analysis
-- Generates trend visualizations (PBR, foreign buying, credit trends)
-- Creates PNG charts sent via Telegram
-- Monitors market-wide indicators
+Live buy conditions:
 
-**ScreenerBacktester** (quant/screener_backtesting.py): Extensible Screener Backtester
-- Decoupled from strategy logic using Strategy Injection pattern.
-- Simulates historical screening dates and tracks forward returns (5d, 20d, 60d) via SQLite DB.
-- Caps downside with -7% stop-loss, leaves upside uncapped, and computes wins as return >= 21%.
+- Current volume is at least 2x the previous five-session average.
+- Price is at least 5% above both the weekly 5-week and 60-week averages.
+- Price is between the previous close and 110% of the previous close.
+- Price has not fallen more than 10% from the current session high.
+- The configured maximum position count is not exceeded.
 
-### Data Flow
-1. **Data Collection**: LSSecurityOpenAPI fetches OHLCV → StockDB stores
-2. **Strategy Analysis**: QuantStrategy analyzes stored data → generates signals  
-3. **Trade Execution**: JjalJjalE coordinates buy/sell via LSSecurityOpenAPI
-4. **Monitoring**: Real-time position tracking and Telegram notifications
+Live sell conditions:
 
-### Trading Schedule (execute_strategy1)
-- **08:30**: Token refresh and data update
-- **09:00-15:15**: Sell-only period (exit positions)
-- **15:15-15:20**: Buy-only period (enter new positions)
-- **16:00**: Generate market trend reports
+- 7% loss from the purchase price.
+- Weekly close is at least 2% below the weekly 5-week average.
+- 7% decline from the previous close.
+- Weekly Stochastic Slow sell signal.
 
-## Configuration
+Current schedule in `main.py`:
 
-### Required Settings (config.ini)
+- Before 08:00: wait; then refresh the LS token and synchronize daily data.
+- 09:00–15:00: sell checks only.
+- 15:00–15:20: buy checks only.
+- After 16:00: market-trend reports.
+- After 19:00: refresh the next candidate CSV.
+
+### Trend-following monitoring
+
+- Automatically sells the full position only at a 7% loss.
+- Sends advisory alerts for weekly 5-week MA, daily 20-day MA, weekly
+  Stochastic, and 10% daily-decline conditions.
+- Sends high-volume reports at 10:00 and 13:00, candidate reports at 11:00 and
+  14:00, and a complete market report at 14:30.
+
+### Cup-with-Handle screener
+
+The standalone screener analyzes KOSPI200 stocks using:
+
+- Volume at least 1.5x the previous five-session average
+- Close above the 5-day average and not below the previous close
+- A 15–50% cup depth, similar left/right peaks, a handle retracement no deeper
+  than 20%, and price near the right peak
+- 3-month relative strength above the KOSPI
+
+It ranks eligible stocks by 3-month relative strength, keeps the top 20, and
+sends an HTML report through Telegram.
+
+## Backtesting
+
+- `QuantBacktesting` tests Strategy 1 over the first 100 KOSPI200 and first 100
+  KOSDAQ150 members, with up to 10 positions and KRW 4,000,000 per position.
+- `ScreenerBacktester` samples detection dates at `step_days`, ranks the top 20
+  relative-strength candidates, and simulates +21% take-profit / -7% stop-loss
+  outcomes through the midpoint and end of the requested period.
+- The current Strategy 1 backtest does not explicitly deduct commissions or taxes.
+
+## Configuration and Secrets
+
+Copy `config.example.ini` to `config.ini` and fill every section used by the
+selected feature. `config.ini` is ignored and must never contain values committed
+to Git.
+
 ```ini
 [telegram]
-T_BOT_TOKEN = your_telegram_bot_token
-T_CHAT_ID = your_telegram_chat_id
+T_BOT_TOKEN = YOUR_TELEGRAM_BOT_TOKEN
+T_CHAT_ID = YOUR_TELEGRAM_CHAT_ID
 
 [ls_security]
-APP_KEY = your_ls_security_app_key  
-APP_SECRET = your_ls_security_app_secret
+APP_KEY = YOUR_LS_SECURITY_APP_KEY
+APP_SECRET = YOUR_LS_SECURITY_APP_SECRET
+
+[pykrx-openapi]
+API_KEY = YOUR_PYKRX_OPENAPI_KEY
+
+[strategy1]
+candidated_stock_list = screener/trend_stock_candidate.csv
+amount_per_stock = 2000000
+max_num_buy_stocks = 15
+
+[strategy_trend]
+amount_per_stock = 2000000
+max_num_buy_stocks = 15
 ```
 
-### Trading Parameters (main.py:42-43)
-```python
-self.amount_per_stock = 500000      # 50만원 per position
-self.max_num_buy_stocks = 10        # Max 10 concurrent positions
-```
+`LSSecurityOpenAPI` raises a clear error when the file, `[ls_security]` section,
+credentials, or real values are missing. Never hardcode API credentials in Python,
+tests, logs, or documentation.
 
-## Testing and Development
+## Dependencies and Operational Notes
 
-### Run Tests
-```bash
-source /Users/jongheeyun/Workspace/jjaljjal2/.venv-1/bin/activate
-python test_roce.py        # ROE/ROCE analysis test
-python test_6month_avg.py  # Moving average test
-```
+- pandas/numpy/pandas-ta: data manipulation and indicators
+- yfinance/pykrx/pykrx-openapi: market and index data
+- requests/BeautifulSoup: LS REST calls and scraping
+- python-telegram-bot: notifications
+- matplotlib: charts
 
-### Debug Trading Logic
-- Strategy signals: Use QuantStrategy methods directly with historical data
-- API responses: Enable detailed logging in ls_security_openapi.py
-- Database queries: Use StockDB methods in isolation
-
-### Backtesting
-
-**1. Auto-trading Strategy Backtest**
-```python
-from quant.quant_backtesting import QuantBacktesting
-backtester = QuantBacktesting("20240101", "20241231", "strategy1")
-backtester.run()
-```
-
-**2. Screener Performance Backtest**
-```python
-from quant.screener_backtesting import ScreenerBacktester
-backtester = ScreenerBacktester(
-    start_date="20251001",
-    end_date="20251231",
-    strategy_name="새로운 컵앤핸들 전략",
-    candidate_check_func_name="is_new_strategy_candidate"
-)
-backtester.run_backtest(step_days=5)
-```
-Or via terminal script:
-```bash
-python run_backtest_screener.py --start 20251001 --end 20251231 --step 5
-```
-
-## Dependencies
-
-Core packages (see requirements.txt):
-- **pandas/numpy**: Data manipulation and analysis
-- **pandas-ta**: Technical analysis indicators  
-- **yfinance/pykrx**: Market data sources
-- **python-telegram-bot**: Notification system
-- **matplotlib**: Chart generation
-- **requests/beautifulsoup4**: API calls and web scraping
-
-## Common Issues
-
-1. **ModuleNotFoundError**: Ensure virtual environment is activated
-2. **Token expires**: LSSecurityOpenAPI auto-refreshes OAuth tokens
-3. **Missing data**: Run data update (menu option 2) before trading
-4. **API rate limits**: Built-in delays between API calls (time.sleep)
+The external APIs have rate limits; preserve the existing request delays when
+changing collection loops. The main orchestration mixes asyncio with blocking
+`sleep` and synchronous API calls, so review scheduling effects carefully.

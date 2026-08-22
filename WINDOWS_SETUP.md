@@ -35,10 +35,10 @@ git clone <repository-url> jjaljjal2
 cd jjaljjal2
 
 # 가상환경 생성
-python -m venv venv
+python -m venv .venv
 
 # 가상환경 활성화
-venv\Scripts\activate
+.venv\Scripts\activate
 
 # 패키지 설치
 pip install -r requirements.txt
@@ -52,10 +52,10 @@ pip install -r requirements.txt
 cd C:\path\to\jjaljjal2
 
 # 가상환경 생성
-python -m venv venv
+python -m venv .venv
 
 # 가상환경 활성화
-venv\Scripts\activate
+.venv\Scripts\activate
 
 # 패키지 설치
 pip install -r requirements.txt
@@ -63,7 +63,13 @@ pip install -r requirements.txt
 
 ## 4. 설정 파일 생성
 
-프로젝트 루트 디렉토리에 `config.ini` 파일을 생성하고 다음 내용을 입력:
+저장소의 예시 파일을 복사한 뒤 실제 값을 입력합니다.
+
+```bat
+copy config.example.ini config.ini
+```
+
+`config.ini`은 비밀값을 포함하므로 Git에 커밋하지 않습니다.
 
 ```ini
 [telegram]
@@ -73,6 +79,18 @@ T_CHAT_ID = YOUR_TELEGRAM_CHAT_ID
 [ls_security]
 APP_KEY = YOUR_LS_SECURITY_APP_KEY
 APP_SECRET = YOUR_LS_SECURITY_APP_SECRET
+
+[pykrx-openapi]
+API_KEY = YOUR_PYKRX_OPENAPI_KEY
+
+[strategy1]
+candidated_stock_list = screener/trend_stock_candidate.csv
+amount_per_stock = 2000000
+max_num_buy_stocks = 15
+
+[strategy_trend]
+amount_per_stock = 2000000
+max_num_buy_stocks = 15
 ```
 
 ## 5. 필수 디렉토리 생성
@@ -98,7 +116,7 @@ mkdir log
 
 ```bash
 # 가상환경 활성화 (매번 실행 시 필요)
-venv\Scripts\activate
+.venv\Scripts\activate
 
 # 메인 프로그램 실행
 python main.py
@@ -172,7 +190,7 @@ Copy-Item -Recurse -Path "db", "screener", "config.ini" -Destination "backup_$(G
 3. 일반 탭에서 이름 입력
 4. 트리거 탭에서 실행 시간 설정
 5. 동작 탭에서 프로그램 설정:
-   - 프로그램: `C:\path\to\jjaljjal2\venv\Scripts\python.exe`
+   - 프로그램: `C:\path\to\jjaljjal2\.venv\Scripts\python.exe`
    - 인수: `main.py`
    - 시작 위치: `C:\path\to\jjaljjal2`
 
