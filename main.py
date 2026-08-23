@@ -58,6 +58,9 @@ class JjalJjalE:
             tickers = self.all_tickers
         total_stocks = len(tickers)
         failed_tickers = []
+        if total_stocks == 0:
+            print("업데이트할 종목이 없습니다.")
+            return failed_tickers
         update_db = StockDB()
         try:
             for idx, (ticker, name) in enumerate(tickers, 1):
@@ -65,6 +68,8 @@ class JjalJjalE:
                 print(f"\r주가 데이터 업데이트 진행률: {progress:.1f}% ({idx}/{total_stocks}) - {name}", end="", flush=True)
                 try:
                     price_data = self.ls_openapi.get_historical_stock_data(ticker, name, recent_days)
+                    if not price_data or not price_data.get("data"):
+                        raise ValueError("LS증권에서 일봉 데이터를 받지 못했습니다.")
                     update_db.store_stock_data(price_data)
                 except Exception as e:
                     print(f"\n❌ [{ticker} {name}] 업데이트 중 오류 발생: {e}")
@@ -77,6 +82,51 @@ class JjalJjalE:
             print(f"\n⚠️ 업데이트 실패한 종목 ({len(failed_tickers)}개):")
             for t_code, t_name, err in failed_tickers:
                 print(f" - {t_code} ({t_name}): {err}")
+        return failed_tickers
+
+
+    async def _update_strategy2_opening_market_data(
+        self,
+        reference_time: datetime = None,
+        sleep_func=asyncio.sleep,
+        update_func=None,
+    ):
+        """At 09:00, store the prior completed sessions before Strategy 2 trades."""
+        now = reference_time or datetime.now()
+        update_time = now.replace(hour=9, minute=0, second=0, microsecond=0)
+        if now < update_time:
+            await self._print_logger_telegram(
+                f"[전략2] 전 거래일 일봉 업데이트 시각 {update_time:%H:%M}까지 대기합니다."
+            )
+            await sleep_func((update_time - now).total_seconds())
+
+        # Preserve the configured group order while preventing duplicate API calls.
+        unique_tickers = {}
+        for ticker_group in (
+            self.kospi_tickers,
+            self.kosdaq_tickers,
+            self.etf_tickers,
+        ):
+            for ticker, name in ticker_group:
+                unique_tickers.setdefault(ticker, name)
+        all_tickers = list(unique_tickers.items())
+        await self._print_logger_telegram(
+            "[전략2] 전 거래일 일봉 전체 업데이트를 시작합니다. "
+            f"(KOSPI200 {len(self.kospi_tickers)}종목, "
+            f"KOSDAQ150 {len(self.kosdaq_tickers)}종목, "
+            f"ETF {len(self.etf_tickers)}종목, 중복제거 {len(all_tickers)}종목)"
+        )
+        updater = update_func or self.update_recent_all_stock_data
+        failed_tickers = await asyncio.to_thread(updater, 5, all_tickers) or []
+        success_count = len(all_tickers) - len(failed_tickers)
+        result_message = (
+            f"✅ [전략2] 전 거래일 일봉 업데이트 완료: "
+            f"성공 {success_count}종목, 실패 {len(failed_tickers)}종목"
+        )
+        if failed_tickers:
+            result_message = "⚠️ " + result_message.removeprefix("✅ ")
+        await self._print_logger_telegram(result_message)
+        return failed_tickers
 
 
     def display_account_info(self):
@@ -211,6 +261,11 @@ class JjalJjalE:
             return messages
 
         try:
+            # LS publishes the prior completed daily bar in the morning.  Refresh
+            # every configured market-data universe before Strategy 2 reads the DB
+            # or performs any account trading logic.
+            await self._update_strategy2_opening_market_data()
+
             now = datetime.now()
             history_start = (now - timedelta(days=550)).strftime("%Y%m%d")
             completed_end = (now - timedelta(days=1)).strftime("%Y%m%d")
@@ -231,19 +286,22 @@ class JjalJjalE:
             entries_enabled = not benchmark.empty
             if entries_enabled:
                 benchmark_session = benchmark.index.max().date()
-                stale_count = sum(
-                    history.empty or history.index.max().date() != benchmark_session
-                    for history in histories.values()
-                )
-                missing_count = len(ticker_names) - len(histories)
-                if stale_count + missing_count > 0:
+                stale_tickers = [
+                    (ticker, name)
+                    for ticker, name in self.kospi_tickers
+                    if ticker not in histories
+                    or histories[ticker].empty
+                    or histories[ticker].index.max().date() != benchmark_session
+                ]
+                if stale_tickers:
                     await self._print_logger_telegram(
-                        "[전략2] 전 거래일 일봉이 부족하여 LS증권 데이터를 동기화합니다."
+                        "[전략2] KOSPI200 전 거래일 일봉이 부족한 "
+                        f"{len(stale_tickers)}종목을 다시 동기화합니다."
                     )
                     await asyncio.to_thread(
                         self.update_recent_all_stock_data,
                         5,
-                        self.kospi_tickers,
+                        stale_tickers,
                     )
                     histories = await asyncio.to_thread(
                         load_strategy2_stock_histories,
