@@ -727,6 +727,16 @@ class JjalJjalE:
         self.logger.info(message)
 
 
+def execute_strategy2_backtesting(start_date: str, end_date: str):
+    """로컬 DB와 KOSPI 지수를 사용해 전략2 백테스트를 실행한다."""
+    from quant.strategy2_historical import Strategy2HistoricalBacktest
+
+    runner = Strategy2HistoricalBacktest()
+    result = runner.run(start_date, end_date)
+    print(runner.format_summary(result))
+    return result
+
+
 async def main_menu():
     while True:
         print("\n주식 매매 프로그램")
@@ -738,6 +748,7 @@ async def main_menu():
         print("8. DB 점검")
         print("9. 백테스트 실행")
         print("10. 전체 매도")
+        print("11. 전략2 백테스트")
         print("q. 종료")
 
         choice = input("원하는 메뉴의 숫자를 입력하세요: ")
@@ -776,6 +787,22 @@ async def main_menu():
         elif choice == '10':
             jje = JjalJjalE()
             jje.execute_sell_all()
+        elif choice == '11':
+            default_start = "20250101"
+            default_end = datetime.now().strftime("%Y%m%d")
+            start_input = input(
+                f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: "
+            ).strip()
+            start_date = start_input if start_input else default_start
+            end_input = input(
+                f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: "
+            ).strip()
+            end_date = end_input if end_input else default_end
+            try:
+                print(f"전략2 백테스트를 시작합니다. ({start_date} ~ {end_date})")
+                execute_strategy2_backtesting(start_date, end_date)
+            except Exception as exc:
+                print(f"전략2 백테스트 실행 실패: {exc}")
         elif choice == 'q':
             print("프로그램을 종료합니다.")
             break
