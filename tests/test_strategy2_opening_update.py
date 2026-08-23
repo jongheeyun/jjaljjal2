@@ -6,6 +6,48 @@ import pytest
 from main import JjalJjalE
 
 
+def test_recent_stock_update_waits_one_second_between_ls_api_calls(monkeypatch):
+    app = object.__new__(JjalJjalE)
+    requested_tickers = []
+    stored_tickers = []
+    sleeps = []
+
+    class FakeOpenAPI:
+        def get_historical_stock_data(self, ticker, name, recent_days):
+            requested_tickers.append((ticker, name, recent_days))
+            return {"data": [{"ticker": ticker}]}
+
+    class FakeStockDB:
+        def store_stock_data(self, price_data):
+            stored_tickers.append(price_data["data"][0]["ticker"])
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("main.StockDB", FakeStockDB)
+    app.ls_openapi = FakeOpenAPI()
+
+    failures = JjalJjalE.update_recent_all_stock_data(
+        app,
+        recent_days=5,
+        tickers=[
+            ("000001", "KOSPI A"),
+            ("100001", "KOSDAQ A"),
+            ("200001", "ETF A"),
+        ],
+        sleep_func=sleeps.append,
+    )
+
+    assert failures == []
+    assert requested_tickers == [
+        ("000001", "KOSPI A", 5),
+        ("100001", "KOSDAQ A", 5),
+        ("200001", "ETF A", 5),
+    ]
+    assert stored_tickers == ["000001", "100001", "200001"]
+    assert sleeps == [1.0, 1.0]
+
+
 @pytest.mark.asyncio
 async def test_opening_update_waits_until_0900_and_updates_every_universe():
     app = object.__new__(JjalJjalE)

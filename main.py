@@ -45,7 +45,12 @@ class JjalJjalE:
     # Public Methods
     ######################################################
 
-    def update_recent_all_stock_data(self, recent_days: int=1, tickers: List[Tuple[str, str]] = None):
+    def update_recent_all_stock_data(
+        self,
+        recent_days: int = 1,
+        tickers: List[Tuple[str, str]] = None,
+        sleep_func=time.sleep,
+    ):
         """
         최근 주가 데이터를 DB에 저장하는 메서드
         Args:
@@ -75,6 +80,11 @@ class JjalJjalE:
                     print(f"\n❌ [{ticker} {name}] 업데이트 중 오류 발생: {e}")
                     self.logger.error(f"[{ticker} {name}] 업데이트 중 오류 발생: {e}")
                     failed_tickers.append((ticker, name, str(e)))
+                finally:
+                    # LS API의 초당 호출 제한을 피하기 위해 성공/실패와 관계없이
+                    # 다음 종목 조회 전 최소 1초의 간격을 둔다.
+                    if idx < total_stocks:
+                        sleep_func(1.0)
         finally:
             update_db.close()
         print("\n최근 주식 정보 업데이트가 완료되었습니다.")
