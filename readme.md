@@ -7,6 +7,7 @@
 ## 주요 기능
 
 - **Strategy 1 자동매매**: 후보 종목의 거래량·주봉 추세를 검사하고 LS증권 시장가 주문 실행
+- **Strategy 2 실전매매**: 백테스트와 동일한 KOSPI200 추세 전략을 LS증권 실계좌에서 실행하고 상태·분할매도·연속손절 휴식을 영구 저장
 - **추세추종 모니터링**: 신고가·상대강도 후보 리포트, 기술적 매도 경고, 7% 자동 손절
 - **컵앤핸들 스크리너**: KOSPI200 실시간 시세를 분석해 RS 상위 20개 리포트 생성
 - **시장 분석**: 지수, 수급, 거래량, 상대강도 등 HTML·PNG 리포트 생성
@@ -70,11 +71,21 @@ max_num_buy_stocks = 15
 [strategy_trend]
 amount_per_stock = 2000000
 max_num_buy_stocks = 15
+
+[strategy2]
+max_positions = 10
+max_position_pct = 0.15
+risk_per_trade = 0.01
+reduced_entry_budget_multiplier = 0.50
 ```
 
 - `amount_per_stock`: 종목당 투자 한도
 - `max_num_buy_stocks`: 최대 동시 보유 종목 수
 - `candidated_stock_list`: Strategy 1이 검사할 후보 CSV
+- `strategy2.max_positions`: 전략2 최대 동시 보유 종목 수
+- `strategy2.max_position_pct`: 전략2 종목당 계좌 평가금액 최대 비중
+- `strategy2.risk_per_trade`: 7% 손절을 기준으로 한 거래당 계좌 위험 비중
+- `strategy2.reduced_entry_budget_multiplier`: 직전 완료 거래가 3R 실현승리가 아닐 때 적용할 다음 매수 예산 배율
 
 LS증권 키가 없거나 예시 값 그대로이면 프로그램은 토큰 요청 전에 명확한 설정 오류를 발생시킵니다.
 
@@ -97,6 +108,9 @@ python main.py
 8. DB 점검
 9. Strategy 1 백테스트
 10. 전체 매도
+11. Strategy 2 백테스트
+12. Strategy 2 투자 보고서
+13. Strategy 2 실전매매 (LS증권 실계좌)
 
 ### 컵앤핸들 스크리너
 
@@ -125,6 +139,7 @@ jjaljjal2/
 ├── quant/
 │   ├── quant_strategy.py           # 지표와 매수·매도 조건
 │   ├── strategy_executor.py        # Strategy 1 실매매 실행
+│   ├── strategy2_live.py           # Strategy 2 실계좌 실행과 영구 상태
 │   ├── strategy_trend.py           # 추세 후보 및 매도 모니터링
 │   ├── quant_backtesting.py        # Strategy 1 백테스트
 │   ├── screener_backtesting.py     # 컵앤핸들 스크리너 백테스트
@@ -182,6 +197,21 @@ jjaljjal2/
 - 5주선·20일선 하회, Stochastic 매도, 전일 대비 10% 급락은 권고 알림만 전송
 
 보고서 시간은 10시·13시 고거래량, 11시·14시 추세 후보, 14시 30분 시장 종합 분석입니다.
+
+## Strategy 2 실전매매
+
+메뉴 13은 `LIVE` 확인문구를 입력한 경우에만 LS증권 실계좌에 시장가 주문을 전송합니다.
+
+- 11:00 이후: KOSPI200 각 종목의 LS 현재가를 순서대로 읽어 매수 조건을 다시 평가하고 종목 사이에 3초 대기
+- 한 턴: KOSPI200 매수검사를 마친 뒤 전략2 보유 종목의 활성화된 -7% 초기 손절 또는 본전 손절을 종목별 3초 간격으로 검사
+- 15:00: 2R·3R 도달 상태를 갱신하고 10일선 20%, 20일선 누적 50%, 60일선 잔량 전부 매도
+- 15:31 이후: KOSPI200 확정 일봉을 LS증권에서 받아 DB에 저장
+- 15:30: 완료 거래 CSV·HTML 보고서를 텔레그램으로 자동 전송
+- 주문 체결 즉시: 매수는 체결가·수량·금액·1R/2R/3R 가격을, 매도는 사유·잔여수량·실현손익·수익률을 텔레그램으로 전송
+
+장중 진입 판단에서는 LS 현재가·당일 고가·누적 거래량을 오늘의 임시 일봉으로 사용합니다. KOSPI 상대강도와 25일 시장 필터는 직전 거래일의 확정 지수 종가를 사용합니다.
+
+실전 상태는 `data/strategy2_live_state.json`에 저장됩니다. Strategy 2가 매수한 수량만 관리하며, 다른 전략이나 수동 보유 종목에는 주문하지 않습니다. 저장 수량과 LS 계좌 수량이 다르거나 주문 체결이 불확실하면 중복 주문 방지를 위해 자동주문을 중단합니다. 이 경우 LS증권 주문·체결 내역을 먼저 확인해야 합니다.
 
 ## 컵앤핸들 스크리너
 

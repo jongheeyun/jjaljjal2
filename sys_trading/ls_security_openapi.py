@@ -189,7 +189,6 @@ class LSSecurityOpenAPI:
                 if "CSPAT00601OutBlock2" in order_response:
                     order_info["ord_no"] = str(order_response["CSPAT00601OutBlock2"]["OrdNo"])
                 print(f"{func_name} {ticker} Order status code: {response.status_code}/{response.reason} rsp text: {response.text}")
-                print(f"{func_name} {ticker} headers: {headers}")
                 print(f"{func_name} {ticker} request body: {request_body}")
                 self.logger.info(f"{func_name} {ticker} Order status code: {response.status_code}/{response.reason} rsp text: {response.text}")
                 return order_info
@@ -202,7 +201,17 @@ class LSSecurityOpenAPI:
             print(f"{func_name} 현물주문에 실패했습니다.")
             return {}
 
-    def order_stock_sync(self, ticker: str, name: str, price: float, quantity: int, bns_tp_code: str, ordprc_ptn_code: str, paper_trading: bool = False) -> dict:
+    def order_stock_sync(
+        self,
+        ticker: str,
+        name: str,
+        price: float,
+        quantity: int,
+        bns_tp_code: str,
+        ordprc_ptn_code: str,
+        paper_trading: bool = False,
+        max_wait_seconds: float | None = None,
+    ) -> dict:
         """
         현물주문 및 체결 완료 대기 (Sync)
         Args:
@@ -239,6 +248,8 @@ class LSSecurityOpenAPI:
         # 2. 체결 대기 루프 (매도는 2초 간격, 매수는 1초 간격 + 1초 추가 sleep)
         sleep_interval = 2 if bns_tp_code == "1" else 1
         
+        started_at = time.monotonic()
+        last_status = {}
         while True:
             time.sleep(sleep_interval)
             order_status = self.check_order_status(
@@ -250,13 +261,35 @@ class LSSecurityOpenAPI:
             )
             print(f"{func_name} {ticker} {name} check order status: {order_status}")
             self.logger.info("%s %s %s check order status: %s", func_name, ticker, name, order_status)
+            last_status = order_status
             
             if bns_tp_code == "2":
                 # 매수 로직의 sleep(1) 추가 복제
                 time.sleep(1)
                 
-            if 'ordrem' in order_status and order_status['ordrem'] == 0:
+            try:
+                fully_filled = int(order_status.get('ordrem', -1)) == 0
+            except (TypeError, ValueError):
+                fully_filled = False
+            if fully_filled:
                 return order_status
+            if (
+                max_wait_seconds is not None
+                and time.monotonic() - started_at >= max_wait_seconds
+            ):
+                # The order may still be open.  Callers must treat this as an
+                # uncertain order and must not submit another order automatically.
+                timed_out = dict(last_status)
+                timed_out.update({"ord_no": ord_no, "timed_out": True})
+                self.logger.error(
+                    "%s %s %s order fill timed out after %.1fs: %s",
+                    func_name,
+                    ticker,
+                    name,
+                    max_wait_seconds,
+                    timed_out,
+                )
+                return timed_out
 
     def get_holding_stocks(self) -> dict:
         """
@@ -357,6 +390,9 @@ class LSSecurityOpenAPI:
                         'marketgb': holding["marketgb"],
                         'price': holding["pamt"],
                         'quantity': holding["janqty"],
+                        'sellable_quantity': holding["mdposqt"],
+                        'current_price': holding["price"],
+                        'evaluation_amount': holding["appamt"],
                         'profit_rate': holding["sunikrt"]
                     }
                 self.logger.info(f"{func_name} 보유종목 조회: {holdings}")
@@ -456,7 +492,8 @@ class LSSecurityOpenAPI:
                     "chegb": chegb,
                     "medosu": medosu,
                     "sortgb": sortgb,
-                    "cts_ordno": "" # Fix Me
+                    # cts_ordno is a continuation cursor, not an order filter.
+                    "cts_ordno": ""
                 }
             }
             # POST 요청 전송
@@ -470,21 +507,20 @@ class LSSecurityOpenAPI:
             if response.status_code == 200:
                 response = response.json()
                 order_status = {}
-                if "t0425OutBlock1" in response and response["t0425OutBlock1"]:
-                    order_status['ord_no'] = str(response["t0425OutBlock1"][0]["ordno"])
-                    order_status['ordtime'] = response["t0425OutBlock1"][0]["ordtime"]
-                    order_status['cheprice'] = response["t0425OutBlock1"][0]["cheprice"]
-                    order_status['cheqty'] = response["t0425OutBlock1"][0]["cheqty"]
-                    order_status['ordrem'] = response["t0425OutBlock1"][0]["ordrem"]
-                    order_status['status'] = response["t0425OutBlock1"][0]["status"]
-                    order_status['cur_price'] = response["t0425OutBlock1"][0]["price1"]
-                    order_status['ordgb'] = response["t0425OutBlock1"][0]["ordgb"]
-                if "t0425OutBlock" in response and response["t0425OutBlock"]:
-                    order_status['tqty'] = response["t0425OutBlock"]["tqty"]
-                    order_status['tcheqty'] = response["t0425OutBlock"]["tcheqty"]
-                    order_status['tordrem'] = response["t0425OutBlock"]["tordrem"]
-                    order_status['tmdamt'] = response["t0425OutBlock"]["tmdamt"]
-                    order_status['tmsamt'] = response["t0425OutBlock"]["tmsamt"]
+                rows = response.get("t0425OutBlock1") or []
+                matched = next(
+                    (row for row in rows if str(row.get("ordno", "")) == str(ord_no)),
+                    None,
+                )
+                if matched is not None:
+                    order_status['ord_no'] = str(matched["ordno"])
+                    order_status['ordtime'] = matched["ordtime"]
+                    order_status['cheprice'] = matched["cheprice"]
+                    order_status['cheqty'] = matched["cheqty"]
+                    order_status['ordrem'] = matched["ordrem"]
+                    order_status['status'] = matched["status"]
+                    order_status['cur_price'] = matched["price1"]
+                    order_status['ordgb'] = matched["ordgb"]
                 return order_status
             else:
                 print(f"{func_name} 주식체결/미체결 주문상태 조회 중 오류 발생 ", response.text)

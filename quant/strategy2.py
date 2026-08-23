@@ -280,11 +280,14 @@ class Strategy2:
 
         position.highest_price = max(position.highest_price, bar.close)
 
-        if not position.breakeven_reached and bar.close >= position.two_r_target_price:
+        if (
+            not position.breakeven_reached
+            and bar.close >= position.two_r_target_price * (1.0 - 1e-12)
+        ):
             position.mark_breakeven(bar.date)
 
         if not position.winner_reached:
-            if bar.close >= position.winner_target_price:
+            if bar.close >= position.winner_target_price * (1.0 - 1e-12):
                 position.mark_winner(bar.date)
             return ExitDecision(False)
 
