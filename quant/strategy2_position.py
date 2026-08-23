@@ -21,9 +21,9 @@ class PositionStatus(str, Enum):
 class ExitReason(str, Enum):
     INITIAL_STOP = "INITIAL_STOP"
     BREAKEVEN_STOP = "BREAKEVEN_STOP"
-    MA5_PARTIAL = "MA5_PARTIAL"
-    MA10_PARTIAL = "MA10_PARTIAL"
-    MA20_EXIT = "MA20_EXIT"
+    DAILY_MA10_PARTIAL = "DAILY_MA10_PARTIAL"
+    DAILY_MA20_PARTIAL = "DAILY_MA20_PARTIAL"
+    DAILY_MA60_EXIT = "DAILY_MA60_EXIT"
     END_OF_TEST = "END_OF_TEST"
 
 
@@ -64,8 +64,8 @@ class Strategy2Position:
     breakeven_date: Optional[datetime] = None
     winner_reached: bool = False
     winner_date: Optional[datetime] = None
-    ma5_reduction_done: bool = False
-    ma10_reduction_done: bool = False
+    daily_ma10_reduction_done: bool = False
+    daily_ma20_reduction_done: bool = False
     exit_date: Optional[datetime] = None
     exit_price: Optional[float] = None
     exit_reason: Optional[ExitReason] = None

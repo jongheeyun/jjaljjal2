@@ -34,9 +34,9 @@ def small_config(**overrides) -> Strategy2Config:
         "entry_weekly_ma_window": 2,
         "initial_stop_pct": 0.07,
         "winner_target_pct": 0.21,
-        "ma5_weeks": 2,
-        "ma10_weeks": 3,
-        "ma20_weeks": 5,
+        "exit_ma10_days": 2,
+        "exit_ma20_days": 3,
+        "exit_ma60_days": 5,
         "min_average_trading_value": 0,
     }
     values.update(overrides)
@@ -268,7 +268,7 @@ def test_2r_close_moves_stop_to_breakeven_for_the_next_session():
     assert position.status == PositionStatus.CLOSED
 
 
-def test_3r_starts_one_time_20_30_and_remaining_weekly_ma_sales():
+def test_3r_starts_one_time_20_30_and_remaining_daily_ma_sales():
     strategy = Strategy2(small_config())
     position = strategy.open_position("000001", datetime(2026, 1, 2), 100, 10)
 
@@ -281,32 +281,59 @@ def test_3r_starts_one_time_20_30_and_remaining_weekly_ma_sales():
     assert position.winner_reached is True
     assert position.active_stop_price == pytest.approx(100.0)
 
-    ma5_sale = strategy.update_position(
-        position,
-        make_bar(2, open_=136, high=137, low=134, close=135),
-        weekly_mas={2: 136, 3: 130, 5: 125},
-    )
-    assert ma5_sale.reason == ExitReason.MA5_PARTIAL
-    assert ma5_sale.quantity == 2
-    assert position.quantity == 8
-
     ma10_sale = strategy.update_position(
         position,
-        make_bar(3, open_=132, high=133, low=129, close=130),
-        weekly_mas={2: 134, 3: 132, 5: 125},
+        make_bar(2, open_=136, high=137, low=134, close=135),
+        daily_mas={2: 136, 3: 130, 5: 125},
     )
-    assert ma10_sale.reason == ExitReason.MA10_PARTIAL
-    assert ma10_sale.quantity == 3
-    assert position.quantity == 5
+    assert ma10_sale.reason == ExitReason.DAILY_MA10_PARTIAL
+    assert ma10_sale.quantity == 2
+    assert position.quantity == 8
+
+    repeated_ma10 = strategy.update_position(
+        position,
+        make_bar(3, open_=136, high=137, low=134, close=135),
+        daily_mas={2: 136, 3: 130, 5: 125},
+    )
+    assert repeated_ma10.should_exit is False
+    assert position.quantity == 8
 
     ma20_sale = strategy.update_position(
         position,
-        make_bar(4, open_=126, high=127, low=123, close=124),
-        weekly_mas={2: 130, 3: 128, 5: 126},
+        make_bar(4, open_=132, high=133, low=129, close=130),
+        daily_mas={2: 134, 3: 132, 5: 125},
     )
-    assert ma20_sale.reason == ExitReason.MA20_EXIT
-    assert ma20_sale.quantity == 5
+    assert ma20_sale.reason == ExitReason.DAILY_MA20_PARTIAL
+    assert ma20_sale.quantity == 3
+    assert position.quantity == 5
+
+    ma60_sale = strategy.update_position(
+        position,
+        make_bar(5, open_=126, high=127, low=123, close=124),
+        daily_mas={2: 130, 3: 128, 5: 126},
+    )
+    assert ma60_sale.reason == ExitReason.DAILY_MA60_EXIT
+    assert ma60_sale.quantity == 5
     assert position.quantity == 0
+    assert position.status == PositionStatus.CLOSED
+
+
+def test_daily_ma60_break_sells_all_remaining_shares_immediately():
+    strategy = Strategy2(small_config())
+    position = strategy.open_position("000001", datetime(2026, 1, 2), 100, 10)
+    strategy.update_position(
+        position,
+        make_bar(1, open_=115, high=123, low=114, close=122),
+    )
+
+    exit_decision = strategy.update_position(
+        position,
+        make_bar(2, open_=111, high=112, low=108, close=110),
+        daily_mas={2: 125, 3: 120, 5: 115},
+    )
+
+    assert exit_decision.reason == ExitReason.DAILY_MA60_EXIT
+    assert exit_decision.quantity == 10
     assert position.status == PositionStatus.CLOSED
 
 
@@ -322,8 +349,8 @@ def test_strategy_refuses_to_manage_another_strategys_position():
         )
 
 
-def test_backtester_aggregates_weekly_partial_sales_into_one_winning_trade():
-    dates = pd.date_range("2026-01-02", periods=10, freq="W-FRI")
+def test_backtester_aggregates_daily_partial_sales_into_one_winning_trade():
+    dates = pd.date_range("2026-01-02", periods=10, freq="B")
     stock = pd.DataFrame(
         {
             "open": [99, 100, 101, 104, 106, 120, 140, 155, 148, 140],
@@ -359,13 +386,13 @@ def test_backtester_aggregates_weekly_partial_sales_into_one_winning_trade():
     assert trade.entry_date == dates[4].to_pydatetime()
     assert trade.entry_price == pytest.approx(106.0)
     assert trade.exit_date == dates[9].to_pydatetime()
-    assert trade.exit_reason == ExitReason.MA20_EXIT
+    assert trade.exit_reason == ExitReason.DAILY_MA60_EXIT
     assert trade.winner_reached is True
     assert trade.winner_realized is True
     assert [execution.reason for execution in trade.exit_executions] == [
-        ExitReason.MA5_PARTIAL,
-        ExitReason.MA10_PARTIAL,
-        ExitReason.MA20_EXIT,
+        ExitReason.DAILY_MA10_PARTIAL,
+        ExitReason.DAILY_MA20_PARTIAL,
+        ExitReason.DAILY_MA60_EXIT,
     ]
     assert [execution.quantity for execution in trade.exit_executions] == [26, 41, 67]
     assert trade.exit_price == pytest.approx((26 * 150 + 41 * 145 + 67 * 130) / 134)

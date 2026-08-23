@@ -27,7 +27,7 @@ def make_trade(
         pnl_amount=pnl_amount,
         return_pct=return_pct,
         exit_reason=(
-            ExitReason.MA20_EXIT
+            ExitReason.DAILY_MA60_EXIT
             if winner_realized
             else ExitReason.INITIAL_STOP
         ),
@@ -40,7 +40,7 @@ def make_trade(
                 price=100.0 * (1 + return_pct / 100.0),
                 quantity=10,
                 reason=(
-                    ExitReason.MA20_EXIT
+                    ExitReason.DAILY_MA60_EXIT
                     if winner_realized
                     else ExitReason.INITIAL_STOP
                 ),

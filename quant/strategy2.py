@@ -32,11 +32,11 @@ class Strategy2Config:
     entry_weekly_ma_window: int = 5
     initial_stop_pct: float = 0.07
     winner_target_pct: float = 0.21
-    ma5_weeks: int = 5
-    ma10_weeks: int = 10
-    ma20_weeks: int = 20
-    ma5_sell_pct: float = 0.20
-    ma10_sell_pct: float = 0.30
+    exit_ma10_days: int = 10
+    exit_ma20_days: int = 20
+    exit_ma60_days: int = 60
+    exit_ma10_sell_pct: float = 0.20
+    exit_ma20_sell_pct: float = 0.30
     min_average_trading_value: float = 1_000_000_000
 
     def __post_init__(self):
@@ -48,9 +48,9 @@ class Strategy2Config:
             self.market_ma_window,
             self.entry_daily_ma_window,
             self.entry_weekly_ma_window,
-            self.ma5_weeks,
-            self.ma10_weeks,
-            self.ma20_weeks,
+            self.exit_ma10_days,
+            self.exit_ma20_days,
+            self.exit_ma60_days,
         )
         if any(value < 2 for value in integer_fields):
             raise ValueError("lookback periods must be at least 2")
@@ -64,12 +64,12 @@ class Strategy2Config:
             raise ValueError("winner_target_pct must be positive")
         if abs(self.winner_target_pct - self.initial_stop_pct * 3.0) > 1e-12:
             raise ValueError("winner target must equal exactly 3R")
-        if not self.ma5_weeks < self.ma10_weeks < self.ma20_weeks:
-            raise ValueError("weekly moving-average windows must be increasing")
-        if not 0 < self.ma5_sell_pct < 1 or not 0 < self.ma10_sell_pct < 1:
+        if not self.exit_ma10_days < self.exit_ma20_days < self.exit_ma60_days:
+            raise ValueError("exit daily moving-average windows must be increasing")
+        if not 0 < self.exit_ma10_sell_pct < 1 or not 0 < self.exit_ma20_sell_pct < 1:
             raise ValueError("partial-sale percentages must be between zero and one")
-        if self.ma5_sell_pct + self.ma10_sell_pct >= 1:
-            raise ValueError("partial sales must leave shares for the 20-week exit")
+        if self.exit_ma10_sell_pct + self.exit_ma20_sell_pct >= 1:
+            raise ValueError("partial sales must leave shares for the 60-day exit")
         if self.min_average_trading_value < 0:
             raise ValueError("min_average_trading_value cannot be negative")
 
@@ -254,7 +254,7 @@ class Strategy2:
         self,
         position: Strategy2Position,
         bar: PriceBar,
-        weekly_mas: Optional[dict[int, Optional[float]]] = None,
+        daily_mas: Optional[dict[int, Optional[float]]] = None,
     ) -> ExitDecision:
         """Advance one position by one completed bar.
 
@@ -291,7 +291,7 @@ class Strategy2:
         if position.status == PositionStatus.WINNER:
             position.status = PositionStatus.TREND_HOLD
 
-        return self._weekly_ma_exit(position, bar, weekly_mas or {})
+        return self._daily_ma_exit(position, bar, daily_mas or {})
 
     @staticmethod
     def _active_stop_reason(position: Strategy2Position) -> ExitReason:
@@ -309,55 +309,98 @@ class Strategy2:
         position.close(date, close_price, ExitReason.END_OF_TEST)
         return ExitDecision(True, close_price, ExitReason.END_OF_TEST, quantity)
 
-    def calculate_weekly_moving_averages(
+    def calculate_exit_daily_moving_averages(
         self, history: pd.DataFrame
     ) -> dict[int, Optional[float]]:
         if "close" not in history.columns:
             return {}
         data = history.sort_index()
-        weekly_close = data["close"].resample("W-FRI").last().dropna()
-        windows = (self.config.ma5_weeks, self.config.ma10_weeks, self.config.ma20_weeks)
+        daily_close = data["close"].dropna()
+        windows = (
+            self.config.exit_ma10_days,
+            self.config.exit_ma20_days,
+            self.config.exit_ma60_days,
+        )
         return {
             window: (
-                float(weekly_close.iloc[-window:].mean())
-                if len(weekly_close) >= window
+                float(daily_close.iloc[-window:].mean())
+                if len(daily_close) >= window
                 else None
             )
             for window in windows
         }
 
-    def _weekly_ma_exit(
+    def _daily_ma_exit(
         self,
         position: Strategy2Position,
         bar: PriceBar,
-        weekly_mas: dict[int, Optional[float]],
+        daily_mas: dict[int, Optional[float]],
     ) -> ExitDecision:
-        ma20 = weekly_mas.get(self.config.ma20_weeks)
-        if ma20 is not None and bar.close < ma20:
-            position.ma5_reduction_done = True
-            position.ma10_reduction_done = True
+        ma60 = daily_mas.get(self.config.exit_ma60_days)
+        if ma60 is not None and bar.close < ma60:
+            position.daily_ma10_reduction_done = True
+            position.daily_ma20_reduction_done = True
             quantity = position.quantity
-            position.close(bar.date, bar.close, ExitReason.MA20_EXIT)
-            return ExitDecision(True, bar.close, ExitReason.MA20_EXIT, quantity)
+            position.close(bar.date, bar.close, ExitReason.DAILY_MA60_EXIT)
+            return ExitDecision(
+                True, bar.close, ExitReason.DAILY_MA60_EXIT, quantity
+            )
 
-        ma10 = weekly_mas.get(self.config.ma10_weeks)
-        if ma10 is not None and bar.close < ma10 and not position.ma10_reduction_done:
-            target_fraction = self.config.ma5_sell_pct + self.config.ma10_sell_pct
+        ma20 = daily_mas.get(self.config.exit_ma20_days)
+        if (
+            ma20 is not None
+            and bar.close < ma20
+            and not position.daily_ma20_reduction_done
+        ):
+            target_fraction = (
+                self.config.exit_ma10_sell_pct
+                + self.config.exit_ma20_sell_pct
+            )
             desired_sold = max(1, int(position.original_quantity * target_fraction))
             quantity = min(position.quantity, max(0, desired_sold - position.sold_quantity))
-            position.ma5_reduction_done = True
-            position.ma10_reduction_done = True
+            position.daily_ma10_reduction_done = True
+            position.daily_ma20_reduction_done = True
             if quantity > 0:
-                position.sell(quantity, bar.date, bar.close, ExitReason.MA10_PARTIAL)
-                return ExitDecision(True, bar.close, ExitReason.MA10_PARTIAL, quantity)
+                position.sell(
+                    quantity,
+                    bar.date,
+                    bar.close,
+                    ExitReason.DAILY_MA20_PARTIAL,
+                )
+                return ExitDecision(
+                    True,
+                    bar.close,
+                    ExitReason.DAILY_MA20_PARTIAL,
+                    quantity,
+                )
 
-        ma5 = weekly_mas.get(self.config.ma5_weeks)
-        if ma5 is not None and bar.close < ma5 and not position.ma5_reduction_done:
-            desired_sold = max(1, int(position.original_quantity * self.config.ma5_sell_pct))
+        ma10 = daily_mas.get(self.config.exit_ma10_days)
+        if (
+            ma10 is not None
+            and bar.close < ma10
+            and not position.daily_ma10_reduction_done
+        ):
+            desired_sold = max(
+                1,
+                int(
+                    position.original_quantity
+                    * self.config.exit_ma10_sell_pct
+                ),
+            )
             quantity = min(position.quantity, max(0, desired_sold - position.sold_quantity))
-            position.ma5_reduction_done = True
+            position.daily_ma10_reduction_done = True
             if quantity > 0:
-                position.sell(quantity, bar.date, bar.close, ExitReason.MA5_PARTIAL)
-                return ExitDecision(True, bar.close, ExitReason.MA5_PARTIAL, quantity)
+                position.sell(
+                    quantity,
+                    bar.date,
+                    bar.close,
+                    ExitReason.DAILY_MA10_PARTIAL,
+                )
+                return ExitDecision(
+                    True,
+                    bar.close,
+                    ExitReason.DAILY_MA10_PARTIAL,
+                    quantity,
+                )
 
         return ExitDecision(False)

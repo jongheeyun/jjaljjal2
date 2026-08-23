@@ -41,9 +41,9 @@ class Strategy2TradeReporter:
     EXIT_REASON_LABELS = {
         ExitReason.INITIAL_STOP: "초기 손절(-1R)",
         ExitReason.BREAKEVEN_STOP: "본전 손절(2R 도달 후)",
-        ExitReason.MA5_PARTIAL: "5주 이동평균 하회(20% 매도)",
-        ExitReason.MA10_PARTIAL: "10주 이동평균 하회(30% 추가 매도)",
-        ExitReason.MA20_EXIT: "20주 이동평균 하회(전량 매도)",
+        ExitReason.DAILY_MA10_PARTIAL: "10일 이동평균 하회(20% 매도)",
+        ExitReason.DAILY_MA20_PARTIAL: "20일 이동평균 하회(30% 추가 매도)",
+        ExitReason.DAILY_MA60_EXIT: "60일 이동평균 하회(전량 매도)",
         ExitReason.END_OF_TEST: "백테스트 종료일 청산",
     }
 

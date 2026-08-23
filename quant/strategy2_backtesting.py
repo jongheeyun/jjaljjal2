@@ -272,8 +272,8 @@ class Strategy2Backtester:
                     continue
                 history = stocks[ticker].loc[:date]
                 bar = self._to_bar(date, current_bars[ticker])
-                weekly_mas = self.strategy.calculate_weekly_moving_averages(history)
-                decision = self.strategy.update_position(position, bar, weekly_mas)
+                daily_mas = self.strategy.calculate_exit_daily_moving_averages(history)
+                decision = self.strategy.update_position(position, bar, daily_mas)
                 if decision.should_exit:
                     cash, trade = self._settle_sale(
                         cash,

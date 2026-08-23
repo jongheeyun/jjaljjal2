@@ -23,7 +23,7 @@ def make_trade(
         entry_budget_multiplier=0.5,
         pnl_amount=300.0,
         return_pct=30.0,
-        exit_reason=ExitReason.MA20_EXIT,
+        exit_reason=ExitReason.DAILY_MA60_EXIT,
         winner_reached=winner_reached,
         winner_realized=winner_realized,
         highest_price=150.0,
@@ -32,13 +32,13 @@ def make_trade(
                 date=datetime(2026, 8, 15),
                 price=140.0,
                 quantity=2,
-                reason=ExitReason.MA5_PARTIAL,
+                reason=ExitReason.DAILY_MA10_PARTIAL,
             ),
             ExitExecution(
                 date=exit_date,
                 price=127.5,
                 quantity=8,
-                reason=ExitReason.MA20_EXIT,
+                reason=ExitReason.DAILY_MA60_EXIT,
             ),
         ),
     )
@@ -70,9 +70,9 @@ def test_backtest_report_contains_requested_trade_details(tmp_path):
     assert rows[0]["수익률(%)"] == "30.0000"
     assert rows[0]["3R도달여부"] == "Y"
     assert rows[0]["3R이상실현승리"] == "Y"
-    assert rows[0]["매도사유"] == "20주 이동평균 하회(전량 매도)"
+    assert rows[0]["매도사유"] == "60일 이동평균 하회(전량 매도)"
     assert rows[0]["적용예산배율"] == "0.50"
-    assert "5주 이동평균 하회" in rows[0]["분할매도내역"]
+    assert "10일 이동평균 하회" in rows[0]["분할매도내역"]
 
 
 def test_daily_report_filters_exit_date_and_deduplicates_retries(tmp_path):
