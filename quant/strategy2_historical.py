@@ -120,6 +120,8 @@ class Strategy2HistoricalBacktest:
                 f"평균 손익비: {ratio(result.payoff_ratio)}",
                 f"Profit Factor: {ratio(result.profit_factor)}",
                 f"거래당 기대수익: {result.expectancy_pct:+.2f}%",
+                f"하락추세 매매 중단: {len(result.cooldown_periods)}회 "
+                "(초기 손절 3회 연속 시 7일 휴식)",
                 "※ 현재 저장된 KOSPI200 목록을 사용하므로 과거 구성종목 생존편향이 남아 있습니다.",
             ]
         )

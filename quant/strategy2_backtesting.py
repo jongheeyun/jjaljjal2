@@ -19,6 +19,7 @@ from quant.strategy2_position import (
     PriceBar,
     Strategy2Position,
 )
+from quant.strategy2_risk_control import CooldownPeriod, Strategy2RiskControl
 
 
 @dataclass(frozen=True)
@@ -31,12 +32,18 @@ class BacktestConfig:
     commission_rate: float = 0.00015
     sell_tax_rate: float = 0.0020
     slippage_rate: float = 0.0010
+    stop_loss_streak_limit: int = 3
+    cooldown_calendar_days: int = 7
 
     def __post_init__(self):
         if self.initial_capital <= 0:
             raise ValueError("initial_capital must be positive")
         if self.max_positions <= 0:
             raise ValueError("max_positions must be positive")
+        if self.stop_loss_streak_limit <= 0:
+            raise ValueError("stop_loss_streak_limit must be positive")
+        if self.cooldown_calendar_days <= 0:
+            raise ValueError("cooldown_calendar_days must be positive")
         for name, value in (
             ("risk_per_trade", self.risk_per_trade),
             ("max_position_pct", self.max_position_pct),
@@ -115,6 +122,7 @@ class BacktestResult:
     payoff_ratio: float = 0.0
     profit_factor: float = 0.0
     expectancy_pct: float = 0.0
+    cooldown_periods: Tuple[CooldownPeriod, ...] = ()
 
     def as_dict(self) -> dict:
         return {
@@ -133,6 +141,7 @@ class BacktestResult:
             "payoff_ratio": self.payoff_ratio,
             "profit_factor": self.profit_factor,
             "expectancy_pct": self.expectancy_pct,
+            "cooldown_count": len(self.cooldown_periods),
         }
 
 
@@ -184,8 +193,16 @@ class Strategy2Backtester:
         last_prices: Dict[str, float] = {}
         equity_points: List[Tuple[pd.Timestamp, float]] = []
         entry_budget_multiplier = 1.0
+        risk_control = Strategy2RiskControl(
+            stop_loss_streak_limit=self.config.stop_loss_streak_limit,
+            cooldown_calendar_days=self.config.cooldown_calendar_days,
+        )
 
-        for date in all_dates:
+        for date_index, date in enumerate(all_dates):
+            current_datetime = self._as_datetime(date)
+            can_enter_today = risk_control.can_open_new_position(current_datetime)
+            if not can_enter_today:
+                pending_entries.clear()
             current_bars = {
                 ticker: frame.loc[date]
                 for ticker, frame in stocks.items()
@@ -198,7 +215,9 @@ class Strategy2Backtester:
             fillable = [
                 pending
                 for ticker, pending in pending_entries.items()
-                if ticker in current_bars and ticker not in positions
+                if can_enter_today
+                and ticker in current_bars
+                and ticker not in positions
             ]
             fillable.sort(
                 key=lambda item: (
@@ -275,6 +294,11 @@ class Strategy2Backtester:
                 entry_budget_multiplier = self._next_entry_budget_multiplier(
                     completed_trades_today
                 )
+                for trade in completed_trades_today:
+                    risk_control.record_completed_exit(
+                        trade.exit_reason,
+                        trade.exit_date,
+                    )
 
             equity = self._portfolio_equity(
                 cash, positions, current_bars, last_prices, use_open=False
@@ -282,7 +306,16 @@ class Strategy2Backtester:
             equity_points.append((pd.Timestamp(date), equity))
 
             # Generate close-confirmed signals for the next available open.
-            if date in benchmark.index:
+            next_date = (
+                self._as_datetime(all_dates[date_index + 1])
+                if date_index + 1 < len(all_dates)
+                else None
+            )
+            if (
+                date in benchmark.index
+                and next_date is not None
+                and risk_control.can_open_new_position(next_date)
+            ):
                 benchmark_history = benchmark.loc[:date]
                 for ticker, frame in stocks.items():
                     if ticker in positions or ticker in pending_entries or date not in frame.index:
@@ -330,6 +363,7 @@ class Strategy2Backtester:
             trades=trades,
             equity_curve=equity_curve,
             benchmark=benchmark.loc[all_dates[0]:all_dates[-1]],
+            cooldown_periods=tuple(risk_control.cooldown_periods),
         )
 
     def _position_quantity(
@@ -431,6 +465,7 @@ class Strategy2Backtester:
         trades: List[TradeRecord],
         equity_curve: pd.Series,
         benchmark: pd.DataFrame,
+        cooldown_periods: Tuple[CooldownPeriod, ...] = (),
     ) -> BacktestResult:
         final_equity = float(equity_curve.iloc[-1])
         total_return = final_equity / self.config.initial_capital - 1.0
@@ -499,6 +534,7 @@ class Strategy2Backtester:
             payoff_ratio=payoff_ratio,
             profit_factor=profit_factor,
             expectancy_pct=expectancy,
+            cooldown_periods=cooldown_periods,
         )
 
     @staticmethod
