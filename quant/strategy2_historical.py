@@ -9,6 +9,7 @@ import yfinance as yf
 from db.stock_db import StockDB
 from quant.strategy2 import Strategy2
 from quant.strategy2_backtesting import BacktestConfig, BacktestResult, Strategy2Backtester
+from quant.strategy2_trade_report import Strategy2TradeReporter
 from screener.stock_screener import StockScreener
 
 
@@ -33,6 +34,7 @@ class Strategy2HistoricalBacktest:
         self.screener = screener or StockScreener()
         self.db_factory = db_factory
         self.benchmark_loader = benchmark_loader or self._download_kospi
+        self.ticker_names = {}
 
     def run(self, start_date: str, end_date: str) -> BacktestResult:
         start_dt, end_dt = self._validate_dates(start_date, end_date)
@@ -41,6 +43,7 @@ class Strategy2HistoricalBacktest:
         ).strftime("%Y%m%d")
 
         tickers_and_names = self.screener.get_kospi200_tickers()
+        self.ticker_names = dict(tickers_and_names)
         ticker_codes = list(dict.fromkeys(ticker for ticker, _ in tickers_and_names))
         if not ticker_codes:
             raise ValueError("백테스트 대상 종목 목록이 비어 있습니다.")
@@ -70,6 +73,22 @@ class Strategy2HistoricalBacktest:
             benchmark,
             start_date=start_date,
             end_date=end_date,
+        )
+
+    def write_trade_report(
+        self,
+        result: BacktestResult,
+        start_date: str,
+        end_date: str,
+        reporter: Optional[Strategy2TradeReporter] = None,
+    ):
+        """Save the completed-trade ledger using the live-report schema."""
+        trade_reporter = reporter or Strategy2TradeReporter()
+        return trade_reporter.write_backtest_report(
+            result.trades,
+            start_date,
+            end_date,
+            self.ticker_names,
         )
 
     @staticmethod

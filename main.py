@@ -8,7 +8,7 @@ from quant.market_trend import MarketTrend
 from sys_trading.telegram_notifier import TelegramNotifier
 import json
 from datetime import datetime, timedelta
-from time import sleep
+from pathlib import Path
 from quant.quant_strategy import QuantStrategy
 from quant.strategy_executor import create_strategy
 import pandas as pd
@@ -140,7 +140,7 @@ class JjalJjalE:
         stock_df, sel_tickers = await self._prepare_premarket_data(strategy, func_name)
 
         # 3. 9시 개장 대기
-        self._wait_for_market_open(func_name)
+        await self._wait_for_market_open(func_name)
 
         # 4. 장중 매매 루프 실행
         holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks = \
@@ -166,7 +166,7 @@ class JjalJjalE:
         stock_df, sel_tickers = await self._prepare_premarket_data_trend(strategy, func_name)
 
         # 3. 9시 개장 대기
-        self._wait_for_market_open(func_name)
+        await self._wait_for_market_open(func_name)
 
         # 4. 장중 모니터링 루프 실행
         await self._print_logger_telegram(f"🚀 [{func_name}] 실시간 트렌드 모니터링 루프를 구동합니다!! (종료: 15:20)")
@@ -320,7 +320,7 @@ class JjalJjalE:
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
         while datetime.now().hour < 8:
-            sleep(60)
+            await asyncio.sleep(60)
         self.ls_openapi = ls_api.LSSecurityOpenAPI()  # 매매 시작 전 토큰 재발급
         strategy.ls_openapi = self.ls_openapi         # 전략 객체에도 갱신된 인스턴스 반영
 
@@ -398,6 +398,20 @@ class JjalJjalE:
                 
             await asyncio.sleep(1)
 
+    async def generate_strategy2_investment_report(self, year_month: str):
+        """Create and send a monthly Strategy 2 investment report."""
+        from quant.strategy2_investment_report import Strategy2InvestmentReport
+
+        func_name = inspect.currentframe().f_code.co_name
+        reporter = Strategy2InvestmentReport()
+        report_path, trade_count = reporter.generate(year_month)
+        await self._print_logger_telegram(
+            f"[{func_name}] {year_month} 전략2 투자 보고서를 생성했습니다. "
+            f"(완료 거래: {trade_count}건)"
+        )
+        await self.notifier.send_document(report_path)
+        return report_path
+
     async def execute_screener_backtest(self):
         """
         새로운 컵앤핸들 스크리너 백테스팅 실행 및 텔레그램 전송
@@ -472,7 +486,7 @@ class JjalJjalE:
         sel_tickers = [ticker for ticker, _ in sel_tickers_and_names]
 
         while datetime.now().hour < 8:
-            sleep(60)
+            await asyncio.sleep(60)
         self.ls_openapi = ls_api.LSSecurityOpenAPI()  # 매매 시작 전 토큰 재발급
         strategy.ls_openapi = self.ls_openapi         # 전략 객체에도 갱신된 인스턴스 반영
 
@@ -493,11 +507,11 @@ class JjalJjalE:
         db.close()
         return stock_df, sel_tickers
 
-    def _wait_for_market_open(self, func_name: str):
+    async def _wait_for_market_open(self, func_name: str):
         """3단계: 9시 개장 시점까지 대기 제어"""
         while datetime.now().hour < 9:
             self._print_logger(f"{func_name} 9시까지 대기")
-            sleep(60)
+            await asyncio.sleep(60)
 
     async def _run_trading_loop(self, strategy: Strategy1, stock_df: pd.DataFrame, sel_tickers: List[str], func_name: str) -> Tuple[dict, float, int, int, int]:
         """4단계: 9:00 ~ 15:20 장중 매매 루프 실행 (매도/매수 위임)"""
@@ -541,7 +555,7 @@ class JjalJjalE:
                 if not is_update_holdings_at_buy_time:
                     holdings = self.ls_openapi.get_holding_stocks()
                     is_update_holdings_at_buy_time = True
-                    sleep(1)
+                    await asyncio.sleep(1)
 
                 bought_cnt = await strategy.execute_buy(
                     holdings, stock_df,
@@ -565,7 +579,7 @@ class JjalJjalE:
                     self.kospi_tickers, self.kosdaq_tickers)
                 await self.notifier.send_document(report_path)
 
-            sleep(1)
+            await asyncio.sleep(1)
 
         return holdings, daily_total_profit_amount, num_sell_stocks, num_profit_stocks, num_buy_stocks
 
@@ -586,12 +600,12 @@ class JjalJjalE:
             await self.notifier.send_message(tele_msg)
 
         while datetime.now().hour < 16:
-            sleep(600)
+            await asyncio.sleep(600)
         await self.check_all_market_trends()
         await self._print_logger_telegram("Market trend 확인 완료")
 
         while datetime.now().hour < 19:
-            sleep(600)
+            await asyncio.sleep(600)
         market_trend = MarketTrend(self.ls_openapi)
         market_trend.save_trend_stock_candidates_to_csv(self.kospi_tickers, self.kosdaq_tickers)
         await self._print_logger_telegram("후보 종목 파일 갱신 완료")
@@ -734,80 +748,209 @@ def execute_strategy2_backtesting(start_date: str, end_date: str):
     runner = Strategy2HistoricalBacktest()
     result = runner.run(start_date, end_date)
     print(runner.format_summary(result))
+    report_path, trade_count = runner.write_trade_report(
+        result, start_date, end_date
+    )
+    print(f"거래 상세 CSV: {report_path} ({trade_count}건)")
     return result
 
 
-async def main_menu():
-    while True:
-        print("\n주식 매매 프로그램")
-        print("1. 계좌 정보")
-        print("2. 종목 데이터 업데이트")
-        print("3. 시장 추세 확인")
-        print("4. 전략1 실행")
-        print("5. 전략: 추세추종 #1")
-        print("8. DB 점검")
-        print("9. 백테스트 실행")
-        print("10. 전체 매도")
-        print("11. 전략2 백테스트")
-        print("q. 종료")
+def _next_strategy2_daily_report_time(now: datetime, sent_dates=None) -> datetime:
+    """Return the next weekday 15:30 run time, or now for a missed run."""
+    sent_dates = sent_dates or set()
+    target = now.replace(hour=15, minute=30, second=0, microsecond=0)
+    if now.weekday() < 5 and now.date() not in sent_dates:
+        return target if now < target else now
 
-        choice = input("원하는 메뉴의 숫자를 입력하세요: ")
-        if choice == '1':
-            jje = JjalJjalE()
-            jje.display_account_info()
-        elif choice == '2':
-            # 기본값은 1일치 데이터를 업데이트
-            days = input("업데이트 할 일수를 입력하세요 (0: DB를 새로 업데이트): ")
-            days = int(days) if days else 1
-            jje = JjalJjalE()
-            jje.update_recent_all_stock_data(days)
-        elif choice == '3':
-            jje = JjalJjalE()
-            await jje.check_market_trend()
-        elif choice == '4':
-            jje = JjalJjalE()
-            await jje.execute_strategy()
-        elif choice == '5':
-            jje = JjalJjalE()
-            await jje.execute_strategy_trend()
-        elif choice == '8':
-            jje = JjalJjalE()
-            days = input("점검할 일수를 입력하세요: ")
-            days = int(days) if days else 20
-            jje.check_db_data(days)
-        elif choice == '9':
-            default_start = "20250101"
-            default_end = datetime.now().strftime("%Y%m%d")
-            start_input = input(f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: ").strip()
-            start_date = start_input if start_input else default_start
-            end_input = input(f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: ").strip()
-            end_date = end_input if end_input else default_end
-            jje = JjalJjalE()
-            jje.execute_backtesting(start_date, end_date, "strategy1")
-        elif choice == '10':
-            jje = JjalJjalE()
-            jje.execute_sell_all()
-        elif choice == '11':
-            default_start = "20250101"
-            default_end = datetime.now().strftime("%Y%m%d")
-            start_input = input(
-                f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: "
-            ).strip()
-            start_date = start_input if start_input else default_start
-            end_input = input(
-                f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: "
-            ).strip()
-            end_date = end_input if end_input else default_end
+    target += timedelta(days=1)
+    while target.weekday() >= 5:
+        target += timedelta(days=1)
+    return target
+
+
+async def strategy2_daily_report_scheduler():
+    """Automatically create and send the Strategy 2 report at 15:30."""
+    from quant.strategy2_investment_report import Strategy2InvestmentReport
+    from quant.strategy2_trade_report import Strategy2TradeReporter
+
+    logger = logging_config.get_logger("jjaljjal2")
+    config = configparser.ConfigParser()
+    config.read("config.ini", encoding="utf-8")
+    try:
+        notifier = TelegramNotifier(
+            token=config["telegram"]["T_BOT_TOKEN"],
+            chat_id=config["telegram"]["T_CHAT_ID"],
+        )
+    except (KeyError, TypeError) as exc:
+        logger.error("전략2 일일 보고서 스케줄러 설정 오류: %s", exc)
+        return
+
+    sent_log_path = Path("data/strategy2_daily_report_sent_dates.txt")
+    sent_dates = set()
+    if sent_log_path.exists():
+        for value in sent_log_path.read_text(encoding="utf-8").splitlines():
             try:
-                print(f"전략2 백테스트를 시작합니다. ({start_date} ~ {end_date})")
-                execute_strategy2_backtesting(start_date, end_date)
-            except Exception as exc:
-                print(f"전략2 백테스트 실행 실패: {exc}")
-        elif choice == 'q':
-            print("프로그램을 종료합니다.")
-            break
+                sent_dates.add(datetime.strptime(value, "%Y-%m-%d").date())
+            except ValueError:
+                logger.warning("잘못된 전략2 보고서 전송 기록을 무시합니다: %s", value)
+    while True:
+        now = datetime.now()
+        target = _next_strategy2_daily_report_time(now, sent_dates)
+        await asyncio.sleep(max(0.0, (target - now).total_seconds()))
+        report_date = target.date()
+        report_created = False
+        try:
+            csv_reporter = Strategy2TradeReporter()
+            _, csv_trade_count = csv_reporter.write_daily_report(report_date)
+            html_reporter = Strategy2InvestmentReport()
+            report_path, trade_count = html_reporter.generate_daily(
+                report_date.strftime("%Y%m%d")
+            )
+            if trade_count != csv_trade_count:
+                logger.warning(
+                    "전략2 일일 보고서 거래 수 불일치: CSV=%d HTML=%d",
+                    csv_trade_count,
+                    trade_count,
+                )
+            message = (
+                f"[전략2 일일 거래 상세보고서] {report_date:%Y-%m-%d} "
+                f"완료 거래 {trade_count}건"
+            )
+            print(message)
+            logger.info(message)
+            await notifier.send_message(message)
+            await notifier.send_document(report_path)
+            report_created = True
+        except Exception as exc:
+            logger.error(
+                "전략2 일일 거래 상세보고서 생성/전송 실패: %s",
+                exc,
+                exc_info=True,
+            )
+        if report_created:
+            sent_dates.add(report_date)
+            sent_log_path.parent.mkdir(parents=True, exist_ok=True)
+            with sent_log_path.open("a", encoding="utf-8") as file:
+                file.write(f"{report_date:%Y-%m-%d}\n")
         else:
-            print("잘못된 입력입니다. 다시 시도하세요.")
+            await asyncio.sleep(300)
+
+
+async def _execute_menu_choice(choice: str, async_input):
+    """Execute one menu action while the report scheduler stays responsive."""
+    if choice == '1':
+        await asyncio.to_thread(lambda: JjalJjalE().display_account_info())
+    elif choice == '2':
+        days = await async_input("업데이트 할 일수를 입력하세요 (0: DB를 새로 업데이트): ")
+        days = int(days) if days else 1
+        await asyncio.to_thread(
+            lambda: JjalJjalE().update_recent_all_stock_data(days)
+        )
+    elif choice == '3':
+        jje = JjalJjalE()
+        await jje.check_market_trend()
+    elif choice == '4':
+        jje = JjalJjalE()
+        await jje.execute_strategy()
+    elif choice == '5':
+        jje = JjalJjalE()
+        await jje.execute_strategy_trend()
+    elif choice == '8':
+        days = await async_input("점검할 일수를 입력하세요: ")
+        days = int(days) if days else 20
+        await asyncio.to_thread(lambda: JjalJjalE().check_db_data(days))
+    elif choice == '9':
+        default_start = "20250101"
+        default_end = datetime.now().strftime("%Y%m%d")
+        start_input = (
+            await async_input(
+                f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: "
+            )
+        ).strip()
+        end_input = (
+            await async_input(
+                f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: "
+            )
+        ).strip()
+        start_date = start_input if start_input else default_start
+        end_date = end_input if end_input else default_end
+        await asyncio.to_thread(
+            lambda: JjalJjalE().execute_backtesting(
+                start_date, end_date, "strategy1"
+            )
+        )
+    elif choice == '10':
+        await asyncio.to_thread(lambda: JjalJjalE().execute_sell_all())
+    elif choice == '11':
+        default_start = "20250101"
+        default_end = datetime.now().strftime("%Y%m%d")
+        start_input = (
+            await async_input(
+                f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: "
+            )
+        ).strip()
+        end_input = (
+            await async_input(
+                f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: "
+            )
+        ).strip()
+        start_date = start_input if start_input else default_start
+        end_date = end_input if end_input else default_end
+        try:
+            print(f"전략2 백테스트를 시작합니다. ({start_date} ~ {end_date})")
+            await asyncio.to_thread(
+                execute_strategy2_backtesting, start_date, end_date
+            )
+        except Exception as exc:
+            print(f"전략2 백테스트 실행 실패: {exc}")
+    elif choice == '12':
+        default_month = datetime.now().strftime("%Y%m")
+        month_input = (
+            await async_input(
+                f"분석할 월을 입력하세요 (YYYYMM) [기본값: {default_month}]: "
+            )
+        ).strip()
+        year_month = month_input if month_input else default_month
+        try:
+            jje = JjalJjalE()
+            await jje.generate_strategy2_investment_report(year_month)
+        except Exception as exc:
+            print(f"전략2 투자 보고서 생성 실패: {exc}")
+    else:
+        print("잘못된 입력입니다. 다시 시도하세요.")
+
+
+async def main_menu():
+    async def async_input(prompt: str) -> str:
+        return await asyncio.to_thread(input, prompt)
+
+    daily_report_task = asyncio.create_task(strategy2_daily_report_scheduler())
+    try:
+        while True:
+            print("\n주식 매매 프로그램")
+            print("1. 계좌 정보")
+            print("2. 종목 데이터 업데이트")
+            print("3. 시장 추세 확인")
+            print("4. 전략1 실행")
+            print("5. 전략: 추세추종 #1")
+            print("8. DB 점검")
+            print("9. 백테스트 실행")
+            print("10. 전체 매도")
+            print("11. 전략2 백테스트")
+            print("12. 전략2 투자 보고서 (월간 HTML)")
+            print("q. 종료")
+
+            choice = (await async_input("원하는 메뉴의 숫자를 입력하세요: ")).strip()
+            if choice == 'q':
+                print("프로그램을 종료합니다.")
+                break
+            await _execute_menu_choice(choice, async_input)
+    finally:
+        daily_report_task.cancel()
+        try:
+            await daily_report_task
+        except asyncio.CancelledError:
+            pass
 
 
 if __name__ == "__main__":
