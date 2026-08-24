@@ -32,6 +32,7 @@ def small_config(**overrides) -> Strategy2Config:
         "market_ma_window": 3,
         "entry_daily_ma_window": 3,
         "entry_weekly_ma_window": 2,
+        "max_entry_daily_gain_pct": 0.15,
         "initial_stop_pct": 0.07,
         "winner_target_pct": 0.21,
         "exit_ma10_days": 2,
@@ -78,10 +79,10 @@ def test_entry_requires_close_to_break_the_previous_52_week_high():
     dates = pd.date_range("2026-01-01", periods=6, freq="B")
     stock = pd.DataFrame(
         {
-            "open": [99, 100, 101, 102, 103, 109],
-            "high": [121, 102, 103, 104, 105, 111],
-            "low": [98, 99, 100, 101, 102, 108],
-            "close": [100, 101, 102, 103, 104, 110],
+            "open": [99, 100, 101, 102, 111, 109],
+            "high": [121, 102, 103, 104, 115, 111],
+            "low": [98, 99, 100, 101, 110, 108],
+            "close": [100, 101, 102, 103, 112, 110],
             "volume": [100, 100, 100, 100, 100, 300],
         },
         index=dates,
@@ -103,6 +104,33 @@ def test_entry_requires_close_to_break_the_previous_52_week_high():
     ]
     accepted = strategy.evaluate_entry(stock, benchmark)
     assert accepted.should_enter is True
+
+
+def test_entry_rejects_daily_gain_above_fifteen_percent_but_allows_exact_limit():
+    dates = pd.date_range("2026-01-01", periods=4, freq="B")
+    stock = pd.DataFrame(
+        {
+            "open": [79, 89, 99, 113],
+            "high": [81, 91, 101, 116],
+            "low": [78, 88, 98, 112],
+            "close": [80.0, 90.0, 100.0, 115.0],
+            "volume": [100, 100, 100, 300],
+        },
+        index=dates,
+    )
+    benchmark = pd.DataFrame(
+        {"close": [100, 100.2, 100.4, 100.6]},
+        index=dates,
+    )
+    strategy = Strategy2(small_config())
+
+    exact_limit = strategy.evaluate_entry(stock, benchmark)
+    assert exact_limit.should_enter is True
+
+    stock.loc[dates[-1], "close"] = 115.01
+    above_limit = strategy.evaluate_entry(stock, benchmark)
+    assert above_limit.should_enter is False
+    assert above_limit.reason == "daily gain exceeds entry limit"
 
 
 def test_entry_requires_price_above_daily_and_weekly_moving_averages():
@@ -128,9 +156,22 @@ def test_entry_requires_price_above_daily_and_weekly_moving_averages():
     daily_decision = strategy.evaluate_entry(below_daily, benchmark)
     assert daily_decision.reason == "below entry daily moving average"
 
-    below_weekly = base.copy()
-    below_weekly["close"] = [200, 200, 100, 151]
-    weekly_decision = strategy.evaluate_entry(below_weekly, benchmark)
+    weekly_dates = pd.date_range("2026-01-01", periods=6, freq="B")
+    below_weekly = pd.DataFrame(
+        {
+            "open": [99, 199, 129, 139, 144, 150],
+            "high": [101, 201, 131, 141, 146, 152],
+            "low": [98, 198, 128, 138, 143, 149],
+            "close": [100, 200, 130, 140, 145, 151],
+            "volume": [100, 100, 100, 100, 100, 300],
+        },
+        index=weekly_dates,
+    )
+    weekly_benchmark = pd.DataFrame(
+        {"close": [100, 100.1, 100.2, 100.3, 100.4, 100.5]},
+        index=weekly_dates,
+    )
+    weekly_decision = strategy.evaluate_entry(below_weekly, weekly_benchmark)
     assert weekly_decision.reason == "below entry weekly moving average"
 
 

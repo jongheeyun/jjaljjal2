@@ -30,6 +30,7 @@ class Strategy2Config:
     market_ma_window: int = 25
     entry_daily_ma_window: int = 60
     entry_weekly_ma_window: int = 5
+    max_entry_daily_gain_pct: float = 0.15
     initial_stop_pct: float = 0.07
     winner_target_pct: float = 0.21
     exit_ma10_days: int = 10
@@ -58,6 +59,8 @@ class Strategy2Config:
             raise ValueError("volume_multiplier must be positive")
         if self.relative_strength_min <= 0:
             raise ValueError("relative_strength_min must be positive")
+        if self.max_entry_daily_gain_pct <= 0:
+            raise ValueError("max_entry_daily_gain_pct must be positive")
         if not 0 < self.initial_stop_pct < 1:
             raise ValueError("initial_stop_pct must be between 0 and 1")
         if self.winner_target_pct <= 0:
@@ -135,6 +138,13 @@ class Strategy2:
             return EntryDecision(False, reason="insufficient history")
 
         current_close = float(stock["close"].iloc[-1])
+        previous_close = float(stock["close"].iloc[-2])
+        if previous_close <= 0:
+            return EntryDecision(False, reason="invalid previous close")
+        daily_gain_pct = (current_close - previous_close) / previous_close
+        if daily_gain_pct > self.config.max_entry_daily_gain_pct + 1e-12:
+            return EntryDecision(False, reason="daily gain exceeds entry limit")
+
         daily_ma = float(
             stock["close"].iloc[-self.config.entry_daily_ma_window:].mean()
         )

@@ -157,27 +157,50 @@ class Strategy2LiveExecutor:
             f"매수중단 종료 {cooldown_text}"
         )
 
-    def reconcile_account(self) -> dict:
-        """Validate only positions owned by Strategy 2; ignore unrelated holdings."""
-        holdings = self.broker.get_holding_stocks() or {}
+    def reconcile_account(
+        self,
+        max_attempts: int = 3,
+        retry_delay_seconds: float = 1.0,
+        sleep_func: Callable[[float], None] = time.sleep,
+    ) -> dict:
+        """Validate Strategy 2 positions against LS execution-basis holdings."""
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be at least one")
+        if retry_delay_seconds < 0:
+            raise ValueError("retry_delay_seconds cannot be negative")
+
+        holdings = None
         problems = []
-        for ticker, managed in self.state.positions.items():
-            holding = holdings.get(ticker)
-            if holding is None:
-                problems.append(f"{ticker}({managed.name}) 계좌 잔고 없음")
-                continue
-            account_quantity = int(holding.get("quantity", 0))
-            if account_quantity != managed.position.quantity:
-                problems.append(
-                    f"{ticker}({managed.name}) 수량 불일치 "
-                    f"상태={managed.position.quantity}, 계좌={account_quantity}"
-                )
-            sellable = int(holding.get("sellable_quantity", account_quantity))
-            if sellable < managed.position.quantity:
-                problems.append(
-                    f"{ticker}({managed.name}) 매도가능수량 부족 "
-                    f"필요={managed.position.quantity}, 가능={sellable}"
-                )
+        for attempt in range(max_attempts):
+            holdings = self.broker.get_holding_stocks()
+            if holdings is None:
+                # A failed lookup must never be interpreted as an empty account.
+                problems = ["LS 계좌 잔고 조회 실패"]
+            else:
+                problems = []
+                for ticker, managed in self.state.positions.items():
+                    holding = holdings.get(ticker)
+                    if holding is None:
+                        problems.append(f"{ticker}({managed.name}) 계좌 잔고 없음")
+                        continue
+                    account_quantity = int(holding.get("quantity", 0))
+                    if account_quantity != managed.position.quantity:
+                        problems.append(
+                            f"{ticker}({managed.name}) 수량 불일치 "
+                            f"상태={managed.position.quantity}, 계좌={account_quantity}"
+                        )
+                    sellable = int(holding.get("sellable_quantity", account_quantity))
+                    if sellable < managed.position.quantity:
+                        problems.append(
+                            f"{ticker}({managed.name}) 매도가능수량 부족 "
+                            f"필요={managed.position.quantity}, 가능={sellable}"
+                        )
+
+            if not problems:
+                break
+            if attempt + 1 < max_attempts and retry_delay_seconds > 0:
+                sleep_func(retry_delay_seconds)
+
         if problems:
             self._halt("; ".join(problems))
             raise Strategy2LiveError(self.state.halted_reason)
@@ -191,7 +214,7 @@ class Strategy2LiveExecutor:
             # exactly the expected quantity.  Uncertain orders never auto-clear.
             self.state.halted_reason = ""
             self.store.save(self.state)
-        return holdings
+        return holdings or {}
 
     def execute_pending_entries(self, at: datetime) -> list[str]:
         """Buy prior-session signals at market after account reconciliation."""

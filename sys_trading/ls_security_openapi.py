@@ -291,7 +291,7 @@ class LSSecurityOpenAPI:
                 )
                 return timed_out
 
-    def get_holding_stocks(self) -> dict:
+    def get_holding_stocks(self) -> dict | None:
         """
         현물계좌 보유종목 조회
         Method	POST
@@ -363,10 +363,11 @@ class LSSecurityOpenAPI:
             # 요청 바디 설정
             request_body = {
                 "t0424InBlock": {
-                    "prcgb": "",
-                    "chegb": "",
-                    "dangb": "",
-                    "charge": "",
+                    "prcgb": "1",
+                    # 당일 체결된 매수도 포함해 전략 상태와 대조한다.
+                    "chegb": "2",
+                    "dangb": "0",
+                    "charge": "0",
                     "cts_expcode": ""
                 }
             }
@@ -379,13 +380,35 @@ class LSSecurityOpenAPI:
             )
             # 응답 처리
             if response.status_code == 200:
-                response = response.json()
+                payload = response.json()
+                response_code = str(payload.get("rsp_cd", "00000"))
+                if response_code != "00000":
+                    self.logger.error(
+                        "%s 현물계좌 보유종목 조회 실패: 응답코드=%s",
+                        func_name,
+                        response_code,
+                    )
+                    return None
                 # t0424OutBlock1는 Object Array 타입으로 종목의 정보가 담겨 있다.
+                response_holdings = payload.get("t0424OutBlock1")
+                if not isinstance(response_holdings, list):
+                    self.logger.error(
+                        "%s 현물계좌 보유종목 조회 응답에 잔고 목록이 없습니다.",
+                        func_name,
+                    )
+                    return None
                 holdings = {}
-                for holding in response["t0424OutBlock1"]:
-                    ticker = holding["expcode"]
+                for holding in response_holdings:
+                    raw_ticker = str(holding["expcode"]).strip()
+                    ticker = (
+                        raw_ticker[1:]
+                        if len(raw_ticker) == 7
+                        and raw_ticker.startswith("A")
+                        and raw_ticker[1:].isdigit()
+                        else raw_ticker
+                    )
                     holdings[ticker] = {
-                        'ticker': holding["expcode"],
+                        'ticker': ticker,
                         'name': holding["hname"],
                         'marketgb': holding["marketgb"],
                         'price': holding["pamt"],
@@ -395,15 +418,18 @@ class LSSecurityOpenAPI:
                         'evaluation_amount': holding["appamt"],
                         'profit_rate': holding["sunikrt"]
                     }
-                self.logger.info(f"{func_name} 보유종목 조회: {holdings}")
+                self.logger.info("%s 보유종목 조회 완료: %d종목", func_name, len(holdings))
                 return holdings
             else:
-                print(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
-                self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", response.text)
-                return {}
+                self.logger.error(
+                    "%s 현물계좌 보유종목 조회 실패: HTTP %s",
+                    func_name,
+                    response.status_code,
+                )
+                return None
         except Exception as e:
             self.logger.error(f"{func_name} 현물계좌 보유종목 조회 중 오류 발생: %s", str(e))
-            return {}
+            return None
 
     def check_order_status(self, ticker: str, chegb: str, medosu: str, sortgb: str, ord_no: str) -> dict:
         """

@@ -146,10 +146,104 @@ def test_quantity_mismatch_halts_before_submitting_an_order(tmp_path):
     }
 
     with pytest.raises(Strategy2LiveError, match="수량 불일치"):
-        executor.reconcile_account()
+        executor.reconcile_account(max_attempts=1)
 
     assert broker.orders == []
     assert "수량 불일치" in executor.state.halted_reason
+
+
+def test_account_reconciliation_retries_until_new_fill_appears(tmp_path):
+    executor, broker, _ = make_executor(tmp_path)
+    position = Strategy2().open_position(
+        "008930", datetime(2026, 8, 24, 14, 50), 57_100, 15
+    )
+    executor.state.positions["008930"] = LiveManagedPosition(
+        "한미사이언스",
+        position,
+        PositionLedger(856_628, 15, 1.0),
+    )
+    executor.state.halted_reason = "008930(한미사이언스) 계좌 잔고 없음"
+    responses = iter(
+        [
+            {},
+            None,
+            {
+                "008930": {
+                    "quantity": 15,
+                    "sellable_quantity": 15,
+                }
+            },
+        ]
+    )
+    broker.get_holding_stocks = lambda: next(responses)
+    sleeps = []
+
+    holdings = executor.reconcile_account(sleep_func=sleeps.append)
+
+    assert holdings["008930"]["quantity"] == 15
+    assert sleeps == [1.0, 1.0]
+    assert executor.state.halted_reason == ""
+
+
+def test_account_lookup_failure_is_not_treated_as_empty_account(tmp_path):
+    executor, broker, _ = make_executor(tmp_path)
+    position = Strategy2().open_position(
+        "008930", datetime(2026, 8, 24, 14, 50), 57_100, 15
+    )
+    executor.state.positions["008930"] = LiveManagedPosition(
+        "한미사이언스",
+        position,
+        PositionLedger(856_628, 15, 1.0),
+    )
+    broker.get_holding_stocks = lambda: None
+
+    with pytest.raises(Strategy2LiveError, match="LS 계좌 잔고 조회 실패"):
+        executor.reconcile_account(
+            max_attempts=1,
+            sleep_func=lambda _seconds: None,
+        )
+
+    assert "계좌 잔고 없음" not in executor.state.halted_reason
+
+
+def test_ls_holding_lookup_uses_execution_balance_and_normalizes_ticker():
+    api = LSSecurityOpenAPI.__new__(LSSecurityOpenAPI)
+    api.config = {"base_url": "https://example.invalid"}
+    api.token_info = {"access_token": "test"}
+    api.logger = Mock()
+    response = Mock(status_code=200)
+    response.json.return_value = {
+        "rsp_cd": "00000",
+        "t0424OutBlock1": [
+            {
+                "expcode": "A008930",
+                "hname": "한미사이언스",
+                "marketgb": "1",
+                "pamt": 57_100,
+                "janqty": 15,
+                "mdposqt": 15,
+                "price": 57_100,
+                "appamt": 856_500,
+                "sunikrt": "0.00",
+            }
+        ],
+    }
+
+    with patch(
+        "sys_trading.ls_security_openapi.requests.post",
+        return_value=response,
+    ) as post:
+        holdings = api.get_holding_stocks()
+
+    request = post.call_args.kwargs
+    assert request["json"]["t0424InBlock"] == {
+        "prcgb": "1",
+        "chegb": "2",
+        "dangb": "0",
+        "charge": "0",
+        "cts_expcode": "",
+    }
+    assert holdings["008930"]["quantity"] == 15
 
 
 def test_initial_stop_sells_only_managed_position_and_records_trade(tmp_path):
