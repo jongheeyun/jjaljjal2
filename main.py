@@ -1109,6 +1109,73 @@ async def strategy2_daily_report_scheduler():
             await asyncio.sleep(300)
 
 
+def _next_market_trend_report_time(now: datetime, sent_dates=None) -> datetime:
+    """Return the next weekday 16:00 run time, or now for a missed run."""
+    sent_dates = sent_dates or set()
+    target = now.replace(hour=16, minute=0, second=0, microsecond=0)
+    if now.weekday() < 5 and now.date() not in sent_dates:
+        return target if now < target else now
+
+    target += timedelta(days=1)
+    while target.weekday() >= 5:
+        target += timedelta(days=1)
+    return target
+
+
+async def market_trend_report_scheduler(operation_lock: asyncio.Lock):
+    """Run menu 3-a automatically once per weekday at 16:00."""
+    logger = logging_config.get_logger("jjaljjal2")
+    sent_log_path = Path("data/market_trend_report_sent_dates.txt")
+    sent_dates = set()
+    if sent_log_path.exists():
+        for value in sent_log_path.read_text(encoding="utf-8").splitlines():
+            try:
+                sent_dates.add(datetime.strptime(value, "%Y-%m-%d").date())
+            except ValueError:
+                logger.warning("잘못된 시장 추세 보고서 전송 기록을 무시합니다: %s", value)
+
+    while True:
+        now = datetime.now()
+        target = _next_market_trend_report_time(now, sent_dates)
+        await asyncio.sleep(max(0.0, (target - now).total_seconds()))
+        report_date = target.date()
+        report_created = False
+        app = None
+        try:
+            async with operation_lock:
+                app = await asyncio.to_thread(JjalJjalE)
+                await app.check_all_market_trends()
+            report_created = True
+            logger.info(
+                "16시 시장 추세 전체 분석 보고서 생성/전송 완료: %s",
+                report_date,
+            )
+        except Exception as exc:
+            logger.error(
+                "16시 시장 추세 전체 분석 보고서 생성/전송 실패: %s",
+                exc,
+                exc_info=True,
+            )
+            if app is not None:
+                try:
+                    await app.notifier.send_message(
+                        f"❌ [16시 시장 추세 보고서] 생성/전송 실패: {exc}"
+                    )
+                except Exception:
+                    logger.error(
+                        "16시 시장 추세 보고서 실패 알림 전송 실패",
+                        exc_info=True,
+                    )
+
+        if report_created:
+            sent_dates.add(report_date)
+            sent_log_path.parent.mkdir(parents=True, exist_ok=True)
+            with sent_log_path.open("a", encoding="utf-8") as file:
+                file.write(f"{report_date:%Y-%m-%d}\n")
+        else:
+            await asyncio.sleep(300)
+
+
 async def _execute_menu_choice(choice: str, async_input):
     """Execute one menu action while the report scheduler stays responsive."""
     if choice == '1':
@@ -1208,7 +1275,11 @@ async def main_menu():
     async def async_input(prompt: str) -> str:
         return await asyncio.to_thread(input, prompt)
 
+    operation_lock = asyncio.Lock()
     daily_report_task = asyncio.create_task(strategy2_daily_report_scheduler())
+    market_trend_task = asyncio.create_task(
+        market_trend_report_scheduler(operation_lock)
+    )
     try:
         while True:
             print("\n주식 매매 프로그램")
@@ -1229,13 +1300,16 @@ async def main_menu():
             if choice == 'q':
                 print("프로그램을 종료합니다.")
                 break
-            await _execute_menu_choice(choice, async_input)
+            async with operation_lock:
+                await _execute_menu_choice(choice, async_input)
     finally:
-        daily_report_task.cancel()
-        try:
-            await daily_report_task
-        except asyncio.CancelledError:
-            pass
+        for task in (daily_report_task, market_trend_task):
+            task.cancel()
+        for task in (daily_report_task, market_trend_task):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 if __name__ == "__main__":
