@@ -11,10 +11,12 @@ def test_market_trend_scheduler_waits_for_today_at_1600():
     )
 
 
-def test_market_trend_scheduler_runs_immediately_when_today_was_missed():
+def test_market_trend_scheduler_skips_today_when_started_after_1600():
     now = datetime(2026, 8, 24, 16, 5, 3)
 
-    assert _next_market_trend_report_time(now) == now
+    assert _next_market_trend_report_time(now) == datetime(
+        2026, 8, 25, 16, 0
+    )
 
 
 def test_market_trend_scheduler_moves_to_next_weekday_after_sending():

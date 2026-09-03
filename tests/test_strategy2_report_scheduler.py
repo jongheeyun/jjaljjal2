@@ -11,10 +11,12 @@ def test_scheduler_waits_for_today_at_1530_before_close():
     )
 
 
-def test_scheduler_runs_immediately_when_today_was_missed():
+def test_scheduler_skips_today_when_started_after_1530():
     now = datetime(2026, 8, 24, 16, 5, 3)
 
-    assert _next_strategy2_daily_report_time(now) == now
+    assert _next_strategy2_daily_report_time(now) == datetime(
+        2026, 8, 25, 15, 30
+    )
 
 
 def test_scheduler_moves_to_next_weekday_after_sending():

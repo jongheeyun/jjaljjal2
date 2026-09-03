@@ -1029,11 +1029,11 @@ def execute_strategy2_backtesting(start_date: str, end_date: str):
 
 
 def _next_strategy2_daily_report_time(now: datetime, sent_dates=None) -> datetime:
-    """Return the next weekday 15:30 run time, or now for a missed run."""
+    """Return the next 15:30 run without catching up a missed startup run."""
     sent_dates = sent_dates or set()
     target = now.replace(hour=15, minute=30, second=0, microsecond=0)
-    if now.weekday() < 5 and now.date() not in sent_dates:
-        return target if now < target else now
+    if now.weekday() < 5 and now.date() not in sent_dates and now <= target:
+        return target
 
     target += timedelta(days=1)
     while target.weekday() >= 5:
@@ -1110,11 +1110,11 @@ async def strategy2_daily_report_scheduler():
 
 
 def _next_market_trend_report_time(now: datetime, sent_dates=None) -> datetime:
-    """Return the next weekday 16:00 run time, or now for a missed run."""
+    """Return the next 16:00 run without catching up a missed startup run."""
     sent_dates = sent_dates or set()
     target = now.replace(hour=16, minute=0, second=0, microsecond=0)
-    if now.weekday() < 5 and now.date() not in sent_dates:
-        return target if now < target else now
+    if now.weekday() < 5 and now.date() not in sent_dates and now <= target:
+        return target
 
     target += timedelta(days=1)
     while target.weekday() >= 5:
