@@ -337,7 +337,7 @@ class ScreenerBacktester:
             ret_end = record['ret_end']
             sell_date_end = record['sell_date_end']
             
-            naver_url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
+            naver_url = f"https://stockeasy.intellio.kr/stock-analysis/stock-info/{ticker}"
             
             def fmt_return(val):
                 if val is None or pd.isna(val):

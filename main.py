@@ -865,7 +865,7 @@ class JjalJjalE:
         if len(holdings) > 0:
             tele_msg = "💰 보유 종목\n"
             for ticker, details in holdings.items():
-                url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
+                url = f"https://stockeasy.intellio.kr/stock-analysis/stock-info/{ticker}"
                 tele_msg += f"{details['name']} {url}\n"
             await self.notifier.send_message(tele_msg)
 

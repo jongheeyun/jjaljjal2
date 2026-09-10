@@ -703,7 +703,7 @@ class MarketTrend:
         Args:
             tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
         Returns:
-            List[Tuple[str, str, str]]: (종목코드, 종목명, 네이버증권의 종목 페이지 URL) 튜플의 리스트.
+            List[Tuple[str, str, str]]: (종목코드, 종목명, 스탁이지의 종목 페이지 URL) 튜플의 리스트.
         """
         high_volume_stocks = []
         ticker_list = [ticker for ticker, _ in tickers]
@@ -1189,7 +1189,7 @@ class MarketTrend:
                 monthly = stock['monthly_returns']
                 
                 html_content += f"<tr><td>{rank}</td>"
-                html_content += f"<td class='name-col'><a href='https://finance.naver.com/item/main.naver?code={code}' target='_blank'>{name}</a></td>"
+                html_content += f"<td class='name-col'><a href='https://stockeasy.intellio.kr/stock-analysis/stock-info/{code}' target='_blank'>{name}</a></td>"
                 
                 for m in range(1, 13):
                     val = monthly.get(m)
@@ -1440,7 +1440,7 @@ class MarketTrend:
             elif name == "KODEX 코스닥150":
                 row_style = " style='background-color: #E6E6FA;'"
 
-            html_content += f"<tr{row_style}><td class='name-col'><a href='https://finance.naver.com/item/main.naver?code={code}' target='_blank' style='text-decoration:none; color:inherit;'>{name}</a></td>"
+            html_content += f"<tr{row_style}><td class='name-col'><a href='https://stockeasy.intellio.kr/stock-analysis/stock-info/{code}' target='_blank' style='text-decoration:none; color:inherit;'>{name}</a></td>"
             
             for p in periods:
                 ret = item['returns'].get(p)
@@ -1557,7 +1557,7 @@ class MarketTrend:
             tickers (List[Tuple[str, str]]): (종목코드, 종목이름)으로 구성된 튜플의 리스트
             days (int): 외국인과 기관이 모두 순매수한 종목을 찾을 기간
         Returns:
-            List[Tuple[str, str, str]]: (종목코드, 종목명, 네이버증권의 종목 페이지 URL) 튜플의 리스트.
+            List[Tuple[str, str, str]]: (종목코드, 종목명, 스탁이지의 종목 페이지 URL) 튜플의 리스트.
             조건에 맞는 종목이 없으면 빈 리스트를 반환합니다.
         """
         strong_buy_list = []
@@ -3943,7 +3943,7 @@ class MarketTrend:
         return f"{naver_finance_url}{ticker[0:6]}"
 
     def _get_naver_finance_url(self, ticker) -> str:
-        naver_finance_url = "https://finance.naver.com/item/main.naver?code="
+        naver_finance_url = "https://stockeasy.intellio.kr/stock-analysis/stock-info/"
         return f"{naver_finance_url}{ticker[0:6]}"
 
     def _convert_db_to_df(self, stock_data) -> pd.DataFrame:

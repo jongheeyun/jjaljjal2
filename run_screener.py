@@ -234,7 +234,7 @@ def run_screener_job(ls_openapi=None, db=None, screener=None, notifier=None):
         ma60 = row['ma60']
         rs_3m = row['rs_3m']
         
-        naver_url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
+        naver_url = f"https://stockeasy.intellio.kr/stock-analysis/stock-info/{ticker}"
         
         row_html = f"""
         <tr>

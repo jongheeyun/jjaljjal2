@@ -205,11 +205,11 @@ class StrategyTrend(BaseStrategy):
             if is_breakout_20d: breakout_reason.append("최근 20거래일 최고가 돌파")
             
             vol_increase_pct = ((curr_volume / avg_volume_5d) - 1.0) * 100.0
-            naver_url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
+            naver_url = f"https://stockeasy.intellio.kr/stock-analysis/stock-info/{ticker}"
 
             msg = (
                 f"🔔 [트렌드 추종 전략 매수 후보 포착!]\n\n"
-                f"• 종목명: {name} ({ticker}) - 네이버금융: {naver_url}\n"
+                f"• 종목명: {name} ({ticker}) - 스탁이지: {naver_url}\n"
                 f"• 현재가: {curr_price:,.0f}원\n"
                 f"• 거래량 증가율: +{vol_increase_pct:.1f}% (오늘: {curr_volume:,.0f}주 / 5일평균: {avg_volume_5d:,.0f}주)\n"
                 f"• 상대강도 (3M RS): {rs_3m:.2f} (시장 대비 우위)\n"
@@ -308,10 +308,10 @@ class StrategyTrend(BaseStrategy):
             # 매도 권장 신호 중 하나라도 발견되면 텔레그램 경고 알림 전송
             if sell_reasons:
                 reasons_str = "\n".join([f"  - ⚠️ {reason}" for reason in sell_reasons])
-                naver_url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
+                naver_url = f"https://stockeasy.intellio.kr/stock-analysis/stock-info/{ticker}"
                 msg = (
                     f"⚠️ [트렌드 추종 전략 매도 권장 알림]\n\n"
-                    f"• 종목명: {name} ({ticker}) - 네이버금융: {naver_url}\n"
+                    f"• 종목명: {name} ({ticker}) - 스탁이지: {naver_url}\n"
                     f"• 현재가: {curr_price:,.0f}원 (매입가: {buy_price:,.0f}원 / 수익률: {profit_rate:.1f}%)\n"
                     f"• 매도 조건 발생 사유:\n{reasons_str}\n\n"
                     f"💡 본 알림은 투자 가이드이며, 7% 손절 라인 이외의 사유에 대해서는 자동으로 주문이 나가지 않았습니다. 직접 검토 후 대응을 결정해 주시기 바랍니다."
@@ -472,7 +472,7 @@ class StrategyTrend(BaseStrategy):
                 breakout_reasons.append("20일 최고가 돌파")
             
             vol_increase_pct = ((curr_volume / avg_volume_5d) - 1.0) * 100.0
-            naver_url = f"https://finance.naver.com/item/main.nhn?code={ticker}"
+            naver_url = f"https://stockeasy.intellio.kr/stock-analysis/stock-info/{ticker}"
 
             candidates.append({
                 'ticker': ticker,
