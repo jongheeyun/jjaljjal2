@@ -2914,7 +2914,7 @@ class MarketTrend:
         reports_data = [
             {
                 "title": "코스피 시장 폭 추세 보고서",
-                "desc": "KOSPI 200 종목 동일가중 지수의 200일선 이탈 및 200일선 상회 종목 비율 분석",
+                "desc": "KOSPI200 시장 폭 추세와 MA200·상대수익률·수급 조건 기반 최대 10종목 추천",
                 "filename": os.path.basename(file_breadth) if file_breadth else None
             },
             {

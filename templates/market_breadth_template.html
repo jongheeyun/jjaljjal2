@@ -274,7 +274,7 @@
 
         .table-wrapper {
             overflow-x: auto;
-            max-height: 500px;
+            max-height: 720px;
             overflow-y: auto;
         }
 
@@ -294,8 +294,7 @@
             position: sticky;
             top: 0;
             z-index: 10;
-            cursor: pointer;
-            user-select: none;
+            white-space: nowrap;
         }
 
         th:hover {
@@ -476,24 +475,30 @@
             </div>
         </div>
 
-        <!-- Stock Details Table -->
+        <!-- MA200 Recommendations -->
         <div class="table-card">
             <div class="table-header">
-                <div class="chart-title">KOSPI 200 구성 종목별 200일선 이격도 및 현황</div>
+                <div class="chart-title">조건 충족 추천 종목 TOP 10</div>
                 <div class="table-search">
                     <input type="text" id="table-search-input" placeholder="종목명 또는 코드 검색...">
                 </div>
             </div>
+            <p class="chart-desc" id="recommendation-summary" style="margin-bottom: 0.75rem;"></p>
+            <p class="chart-desc" style="margin-bottom: 1rem;">필수: 200일선 이격도 -3~+5% · 종가 &gt; 60일선 · 60일선 상승 · 200일선 유지/상승 · KOSPI 대비 60일 수익률 &gt; 0%p · 외국인·기관 20일 순매수 수량 각각 &gt; 0</p>
+            <p class="chart-desc" style="margin-bottom: 1rem;">우선순위: 당일 200일선 돌파와 거래량 1.5배 충족 → 상대수익률 높은 순 → 200일선에 가까운 순. 조건 충족 종목이 부족하면 10개 미만으로 표시합니다.</p>
             <div class="table-wrapper">
                 <table id="stock-table">
                     <thead>
                         <tr>
-                            <th onclick="sortTable(0)">종목코드</th>
-                            <th onclick="sortTable(1)">종목명</th>
-                            <th onclick="sortTable(2)" style="text-align: right;">현재가 (원)</th>
-                            <th onclick="sortTable(3)" style="text-align: right;">200일선 (원)</th>
-                            <th onclick="sortTable(4)" style="text-align: right;">이격도 (%)</th>
-                            <th style="text-align: center;">상태</th>
+                            <th>순위</th>
+                            <th>종목</th>
+                            <th>종가 (원)</th>
+                            <th>200일선 이격도</th>
+                            <th>60일 / 200일선 기울기</th>
+                            <th>RS60 (%p)</th>
+                            <th>외국인 / 기관 20일 (주)</th>
+                            <th>당일 거래량 배수</th>
+                            <th>추천 근거</th>
                         </tr>
                     </thead>
                     <tbody id="stock-table-body">
@@ -501,6 +506,11 @@
                     </tbody>
                 </table>
             </div>
+            <details style="margin-top: 1rem;" class="chart-desc">
+                <summary>데이터 범위와 제외 사유</summary>
+                <ul id="screening-limitations" style="padding: 1rem 1.5rem;"></ul>
+                <p id="screening-exclusions"></p>
+            </details>
         </div>
     </div>
 
@@ -510,7 +520,8 @@
         const seriesData = {{DATA_JSON}};
         
         // Stock-by-stock detail data
-        const stockData = {{STOCK_TABLE_JSON}};
+        const screening = {{SCREENING_JSON}};
+        const stockData = screening.recommendations;
 
         // Render dashboard values
         document.addEventListener('DOMContentLoaded', () => {
@@ -589,7 +600,29 @@
                 assessDesc.innerText = '동일가중 지수가 200일선 위에 머물고 있으며 50% 이상의 다수 종목이 상승 탄력을 유지하고 있는 견고한 상승세입니다.';
             }
 
-            // Populate Table
+            const summary = document.getElementById('recommendation-summary');
+            summary.textContent = screening.error || `추천 평가일 ${screening.evaluation_date} · ${screening.universe_count}종목 중 조건 충족 ${screening.pass_count}종목 · 상위 ${stockData.length}종목 표시`;
+            if (screening.stale_sessions > 0) summary.textContent += ` · 최신 KOSPI 관측일보다 DB가 ${screening.stale_sessions}거래일 이전입니다.`;
+            summary.textContent += ' · 저장 일봉으로 계산한 관측 후보이며 확정 매매 신호는 아닙니다.';
+            screening.limitations.forEach(text => {
+                const li = document.createElement('li');
+                li.textContent = text;
+                document.getElementById('screening-limitations').appendChild(li);
+            });
+            const reasonLabels = {
+                DISTANCE_NOT_MET: '이격도 범위 초과', ABOVE_MA60_NOT_MET: '60일선 이하',
+                SLOPE_MA60_NOT_MET: '60일선 상승 미충족', SLOPE_MA200_NOT_MET: '200일선 하락',
+                RS_NOT_MET: 'KOSPI 대비 상대수익률 미충족', FOREIGN_FLOW_NOT_MET: '외국인 순매수 미충족',
+                INSTITUTION_FLOW_NOT_MET: '기관 순매수 미충족', INSUFFICIENT_HISTORY: '기간 부족',
+                MISSING_SESSION_OR_VALUE: '거래일 또는 값 누락', NONPOSITIVE_PRICE: '유효하지 않은 가격',
+                CURRENT_ZERO_VOLUME: '평가일 거래량 0', ZERO_VOLUME_IN_WINDOW: '과거 거래량 0',
+                NEGATIVE_VOLUME: '음수 거래량', CONFLICTING_DUPLICATE: '중복 데이터 충돌',
+                INVALID_OR_MISSING_VALUE: '유효하지 않은 값'
+            };
+            const reasons = Object.entries(screening.reason_counts).filter(([code]) => reasonLabels[code]);
+            document.getElementById('screening-exclusions').textContent =
+                `조건 미충족 ${screening.status_counts.FAIL || 0}종목 · 판정 불가 ${screening.status_counts.UNKNOWN || 0}종목. 사유별 중복 집계: ` +
+                (reasons.map(([code, count]) => `${reasonLabels[code]} ${count}`).join(' · ') || '없음');
             populateTable(stockData);
             
             // Search Input Event
@@ -603,83 +636,41 @@
             });
 
             // Render Charts
-            renderCharts();
+            if (typeof Chart !== 'undefined') renderCharts();
         });
 
         function populateTable(data) {
             const tbody = document.getElementById('stock-table-body');
-            tbody.innerHTML = '';
-            
+            tbody.replaceChildren();
             if (data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">검색 결과가 없습니다.</td></tr>';
+                const cell = tbody.insertRow().insertCell();
+                cell.colSpan = 9;
+                cell.style.cssText = 'text-align:center; padding:2rem; color:var(--text-muted)';
+                cell.textContent = stockData.length ? '검색 결과가 없습니다.' :
+                    screening.error || '현재 평가일에 모든 필수 조건을 충족한 종목이 없습니다. 데이터 범위와 제외 사유를 확인해 주세요.';
                 return;
             }
-
+            const number = (value, digits = 2) => value == null ? '확인 불가' :
+                value.toLocaleString('ko-KR', {maximumFractionDigits: digits});
             data.forEach(item => {
-                const tr = document.createElement('tr');
-                
-                const deviationClass = item.deviation >= 0 ? 'deviation-above' : 'deviation-below';
-                const statusBadge = item.above_200ma 
-                    ? '<span class="status-badge badge-safe" style="font-size: 0.7rem; padding: 0.15rem 0.5rem;">상회</span>' 
-                    : '<span class="status-badge badge-danger" style="font-size: 0.7rem; padding: 0.15rem 0.5rem;">하회</span>';
-
-                tr.innerHTML = `
-                    <td class="stock-code">${item.ticker}</td>
-                    <td class="stock-name"><a href="https://finance.naver.com/item/main.nhn?code=${item.ticker}" target="_blank" style="color: inherit; text-decoration: none;">${item.name}</a></td>
-                    <td style="text-align: right;">${item.close.toLocaleString()}</td>
-                    <td style="text-align: right; color: var(--text-muted);">${item.ma200.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
-                    <td style="text-align: right;"><span class="deviation-badge ${deviationClass}">${item.deviation >= 0 ? '+' : ''}${item.deviation.toFixed(2)}%</span></td>
-                    <td style="text-align: center;">${statusBadge}</td>
-                `;
-                tbody.appendChild(tr);
+                const m = item.metrics;
+                const tr = tbody.insertRow();
+                tr.insertCell().textContent = item.rank;
+                const stock = tr.insertCell();
+                const link = document.createElement('a');
+                link.href = `https://stockeasy.intellio.kr/stock-analysis/stock-info/${encodeURIComponent(item.ticker)}`;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.style.cssText = 'color:inherit; text-decoration:none; font-weight:600';
+                link.textContent = `${item.name} (${item.ticker})`;
+                stock.appendChild(link);
+                const values = [number(m.close), number(m.distance_ma200_pct) + '%',
+                    number(m.slope_ma60_pct) + '% / ' + number(m.slope_ma200_pct) + '%',
+                    number(m.rs60_pp), number(m.foreign_flow_20d, 0) + ' / ' + number(m.institution_flow_20d, 0),
+                    m.volume_ratio == null ? '확인 불가' : number(m.volume_ratio) + '배',
+                    item.breakout_status === 'PASS' ? '추세·RS·수급 + 당일 돌파·거래량' : '추세·RS·수급 충족'];
+                values.forEach(value => { tr.insertCell().textContent = value; });
             });
-        }
-
-        // Sort state
-        let currentSortCol = -1;
-        let sortAsc = true;
-        
-        function sortTable(colIndex) {
-            if (currentSortCol === colIndex) {
-                sortAsc = !sortAsc;
-            } else {
-                currentSortCol = colIndex;
-                sortAsc = true;
-            }
-
-            stockData.sort((a, b) => {
-                let valA, valB;
-                switch (colIndex) {
-                    case 0: // Code
-                        valA = a.ticker; valB = b.ticker; break;
-                    case 1: // Name
-                        valA = a.name; valB = b.name; break;
-                    case 2: // Price
-                        valA = a.close; valB = b.close; break;
-                    case 3: // MA200
-                        valA = a.ma200; valB = b.ma200; break;
-                    case 4: // Deviation
-                        valA = a.deviation; valB = b.deviation; break;
-                    default:
-                        return 0;
-                }
-                
-                if (valA < valB) return sortAsc ? -1 : 1;
-                if (valA > valB) return sortAsc ? 1 : -1;
-                return 0;
-            });
-
-            // Update sort indicator on headers
-            const headers = document.querySelectorAll('th');
-            headers.forEach((h, idx) => {
-                if (idx === colIndex) {
-                    h.innerHTML = h.innerHTML.split(' ')[0] + (sortAsc ? ' ▴' : ' ▾');
-                } else {
-                    h.innerHTML = h.innerHTML.split(' ')[0];
-                }
-            });
-
-            populateTable(stockData);
         }
 
         function renderCharts() {

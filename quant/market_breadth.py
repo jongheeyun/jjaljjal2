@@ -4,6 +4,7 @@ import pandas as pd
 import numpy as np
 import yfinance as yf
 from datetime import datetime, timedelta
+from quant.ma200_screening import build_recommendations
 
 def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_path='templates/market_breadth_template.html'):
     """
@@ -14,12 +15,10 @@ def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_pat
     if not os.path.exists(csv_path):
         raise FileNotFoundError(f"KOSPI 200 CSV 파일을 찾을 수 없습니다: {csv_path}")
         
-    df_tickers = pd.read_csv(csv_path)
+    df_tickers = pd.read_csv(csv_path, dtype={'ticker': str}).drop_duplicates('ticker')
     df_tickers['ticker_yf'] = df_tickers['ticker'].astype(str).str.zfill(6) + '.KS'
     
     tickers_yf = df_tickers['ticker_yf'].tolist()
-    ticker_to_name = dict(zip(df_tickers['ticker_yf'], df_tickers['name']))
-    ticker_to_code = dict(zip(df_tickers['ticker_yf'], df_tickers['ticker'].astype(str).str.zfill(6)))
     
     # KOSPI 종합지수 (^KS11) 및 대표 ETF (226490.KS) 추가
     download_tickers = tickers_yf + ['^KS11', '226490.KS']
@@ -30,8 +29,8 @@ def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_pat
     
     print(f"2. 야후 파이낸스에서 데이터 다운로드 중... ({start_dt.strftime('%Y-%m-%d')} ~ {end_dt.strftime('%Y-%m-%d')})")
     try:
-        # auto_adjust=True가 디폴트이므로 경고창 무시용 파라미터 적용
-        raw_data = yf.download(download_tickers, start=start_dt.strftime('%Y-%m-%d'), end=(end_dt + timedelta(days=1)).strftime('%Y-%m-%d'), progress=False)
+        # 기존 시장 폭 차트의 수정 가격 기준을 명시한다.
+        raw_data = yf.download(download_tickers, start=start_dt.strftime('%Y-%m-%d'), end=(end_dt + timedelta(days=1)).strftime('%Y-%m-%d'), progress=False, auto_adjust=True)
     except Exception as e:
         print(f"데이터 다운로드 중 오류 발생: {e}")
         return None
@@ -46,8 +45,8 @@ def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_pat
         close_df = raw_data
         
     # KOSPI 종합지수 분리
-    kospi_series = close_df['^KS11']
-    stocks_close = close_df[tickers_yf]
+    kospi_series = close_df.reindex(columns=['^KS11'])['^KS11']
+    stocks_close = close_df.reindex(columns=tickers_yf)
     
     # 결측치가 너무 많은 종목(예: 신규 상장 등) 제외하고 유효한 종목만 필터링
     valid_stocks = []
@@ -150,35 +149,14 @@ def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_pat
             'breadth_ratio': float(row['breadth_ratio'])
         })
         
-    # 최신일 기준의 개별 종목 분석 테이블 데이터 생성
-    print("5. 종목별 최신 상태 분석 중...")
+    # 추천은 차트의 보간 가격과 분리하여 DB 원본 일봉과 관측 KOSPI만 사용한다.
+    print("5. MA200 조건 충족 종목 추천 분석 중...")
     latest_date = visual_df.index[-1]
-    latest_prices = stocks_close.loc[latest_date]
-    latest_ma200 = stocks_ma200.loc[latest_date]
-    
-    stock_details = []
-    for ticker_yf in valid_stocks:
-        close_price = latest_prices[ticker_yf]
-        ma_val = latest_ma200[ticker_yf]
-        
-        if pd.isna(close_price) or pd.isna(ma_val):
-            continue
-            
-        deviation = (close_price / ma_val - 1) * 100
-        above_ma = bool(close_price > ma_val)
-        
-        stock_details.append({
-            'ticker': ticker_to_code[ticker_yf],
-            'name': ticker_to_name[ticker_yf],
-            'close': float(close_price),
-            'ma200': float(ma_val),
-            'deviation': float(deviation),
-            'above_200ma': above_ma
-        })
-        
-    # 이격도 높은 순으로 정렬
-    stock_details.sort(key=lambda x: x['deviation'], reverse=True)
-    
+    recommendations = build_recommendations(
+        dict(zip(df_tickers['ticker'].str.zfill(6), df_tickers['name'])),
+        kospi_series,
+    )
+
     # 6. HTML 리포트 생성
     print("6. HTML 보고서 생성 중...")
     if not os.path.exists(template_path):
@@ -192,12 +170,18 @@ def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_pat
     # 템플릿에 데이터 치환
     html_content = html_content.replace('{{GENERATED_TIME}}', generated_time_str)
     html_content = html_content.replace('{{DATA_JSON}}', json.dumps(series_data, ensure_ascii=False))
-    html_content = html_content.replace('{{STOCK_TABLE_JSON}}', json.dumps(stock_details, ensure_ascii=False))
+    report_json = json.dumps(recommendations, ensure_ascii=False, allow_nan=False)
+    html_content = html_content.replace('{{SCREENING_JSON}}', report_json.replace('<', r'\u003c'))
     
     # reports 디렉토리 생성
     os.makedirs('reports', exist_ok=True)
     report_filename = f"reports/kospi_market_breadth_{latest_date.strftime('%Y%m%d')}.html"
     
+    screening_date = recommendations['evaluation_date'] or latest_date.strftime('%Y-%m-%d')
+    revision = recommendations.get('input_hash', 'unavailable')[:12]
+    with open(f'reports/ma200_recommendations_{screening_date}_{revision}.json', 'w', encoding='utf-8') as f:
+        f.write(report_json)
+
     with open(report_filename, 'w', encoding='utf-8') as f:
         f.write(html_content)
         
