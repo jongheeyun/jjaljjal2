@@ -2753,6 +2753,7 @@ class MarketTrend:
             print("18. RS 지표 분석")
             print("19. 나스닥 vs 코스피 vs 비트코인")
             print("20. 코스피 지수 vs 스티브 지수 비교")
+            print("21. 쿨라매기 종목 추천 (KOSPI200)")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("c. 전략3 후보 종목")
@@ -2839,6 +2840,12 @@ class MarketTrend:
                 if img:
                     await send_image_func(img)
                     print("비교 완료.\n")
+            elif option == '21':
+                from quant.qullamaggie_report import generate_qullamaggie_report
+                report_path = generate_qullamaggie_report(kospi_tickers)
+                if send_document_func is not None:
+                    await send_document_func(report_path)
+                print(f"쿨라매기 종목 추천 보고서 저장 완료: {report_path}\n")
             elif option == 'a':
                 await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func, send_document_func)
                 print("모든 시장 추세 확인 완료.\n")
@@ -2903,6 +2910,11 @@ class MarketTrend:
         file_breadth = calculate_market_breadth()
         await asyncio.sleep(1)
 
+        print("쿨라매기 종목 추천 보고서 생성 중...\n")
+        from quant.qullamaggie_report import generate_qullamaggie_report
+        file_qullamaggie = generate_qullamaggie_report(kospi_tickers)
+        await asyncio.sleep(1)
+
         print("KOSPI/KOSDAQ 종목별 점수화 보고서 생성 중...\n")
         html_report = self.evaluate_bullish_alignment(kospi_tickers, kosdaq_tickers)
         await asyncio.sleep(1)
@@ -2916,6 +2928,11 @@ class MarketTrend:
                 "title": "코스피 시장 폭 추세 보고서",
                 "desc": "KOSPI200 시장 폭 추세와 MA200·상대수익률·수급 조건 기반 최대 10종목 추천",
                 "filename": os.path.basename(file_breadth) if file_breadth else None
+            },
+            {
+                "title": "쿨라매기 종목 추천 (KOSPI200)",
+                "desc": "선행 상승 후 첫 조정과 가격·거래량 수렴 조건을 충족한 관찰 후보 및 돌파 후보",
+                "filename": os.path.basename(file_qullamaggie) if file_qullamaggie else None
             },
             {
                 "title": "오늘의 고거래량 종목",
