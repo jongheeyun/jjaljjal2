@@ -107,15 +107,15 @@ class TelegramNotifier:
                     print(f"💥 이미지 전송 최종 실패: {str(e)}")
                     return
 
-    async def send_document(self, file_path: str):
+    async def send_document(self, file_path: str) -> bool:
         """
-        텔레그램 파일 전송
+        텔레그램 파일 전송. 업로드 성공 시 True, 최종 실패 시 False를 반환한다.
         Args:
             file_path (str): 전송할 파일의 절대/상대 경로
         """
         if not os.path.exists(file_path):
             print(f"파일이 존재하지 않습니다: {file_path}")
-            return
+            return False
             
         max_retries = 3
         for attempt in range(max_retries):
@@ -134,7 +134,7 @@ class TelegramNotifier:
                         connect_timeout=30
                     )
                 print(f"✅ 파일 전송 성공: {file_path}")
-                return
+                return True
             except Exception as e:
                 if attempt < max_retries - 1:
                     wait_time = 2 ** attempt
@@ -142,4 +142,4 @@ class TelegramNotifier:
                     await asyncio.sleep(wait_time)
                 else:
                     print(f"💥 파일 전송 최종 실패: {str(e)}")
-                    return
+                    return False

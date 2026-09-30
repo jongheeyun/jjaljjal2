@@ -101,9 +101,9 @@ class JjalJjalE:
         sleep_func=asyncio.sleep,
         update_func=None,
     ):
-        """At 09:00, store the prior completed sessions before Strategy 2 trades."""
+        """At 08:00, store the prior completed sessions before Strategy 2 trades."""
         now = reference_time or datetime.now()
-        update_time = now.replace(hour=9, minute=0, second=0, microsecond=0)
+        update_time = now.replace(hour=8, minute=0, second=0, microsecond=0)
         if now < update_time:
             await self._print_logger_telegram(
                 f"[전략2] 전 거래일 일봉 업데이트 시각 {update_time:%H:%M}까지 대기합니다."
@@ -271,7 +271,7 @@ class JjalJjalE:
             return messages
 
         try:
-            # LS publishes the prior completed daily bar in the morning.  Refresh
+            # Refresh the prior daily bars at 08:00 across
             # every configured market-data universe before Strategy 2 reads the DB
             # or performs any account trading logic.
             await self._update_strategy2_opening_market_data()
@@ -326,6 +326,8 @@ class JjalJjalE:
                     "보유 종목의 매도 조건만 검사합니다."
                 )
 
+            # The earlier DB refresh must not enable premarket stop orders.
+            await self._wait_for_market_open(func_name)
             executor.state.pending_entries.clear()
             executor.store.save(executor.state)
             now = datetime.now()
@@ -388,23 +390,9 @@ class JjalJjalE:
                 if not executor.state.positions:
                     await asyncio.sleep(3)
 
-            now = datetime.now()
-            signal_time = now.replace(hour=15, minute=31, second=0, microsecond=0)
-            if now < signal_time:
-                await self._print_logger_telegram(
-                    "[전략2] 종가 확정 후 오늘의 공식 일봉을 저장합니다."
-                )
-                await asyncio.sleep((signal_time - now).total_seconds())
-
-            await asyncio.to_thread(
-                self.update_recent_all_stock_data,
-                2,
-                self.kospi_tickers,
-            )
-            now = datetime.now()
             await self._print_logger_telegram(
-                "✅ [전략2] 오늘의 KOSPI200 일봉 저장을 완료했습니다.\n"
-                + executor.status_summary(now)
+                "✅ [전략2] 오늘의 실전매매를 종료합니다.\n"
+                + executor.status_summary(datetime.now())
             )
         except Strategy2OrderUncertain as exc:
             await self._print_logger_telegram(
@@ -1176,6 +1164,37 @@ async def market_trend_report_scheduler(operation_lock: asyncio.Lock):
             await asyncio.sleep(300)
 
 
+async def strategy2_high_volume_report_scheduler():
+    """Run KOSPI200 volume reports independently of the trading/menu lock."""
+    from quant.strategy2_high_volume_report import generate_report, run_scheduler
+
+    config = configparser.ConfigParser()
+    config.read("config.ini", encoding="utf-8")
+    logger = logging_config.get_logger("jjaljjal2")
+    try:
+        notifier = TelegramNotifier(
+            token=config["telegram"]["T_BOT_TOKEN"],
+            chat_id=config["telegram"]["T_CHAT_ID"],
+        )
+    except (KeyError, TypeError):
+        logger.error("전략2 고거래량 보고서 텔레그램 설정을 확인하세요.")
+        return
+
+    async def send_report(scheduled_at):
+        # Create the quote client only when a slot is due. No account/order calls.
+        broker = await asyncio.to_thread(ls_api.LSSecurityOpenAPI)
+        tickers = StockScreener().get_kospi200_tickers()
+        path = await generate_report(tickers, broker.get_current_stock_data, scheduled_at)
+        sent = await notifier.send_document(str(path))
+        if sent:
+            logger.info("전략2 고거래량 HTML 전송 완료: %s", scheduled_at)
+        else:
+            logger.error("전략2 고거래량 HTML 전송 실패: %s", scheduled_at)
+        return sent
+
+    await run_scheduler(send_report)
+
+
 async def _execute_menu_choice(choice: str, async_input):
     """Execute one menu action while the report scheduler stays responsive."""
     if choice == '1':
@@ -1277,6 +1296,7 @@ async def main_menu():
 
     operation_lock = asyncio.Lock()
     daily_report_task = asyncio.create_task(strategy2_daily_report_scheduler())
+    high_volume_task = asyncio.create_task(strategy2_high_volume_report_scheduler())
     market_trend_task = asyncio.create_task(
         market_trend_report_scheduler(operation_lock)
     )
@@ -1303,9 +1323,9 @@ async def main_menu():
             async with operation_lock:
                 await _execute_menu_choice(choice, async_input)
     finally:
-        for task in (daily_report_task, market_trend_task):
+        for task in (daily_report_task, market_trend_task, high_volume_task):
             task.cancel()
-        for task in (daily_report_task, market_trend_task):
+        for task in (daily_report_task, market_trend_task, high_volume_task):
             try:
                 await task
             except asyncio.CancelledError:

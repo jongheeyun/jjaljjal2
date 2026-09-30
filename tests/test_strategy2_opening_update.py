@@ -49,7 +49,7 @@ def test_recent_stock_update_waits_one_second_between_ls_api_calls(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_opening_update_waits_until_0900_and_updates_every_universe():
+async def test_opening_update_waits_until_0800_and_updates_every_universe():
     app = object.__new__(JjalJjalE)
     app.kospi_tickers = [("000001", "KOSPI A"), ("000002", "KOSPI B")]
     app.kosdaq_tickers = [("100001", "KOSDAQ A")]
@@ -69,7 +69,7 @@ async def test_opening_update_waits_until_0900_and_updates_every_universe():
 
     failures = await JjalJjalE._update_strategy2_opening_market_data(
         app,
-        reference_time=datetime(2026, 8, 24, 8, 30),
+        reference_time=datetime(2026, 8, 24, 7, 30),
         sleep_func=fake_sleep,
         update_func=fake_update,
     )
@@ -88,12 +88,12 @@ async def test_opening_update_waits_until_0900_and_updates_every_universe():
         )
     ]
     messages = [call.args[0] for call in app._print_logger_telegram.await_args_list]
-    assert "09:00까지 대기" in messages[0]
+    assert "08:00까지 대기" in messages[0]
     assert "성공 4종목, 실패 0종목" in messages[-1]
 
 
 @pytest.mark.asyncio
-async def test_opening_update_runs_immediately_after_0900_and_reports_failures():
+async def test_opening_update_runs_immediately_after_0800_and_reports_failures():
     app = object.__new__(JjalJjalE)
     app.kospi_tickers = [("000001", "KOSPI A")]
     app.kosdaq_tickers = [("100001", "KOSDAQ A")]
@@ -102,13 +102,13 @@ async def test_opening_update_runs_immediately_after_0900_and_reports_failures()
     app._print_logger_telegram = AsyncMock()
 
     async def unexpected_sleep(_seconds):
-        raise AssertionError("09:00 이후에는 대기하면 안 됩니다.")
+        raise AssertionError("08:00 이후에는 대기하면 안 됩니다.")
 
     failure = ("200001", "ETF A", "API error")
 
     failures = await JjalJjalE._update_strategy2_opening_market_data(
         app,
-        reference_time=datetime(2026, 8, 24, 9, 1),
+        reference_time=datetime(2026, 8, 24, 8, 1),
         sleep_func=unexpected_sleep,
         update_func=lambda _recent_days, _tickers: [failure],
     )
@@ -117,3 +117,63 @@ async def test_opening_update_runs_immediately_after_0900_and_reports_failures()
     messages = [call.args[0] for call in app._print_logger_telegram.await_args_list]
     assert "실패 1종목" in messages[-1]
     assert messages[-1].startswith("⚠️")
+
+
+@pytest.mark.asyncio
+async def test_live_waits_for_market_open_and_does_not_refresh_at_close(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    import pandas as pd
+    import main
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls):
+            return cls(2026, 9, 30, 15, 20)
+
+    monkeypatch.setattr(main, 'datetime', Clock)
+    monkeypatch.setattr('quant.strategy2_settings.load_strategy2_portfolio_config', Mock())
+    history = pd.DataFrame({'close': [100]}, index=pd.to_datetime(['2026-09-29']))
+    monkeypatch.setattr('quant.strategy2_historical.Strategy2HistoricalBacktest._download_kospi',
+                        Mock(return_value=history))
+    monkeypatch.setattr('quant.strategy2_live.load_strategy2_stock_histories',
+                        Mock(return_value={'000001': history}))
+    events = []
+    executor = SimpleNamespace(
+        state=SimpleNamespace(pending_entries={}, positions={}, last_close_run_date=None),
+        status_summary=Mock(return_value='summary'),
+        store=SimpleNamespace(save=Mock(side_effect=lambda _: events.append('save'))),
+    )
+    monkeypatch.setattr('quant.strategy2_live.Strategy2LiveExecutor', Mock(return_value=executor))
+    app = object.__new__(JjalJjalE)
+    app.ls_openapi = Mock()
+    app.logger = Mock()
+    app.kospi_tickers = [('000001', 'A')]
+    app._print_logger_telegram = AsyncMock()
+    app._update_strategy2_opening_market_data = AsyncMock(side_effect=lambda: events.append('update'))
+    app._wait_for_market_open = AsyncMock(side_effect=lambda _: events.append('open'))
+    app.update_recent_all_stock_data = Mock()
+    await app.execute_strategy2_live()
+    assert events == ['update', 'open', 'save']
+    app.update_recent_all_stock_data.assert_not_called()
+    assert '오늘의 실전매매를 종료' in app._print_logger_telegram.await_args_list[-1].args[0]
+
+
+@pytest.mark.asyncio
+async def test_trading_open_wait_blocks_before_nine(monkeypatch):
+    from unittest.mock import Mock
+    import main
+    times = iter([datetime(2026, 9, 30, 8, 59), datetime(2026, 9, 30, 9)])
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls):
+            return next(times)
+
+    monkeypatch.setattr(main, 'datetime', Clock)
+    sleep = AsyncMock()
+    monkeypatch.setattr(main.asyncio, 'sleep', sleep)
+    app = object.__new__(JjalJjalE)
+    app._print_logger = Mock()
+    await app._wait_for_market_open('strategy2')
+    sleep.assert_awaited_once_with(60)
