@@ -120,16 +120,19 @@ async def test_opening_update_runs_immediately_after_0800_and_reports_failures()
 
 
 @pytest.mark.asyncio
-async def test_live_waits_for_market_open_and_does_not_refresh_at_close(monkeypatch):
+@pytest.mark.parametrize("during_session", [False, True])
+async def test_live_waits_for_market_open_and_does_not_refresh_at_close(monkeypatch, during_session):
     from types import SimpleNamespace
     from unittest.mock import Mock
     import pandas as pd
     import main
 
+    current = [datetime(2026, 9, 30, 11, 5) if during_session else datetime(2026, 9, 30, 15, 20)]
+
     class Clock(datetime):
         @classmethod
         def now(cls):
-            return cls(2026, 9, 30, 15, 20)
+            return current[0]
 
     monkeypatch.setattr(main, 'datetime', Clock)
     monkeypatch.setattr('quant.strategy2_settings.load_strategy2_portfolio_config', Mock())
@@ -139,8 +142,23 @@ async def test_live_waits_for_market_open_and_does_not_refresh_at_close(monkeypa
     monkeypatch.setattr('quant.strategy2_live.load_strategy2_stock_histories',
                         Mock(return_value={'000001': history}))
     events = []
+
+    def monitor(*args, **kwargs):
+        events.append('stops')
+        current[0] = datetime(2026, 9, 30, 15)
+        return []
+
+    def manage(*args, **kwargs):
+        events.append('close')
+        current[0] = datetime(2026, 9, 30, 15, 20)
+        return []
+
     executor = SimpleNamespace(
-        state=SimpleNamespace(pending_entries={}, positions={}, last_close_run_date=None),
+        live_config=SimpleNamespace(buy_enabled=False),
+        monitor_active_stops=Mock(side_effect=monitor),
+        manage_positions_at_close=Mock(side_effect=manage),
+        scan_intraday_entries=Mock(side_effect=AssertionError('매수 검사는 중지되어야 합니다.')),
+        state=SimpleNamespace(pending_entries={}, positions={'AAA': object()}, last_close_run_date=None),
         status_summary=Mock(return_value='summary'),
         store=SimpleNamespace(save=Mock(side_effect=lambda _: events.append('save'))),
     )
@@ -154,7 +172,8 @@ async def test_live_waits_for_market_open_and_does_not_refresh_at_close(monkeypa
     app._wait_for_market_open = AsyncMock(side_effect=lambda _: events.append('open'))
     app.update_recent_all_stock_data = Mock()
     await app.execute_strategy2_live()
-    assert events == ['update', 'open', 'save']
+    assert events == ['update', 'open', 'save'] + (['stops', 'close'] if during_session else [])
+    executor.scan_intraday_entries.assert_not_called()
     app.update_recent_all_stock_data.assert_not_called()
     assert '오늘의 실전매매를 종료' in app._print_logger_telegram.await_args_list[-1].args[0]
 

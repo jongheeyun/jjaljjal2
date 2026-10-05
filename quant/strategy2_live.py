@@ -48,6 +48,8 @@ class Strategy2LiveConfig:
     state_path: str | Path = "data/strategy2_live_state.json"
     order_wait_seconds: float = 60.0
     paper_trading: bool = False
+    # Temporary live-buy pause requested on 2026-10-06; sells remain enabled.
+    buy_enabled: bool = False
 
     def __post_init__(self):
         if self.order_wait_seconds <= 0:
@@ -149,6 +151,7 @@ class Strategy2LiveExecutor:
             for date_value in self.state.last_buy_dates.values()
         )
         return (
+            f"신규 매수: {'허용' if self.live_config.buy_enabled else '일시 정지'}\n"
             f"전략2 실전상태: 보유 {len(self.state.positions)}종목, "
             f"오늘 매수 {bought_today}종목, "
             f"한도 {self.portfolio_config.max_positions}종목/"
@@ -218,6 +221,8 @@ class Strategy2LiveExecutor:
 
     def execute_pending_entries(self, at: datetime) -> list[str]:
         """Buy prior-session signals at market after account reconciliation."""
+        if not self.live_config.buy_enabled:
+            return []
         date_key = at.strftime("%Y-%m-%d")
         if self.state.last_entry_run_date == date_key:
             return []
@@ -318,6 +323,8 @@ class Strategy2LiveExecutor:
         """
         if pause_seconds < 0:
             raise ValueError("pause_seconds cannot be negative")
+        if not self.live_config.buy_enabled:
+            return []
         holdings = self.reconcile_account()
         self.state.pending_entries.clear()
         if not self.state.risk_control.can_open_new_position(at):
@@ -622,6 +629,8 @@ class Strategy2LiveExecutor:
     def _place_market_order(
         self, ticker: str, name: str, quantity: int, side: str
     ) -> float:
+        if side == "2" and not self.live_config.buy_enabled:
+            raise Strategy2LiveError("전략2 신규 매수가 일시 정지되어 있습니다.")
         try:
             status = self.broker.order_stock_sync(
                 ticker=ticker,

@@ -68,7 +68,7 @@ class FakeBroker:
         }
 
 
-def make_executor(tmp_path, broker=None, trade_event_callback=None):
+def make_executor(tmp_path, broker=None, trade_event_callback=None, buy_enabled=True):
     broker = broker or FakeBroker()
     reporter = Strategy2TradeReporter(
         output_dir=tmp_path / "reports",
@@ -79,6 +79,7 @@ def make_executor(tmp_path, broker=None, trade_event_callback=None):
         live_config=Strategy2LiveConfig(
             state_path=tmp_path / "state.json",
             order_wait_seconds=1,
+            buy_enabled=buy_enabled,
         ),
         reporter=reporter,
         trade_event_callback=trade_event_callback,
@@ -305,8 +306,9 @@ def test_ls_fill_lookup_selects_the_requested_order_number():
     assert status["cheprice"] == 2_000
 
 
-def test_daily_ma10_reduction_is_executed_only_once(tmp_path):
-    executor, broker, _ = make_executor(tmp_path)
+@pytest.mark.parametrize("buy_enabled", [True, False])
+def test_daily_ma10_reduction_is_executed_only_once(tmp_path, buy_enabled):
+    executor, broker, _ = make_executor(tmp_path, buy_enabled=buy_enabled)
     entry_date = datetime(2026, 5, 1, 9, 5)
     position = Strategy2().open_position("AAA", entry_date, 10_000, 10)
     position.mark_winner(datetime(2026, 6, 1, 15, 0))
@@ -384,6 +386,7 @@ def test_intraday_scan_uses_current_quote_waits_three_seconds_and_avoids_rebuy(
         live_config=Strategy2LiveConfig(
             state_path=tmp_path / "state.json",
             order_wait_seconds=1,
+            buy_enabled=True,
         ),
         reporter=Strategy2TradeReporter(
             output_dir=tmp_path / "reports",
@@ -517,3 +520,70 @@ def test_trade_callback_receives_buy_and_sell_details_without_deferred_duplicate
     assert "초기 손절(-1R)" in events[1]
     assert "실현손익" in events[1]
     assert "거래 수익률" in events[1]
+
+
+def test_live_buys_paused_by_default_across_all_entry_paths(tmp_path):
+    broker = Mock()
+    executor = Strategy2LiveExecutor(
+        broker, live_config=Strategy2LiveConfig(state_path=tmp_path / 'state.json'),
+    )
+    assert executor.live_config.buy_enabled is False
+    executor.state.pending_entries['AAA'] = LivePendingEntry(
+        'AAA', '테스트', datetime(2026, 10, 5), 120, 1.2, 2,
+    )
+    executor.store.save(executor.state)
+    before = executor.store.path.read_bytes()
+    assert executor.execute_pending_entries(datetime(2026, 10, 6, 11)) == []
+    assert executor.scan_intraday_entries(
+        [('AAA', '테스트')], {}, pd.DataFrame(), datetime(2026, 10, 6, 11),
+    ) == []
+    with pytest.raises(Strategy2LiveError, match='신규 매수가 일시 정지'):
+        executor._place_market_order('AAA', '테스트', 10, '2')
+    assert broker.mock_calls == []
+    assert executor.store.path.read_bytes() == before
+    assert not executor.state.manual_review_required
+    assert '신규 매수: 일시 정지' in executor.status_summary()
+    # Existing saved entry signals do not re-enable buying on restart.
+    restarted = Strategy2LiveExecutor(
+        broker, live_config=Strategy2LiveConfig(state_path=tmp_path / 'state.json'),
+    )
+    assert restarted.execute_pending_entries(datetime(2026, 10, 7, 11)) == []
+    assert broker.mock_calls == []
+
+
+@pytest.mark.parametrize('breakeven,price', [(False, 9200), (True, 9900)])
+def test_buy_pause_preserves_active_stop_sells(tmp_path, breakeven, price):
+    executor, broker, reporter = make_executor(tmp_path, buy_enabled=False)
+    at = datetime(2026, 10, 6, 11)
+    position = Strategy2().open_position('AAA', at - timedelta(days=1), 10000, 10)
+    if breakeven:
+        position.mark_breakeven(at - timedelta(hours=1))
+    executor.state.positions['AAA'] = LiveManagedPosition(
+        '테스트', position, PositionLedger(100015, 10, 1.0),
+    )
+    broker.holdings['AAA'] = {'quantity': 10, 'sellable_quantity': 10}
+    broker.prices['AAA'] = price
+    messages = executor.monitor_active_stops(at)
+    assert broker.orders == [('AAA', '1', 10)]
+    assert 'AAA' not in executor.state.positions
+    assert 'OTHER' in broker.holdings
+    assert reporter.ledger_path.exists()
+    assert len(messages) == 1
+
+
+def test_buy_pause_preserves_ma60_full_exit(tmp_path):
+    executor, broker, _ = make_executor(tmp_path, buy_enabled=False)
+    at = datetime(2026, 10, 6, 15)
+    position = Strategy2().open_position('AAA', at - timedelta(days=100), 10000, 10)
+    position.mark_winner(at - timedelta(days=10))
+    executor.state.positions['AAA'] = LiveManagedPosition(
+        '테스트', position, PositionLedger(100015, 10, 1.0),
+    )
+    broker.holdings['AAA'] = {'quantity': 10, 'sellable_quantity': 10}
+    broker.prices['AAA'] = 12000
+    history = pd.DataFrame({'close': [13000] * 60},
+                           index=pd.bdate_range(end='2026-10-05', periods=60))
+    executor.manage_positions_at_close({'AAA': history}, at)
+    assert broker.orders == [('AAA', '1', 10)]
+    assert 'AAA' not in executor.state.positions
+    assert 'OTHER' in broker.holdings

@@ -337,6 +337,9 @@ class JjalJjalE:
                     f"[전략2] KOSPI200 장중 매수검사 시작 시각 "
                     f"{buy_start:%H:%M}까지 신규 매수는 대기하고, "
                     "기존 보유 종목의 매도 조건은 계속 검사합니다."
+                    if executor.live_config.buy_enabled else
+                    "[전략2] 신규 매수는 일시 정지 상태입니다. "
+                    "기존 보유 종목의 매도 조건은 계속 검사합니다."
                 )
                 while datetime.now() < buy_start:
                     if executor.state.positions:
@@ -357,6 +360,7 @@ class JjalJjalE:
                 now = datetime.now()
                 if (
                     entries_enabled
+                    and executor.live_config.buy_enabled
                     and now < buy_cutoff
                     and executor.state.risk_control.can_open_new_position(now)
                 ):
