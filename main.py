@@ -1171,32 +1171,54 @@ async def market_trend_report_scheduler(operation_lock: asyncio.Lock):
 async def strategy2_high_volume_report_scheduler():
     """Run KOSPI200 volume reports independently of the trading/menu lock."""
     from quant.strategy2_high_volume_report import generate_report, run_scheduler
+    from quant.strategy2_report_logging import ReportDiagnostics
 
-    config = configparser.ConfigParser()
-    config.read("config.ini", encoding="utf-8")
-    logger = logging_config.get_logger("jjaljjal2")
+    diagnostics = ReportDiagnostics()
+    diagnostics.emit('service_started', working_directory=str(Path.cwd()),
+                     log_file=str(diagnostics.path))
     try:
-        notifier = TelegramNotifier(
-            token=config["telegram"]["T_BOT_TOKEN"],
-            chat_id=config["telegram"]["T_CHAT_ID"],
-        )
-    except (KeyError, TypeError):
-        logger.error("전략2 고거래량 보고서 텔레그램 설정을 확인하세요.")
-        return
+        config = configparser.ConfigParser()
+        config.read("config.ini", encoding="utf-8")
+        try:
+            notifier = TelegramNotifier(
+                token=config["telegram"]["T_BOT_TOKEN"],
+                chat_id=config["telegram"]["T_CHAT_ID"],
+            )
+        except Exception as exc:
+            diagnostics.emit('configuration_failed', error_type=type(exc).__name__)
+            return
 
-    async def send_report(scheduled_at):
-        # Create the quote client only when a slot is due. No account/order calls.
-        broker = await asyncio.to_thread(ls_api.LSSecurityOpenAPI)
-        tickers = StockScreener().get_kospi200_tickers()
-        path = await generate_report(tickers, broker.get_current_stock_data, scheduled_at)
-        sent = await notifier.send_document(str(path))
-        if sent:
-            logger.info("전략2 고거래량 HTML 전송 완료: %s", scheduled_at)
-        else:
-            logger.error("전략2 고거래량 HTML 전송 실패: %s", scheduled_at)
-        return sent
+        async def send_report(scheduled_at):
+            key = scheduled_at.isoformat(timespec='minutes')
 
-    await run_scheduler(send_report)
+            def emit(event, **fields):
+                diagnostics.emit(event, scheduled_at=key, **fields)
+
+            stage = 'broker_initialization'
+            try:
+                emit('broker_initializing')
+                broker = await asyncio.to_thread(ls_api.LSSecurityOpenAPI)
+                stage = 'load_universe'
+                tickers = StockScreener().get_kospi200_tickers()
+                stage = 'generate_report'
+                path = await generate_report(
+                    tickers, broker.get_current_stock_data, scheduled_at, event_callback=emit,
+                )
+                stage = 'send_document'
+                emit('upload_started', report_file=Path(path).name)
+                return await notifier.send_document(str(path), event_callback=emit)
+            except Exception as exc:
+                emit('report_step_failed', stage=stage, error_type=type(exc).__name__)
+                raise
+
+        await run_scheduler(send_report, diagnostics=diagnostics)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        diagnostics.emit('service_failed', error_type=type(exc).__name__)
+    finally:
+        diagnostics.emit('service_stopped')
+        diagnostics.close()
 
 
 async def _execute_menu_choice(choice: str, async_input):

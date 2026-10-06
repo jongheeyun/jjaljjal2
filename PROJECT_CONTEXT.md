@@ -106,6 +106,19 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
 - 기존 15:30 전략2 일일 보고서와 16:00 시장 전체 보고서는 그대로 유지한다. 모든 예약은 컴퓨터 로컬 시각 기준이며 평일 공휴일은 운영자가 확인한다.
 - 테스트: `tests/test_strategy2_high_volume_report.py`, `tests/test_telegram_document_result.py`. 임시 DB와 가짜 시세·전송 객체로 검증하며 실계좌 주문·실제 텔레그램 전송은 하지 않는다.
 
+### 고거래량 보고서 진단 로그
+
+- 전용 로그는 실행 디렉터리의 `data/strategy2_high_volume/scheduler.jsonl`에 한 줄당 JSON 하나로 즉시 기록한다. 공통 로그 설정과 독립적으로 생성하며, 설정 오류도 초기화 단계부터 기록한다. 파일당 2MiB, 이전 파일 최대 5개를 보관한다. `.1`이 가장 최근 회전 파일이다.
+- 각 기록에는 시각과 UTC 오프셋, 실행 ID(`run_id`), 프로세스 ID가 포함된다. 시작 기록에는 작업 디렉터리와 로그·발송 기록 파일의 절대 경로를 남겨 다른 위치에서 실행한 경우를 구분한다.
+- `service_started`/`scheduler_started`: 시작, `next_run`: 다음 예약, `heartbeat`: 5분마다 생존과 마지막 처리 단계, `scheduler_stopped`/`service_stopped`: 취소·종료를 기록한다. 조회 중에는 25종목마다 및 마지막 종목에서 `collection_progress`를 기록한다.
+- `slot_skipped`의 이유는 `already_sent`(기전송), `started_after_schedule`(예약 이후 시작), `wake_too_late`(30분 이상 늦은 재개), `clock_moved_back`(시각 역행), `previous_activity_delayed`(앞선 작업·대기로 다른 회차도 지나감)로 구분한다. 주말에는 `weekend_wait`를 기록한다. 늦게 시작한 예약의 보충 전송 정책은 변경하지 않는다.
+- `baselines_loaded`는 기준 데이터 구간·대상 수, `quote_failed`는 시세 조회 실패 유형, `report_created`는 HTML 파일명·조건 충족/정상/제외 종목 수·소요 시간을 남긴다. 실패 단계는 `report_step_failed`의 `stage`로 확인한다.
+- `document_attempt`/`document_attempt_failed`/`document_retry_scheduled`는 텔레그램 요청과 오류 유형 및 재시도를, `document_uploaded`/`upload_confirmed`는 API의 업로드 성공 응답을 기록한다. 사용자가 실제로 메시지를 읽었다는 뜻은 아니다. 회차 재시도는 `retry_scheduled`, 최종 실패는 `slot_failed`다.
+- `sent_record_saved`는 중복 방지 기록 저장 성공, `sent_record_failed`는 업로드 성공 후 기록 저장 실패다. 기록 저장 실패 때문에 같은 프로세스에서 성공한 업로드를 다시 보내지 않는다. 재시작 전에 기록을 복구하지 않으면 중복 방지 보장이 제한될 수 있다.
+- 토큰·계좌정보·인증 헤더·응답 원문·예외 메시지는 전용 로그에 넣지 않고 고정 이벤트/사유 및 예외 유형만 기록한다. 로그 쓰기 실패는 콘솔에 한 번 알리고 보고서 작업은 계속한다.
+- 프로그램 종료·강제 종료·절전·이벤트 루프 정지 중에는 생존 기록도 남지 않는다. 마지막 생존 기록, 종료 기록 유무, 다음 시작 시각으로 공백을 확인할 수 있지만 공백만으로 OS 종료·절전·정지 원인을 확정하지 않는다. 다른 컴퓨터에서 실행했다면 그 컴퓨터의 로그를 확인해야 한다. 이 변경은 재시작 후 적용되며 이전 미수신 원인을 소급 기록할 수는 없다.
+- 진단 코드: `quant/strategy2_report_logging.py`. 테스트: `tests/test_strategy2_report_logging.py` 및 기존 고거래량·텔레그램 테스트. 실제 전송 없이 실패·재시도·회전·민감정보 제외·로그 실패 시 전송 유지 등을 확인한다.
+
 ### 시장 폭 보고서의 MA200 종목 추천
 
 - STOCK MARKET DASHBOARD의 `코스피 시장 폭 추세 보고서`에서 기존 전체 종목 이격도 테이블을 `조건 충족 추천 종목 TOP 10`으로 교체했다. 시장 폭 차트는 기존 방식으로 유지한다.
@@ -175,7 +188,7 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
 ## 검증과 작업 인계
 
 - 전략2 관련 테스트 명령: `.venv-1/bin/python -m pytest -q tests`
-- 2026-10-06 기준 결과: `176 passed, 1 warning`
+- 2026-10-06 기준 결과: `187 passed, 1 warning`
 - 경고는 `pykrx`가 사용하는 `pkg_resources` 폐기 예정 경고다.
 - 새 작업을 시작하면 먼저 `git status --short`, 최근 커밋, 이 문서와 관련 테스트를 확인한다.
 - 기능 변경 후 관련 테스트, 전체 `tests` 테스트, `git diff --check`를 실행한다.

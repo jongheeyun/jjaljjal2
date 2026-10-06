@@ -4,13 +4,15 @@ import asyncio
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from html import escape
-import logging
 from pathlib import Path
 import sqlite3
+
+from quant.strategy2_report_logging import ReportDiagnostics
 
 
 VOLUME_MULTIPLIER = Decimal('1.5')
 REPORT_ROOT = Path('data/strategy2_high_volume')
+REPORT_TIMES = ((10, 0), (14, 30))
 
 
 def next_report_time(now, sent_slots=()):
@@ -18,7 +20,7 @@ def next_report_time(now, sent_slots=()):
     day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     while True:
         if day.weekday() < 5:
-            for hour, minute in ((10, 0), (14, 30)):
+            for hour, minute in REPORT_TIMES:
                 target = day.replace(hour=hour, minute=minute)
                 if target >= now and target.isoformat(timespec='minutes') not in sent_slots:
                     return target
@@ -26,34 +28,102 @@ def next_report_time(now, sent_slots=()):
 
 
 async def run_scheduler(send_report, *, sent_path=None, now_func=datetime.now,
-                        sleep_func=asyncio.sleep):
-    """Record only confirmed uploads; retry a failed slot up to three times."""
+                        sleep_func=asyncio.sleep, diagnostics=None):
+    """Record attempts, skips and confirmed uploads without exposing credentials."""
     sent_path = Path(sent_path or REPORT_ROOT / 'sent_slots.txt')
-    sent = set(sent_path.read_text().splitlines()) if sent_path.exists() else set()
-    logger = logging.getLogger(__name__)
-    while True:
+    owns_diagnostics = diagnostics is None
+    diagnostics = diagnostics or ReportDiagnostics(sent_path.parent / 'scheduler.jsonl',
+                                                   now_func=now_func)
+    emit = diagnostics.emit
+    heartbeat = asyncio.create_task(diagnostics.heartbeat())
+    phase = 'load_sent_records'
+    emit('scheduler_started', schedule=[f'{hour:02d}:{minute:02d}' for hour, minute in REPORT_TIMES],
+         working_directory=str(Path.cwd()), sent_file=str(sent_path.resolve()))
+    try:
+        sent = set(sent_path.read_text().splitlines()) if sent_path.exists() else set()
         now = now_func()
-        target = next_report_time(now, sent)
-        await sleep_func(max(0, (target - now).total_seconds()))
-        for attempt in range(3):
-            # Do not present a wake-from-sleep snapshot as an earlier report.
-            if not target <= now_func() < target + timedelta(minutes=30):
-                break
-            try:
-                if await send_report(target) is True:
-                    key = target.isoformat(timespec='minutes')
-                    sent_path.parent.mkdir(parents=True, exist_ok=True)
-                    with sent_path.open('a', encoding='utf-8') as stream:
-                        stream.write(key + '\n')
-                    sent.add(key)
+        noted_skips = set()
+        if now.weekday() < 5:
+            for hour, minute in REPORT_TIMES:
+                target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                key = target.isoformat(timespec='minutes')
+                if key in sent or target < now:
+                    noted_skips.add(key)
+                    emit('slot_skipped', scheduled_at=key,
+                         reason='already_sent' if key in sent else 'started_after_schedule')
+        else:
+            emit('weekend_wait')
+        while True:
+            now = now_func()
+            if now.weekday() < 5:
+                for hour, minute in REPORT_TIMES:
+                    missed = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+                    missed_key = missed.isoformat(timespec='minutes')
+                    if missed < now and missed_key not in sent and missed_key not in noted_skips:
+                        emit('slot_skipped', scheduled_at=missed_key,
+                             reason='previous_activity_delayed',
+                             delay_seconds=(now - missed).total_seconds())
+                        noted_skips.add(missed_key)
+            target = next_report_time(now, sent)
+            key = target.isoformat(timespec='minutes')
+            phase = 'waiting'
+            emit('next_run', scheduled_at=key, wait_seconds=max(0, (target - now).total_seconds()))
+            await sleep_func(max(0, (target - now).total_seconds()))
+            for attempt in range(1, 4):
+                current = now_func()
+                if not target <= current < target + timedelta(minutes=30):
+                    emit('slot_skipped', scheduled_at=key,
+                         reason='wake_too_late' if current >= target else 'clock_moved_back',
+                         delay_seconds=(current - target).total_seconds())
                     break
-            except Exception:
-                logger.exception('전략2 고거래량 보고서 생성/전송 실패')
-            if attempt < 2:
-                await sleep_func(300)
-        # Prevent an immediate loop if a fake clock or very fast failure stays
-        # exactly on the slot boundary. Failed slots are not persisted as sent.
-        sent.add(target.isoformat(timespec='minutes'))
+                phase = 'report_attempt'
+                emit('attempt_started', scheduled_at=key, attempt=attempt,
+                     delay_seconds=(current - target).total_seconds())
+                try:
+                    uploaded = await send_report(target) is True
+                except Exception as exc:
+                    uploaded = False
+                    emit('attempt_failed', scheduled_at=key, attempt=attempt,
+                         error_type=type(exc).__name__)
+                else:
+                    emit('upload_confirmed' if uploaded else 'attempt_failed',
+                         scheduled_at=key, attempt=attempt,
+                         reason='telegram_acknowledged' if uploaded else 'upload_not_confirmed')
+                if uploaded:
+                    # A record-write failure is distinct from an upload failure:
+                    # never retry a confirmed upload just to repair bookkeeping.
+                    sent.add(key)
+                    try:
+                        sent_path.parent.mkdir(parents=True, exist_ok=True)
+                        with sent_path.open('a', encoding='utf-8') as stream:
+                            stream.write(key + '\n')
+                    except OSError as exc:
+                        emit('sent_record_failed', scheduled_at=key, error_type=type(exc).__name__)
+                    else:
+                        emit('sent_record_saved', scheduled_at=key)
+                    break
+                if attempt < 3:
+                    phase = 'retry_wait'
+                    emit('retry_scheduled', scheduled_at=key, next_attempt=attempt + 1,
+                         wait_seconds=300)
+                    await sleep_func(300)
+                else:
+                    emit('slot_failed', scheduled_at=key, attempts=attempt)
+            sent.add(key)
+    except asyncio.CancelledError:
+        emit('scheduler_stopped', reason='cancelled', phase=phase)
+        raise
+    except Exception as exc:
+        emit('scheduler_stopped', reason='error', phase=phase, error_type=type(exc).__name__)
+        raise
+    finally:
+        heartbeat.cancel()
+        try:
+            await heartbeat
+        except asyncio.CancelledError:
+            pass
+        if owns_diagnostics:
+            diagnostics.close()
 
 
 def _number(value, *, positive=False):
@@ -104,18 +174,24 @@ def load_baselines(tickers, report_date, db_path='db/stock.db'):
 
 async def generate_report(tickers, quote_func, scheduled_at, *, db_path='db/stock.db',
                           output_dir=None, now_func=datetime.now,
-                          sleep_func=asyncio.sleep):
+                          sleep_func=asyncio.sleep, event_callback=None):
     """Fetch fresh cumulative volume without writing bars or issuing orders."""
+    emit = event_callback or (lambda _event, **_fields: None)
     tickers = list(dict(tickers).items())
     started = now_func()
     if started.date() != scheduled_at.date():
         raise ValueError('보고서 예약일과 조회일이 다릅니다.')
+    emit('collection_started', total=len(tickers))
     baselines, excluded, sessions = await asyncio.to_thread(
         load_baselines, tickers, scheduled_at.date(), db_path,
     )
+    emit('baselines_loaded', eligible=len(baselines), excluded=len(excluded),
+         baseline_start=str(sessions[-1]) if sessions else None,
+         baseline_end=str(sessions[0]) if sessions else None)
     candidates = []
     valid_count = 0
     requested = False
+    checked = 0
     for code, name in tickers:
         if code not in baselines:
             continue
@@ -126,9 +202,14 @@ async def generate_report(tickers, quote_func, scheduled_at, *, db_path='db/stoc
             quote = await asyncio.to_thread(quote_func, code)
             volume = _number(quote['volume'])
             price = _number(quote['price'], positive=True)
-        except Exception:
+        except Exception as exc:
             excluded[code] = '현재 시세 조회 실패 또는 가격·거래량 오류'
+            emit('quote_failed', ticker=code, error_type=type(exc).__name__)
             continue
+        finally:
+            checked += 1
+            if checked % 25 == 0 or checked == len(baselines):
+                emit('collection_progress', checked=checked, total=len(baselines))
         observed_at = now_func()
         if observed_at.date() != scheduled_at.date() or observed_at.hour >= 15:
             raise ValueError('조회가 장중 보고서 시간 범위를 벗어났습니다.')
@@ -169,4 +250,7 @@ async def generate_report(tickers, quote_func, scheduled_at, *, db_path='db/stoc
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f'kospi200_high_volume_{scheduled_at:%Y%m%d_%H%M}.html'
     path.write_text(content, encoding='utf-8')
+    emit('report_created', report_file=path.name, matched=len(candidates),
+         valid=valid_count, excluded=len(excluded), total=len(tickers),
+         duration_seconds=(now_func() - started).total_seconds())
     return path.resolve()

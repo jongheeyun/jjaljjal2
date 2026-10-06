@@ -107,18 +107,29 @@ class TelegramNotifier:
                     print(f"💥 이미지 전송 최종 실패: {str(e)}")
                     return
 
-    async def send_document(self, file_path: str) -> bool:
+    async def send_document(self, file_path: str, *, event_callback=None) -> bool:
         """
         텔레그램 파일 전송. 업로드 성공 시 True, 최종 실패 시 False를 반환한다.
         Args:
             file_path (str): 전송할 파일의 절대/상대 경로
         """
+        def emit(event, **fields):
+            if event_callback is not None:
+                try:
+                    event_callback(event, **fields)
+                except Exception:
+                    # Diagnostics must never turn an acknowledged upload into
+                    # a failed attempt and trigger duplicate document delivery.
+                    print("문서 전송 진단 로그 기록 실패")
+
         if not os.path.exists(file_path):
             print(f"파일이 존재하지 않습니다: {file_path}")
+            emit('document_failed', reason='file_missing')
             return False
             
         max_retries = 3
         for attempt in range(max_retries):
+            emit('document_attempt', attempt=attempt + 1)
             try:
                 file_size = os.path.getsize(file_path)
                 print(f"파일 전송 시도 {attempt + 1}/{max_retries}: {file_path} ({file_size/1024:.1f}KB)")
@@ -134,12 +145,16 @@ class TelegramNotifier:
                         connect_timeout=30
                     )
                 print(f"✅ 파일 전송 성공: {file_path}")
+                emit('document_uploaded', attempt=attempt + 1)
                 return True
             except Exception as e:
+                emit('document_attempt_failed', attempt=attempt + 1, error_type=type(e).__name__)
                 if attempt < max_retries - 1:
                     wait_time = 2 ** attempt
-                    print(f"❌ 파일 전송 실패 (시도 {attempt + 1}/{max_retries}): {str(e)}")
+                    print(f"❌ 파일 전송 실패 (시도 {attempt + 1}/{max_retries}): {type(e).__name__}")
+                    emit('document_retry_scheduled', wait_seconds=wait_time, next_attempt=attempt + 2)
                     await asyncio.sleep(wait_time)
                 else:
-                    print(f"💥 파일 전송 최종 실패: {str(e)}")
+                    print(f"💥 파일 전송 최종 실패: {type(e).__name__}")
+                    emit('document_failed', reason='retries_exhausted', error_type=type(e).__name__)
                     return False
