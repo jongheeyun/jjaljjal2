@@ -13,12 +13,16 @@ from quant.strategy2_high_volume_report import generate_report, next_report_time
 @pytest.mark.parametrize('now,sent,expected', [
     ('2026-09-30T08:00', (), '2026-09-30T10:00'),
     ('2026-09-30T10:00', (), '2026-09-30T10:00'),
-    ('2026-09-30T10:01', (), '2026-09-30T14:00'),
-    ('2026-09-30T14:00', (), '2026-09-30T14:00'),
-    ('2026-09-30T14:01', (), '2026-10-01T10:00'),
+    ('2026-09-30T10:01', (), '2026-09-30T14:30'),
+    ('2026-09-30T14:00', (), '2026-09-30T14:30'),
+    ('2026-09-30T14:01', (), '2026-09-30T14:30'),
+    ('2026-09-30T14:30', (), '2026-09-30T14:30'),
+    ('2026-09-30T14:30:01', (), '2026-10-01T10:00'),
+    ('2026-09-30T14:00', ('2026-09-30T14:00',), '2026-09-30T14:30'),
+    ('2026-09-30T14:30', ('2026-09-30T14:00', '2026-09-30T14:30'), '2026-10-01T10:00'),
     ('2026-10-02T15:00', (), '2026-10-05T10:00'),
     ('2026-10-03T08:00', (), '2026-10-05T10:00'),
-    ('2026-09-30T10:00', ('2026-09-30T10:00',), '2026-09-30T14:00'),
+    ('2026-09-30T10:00', ('2026-09-30T10:00',), '2026-09-30T14:30'),
 ])
 def test_schedule_boundaries(now, sent, expected):
     assert next_report_time(datetime.fromisoformat(now), sent) == datetime.fromisoformat(expected)
@@ -94,7 +98,7 @@ async def test_empty_and_invalid_quotes(volume_db, tmp_path, quote_value, expect
 
 
 @pytest.mark.asyncio
-async def test_scheduler_upload_failure_retry_persistence_and_second_slot(tmp_path):
+async def test_scheduler_upload_failure_retry_persistence_and_both_slots(tmp_path):
     now = datetime(2026, 9, 30, 9)
     calls = []
     results = iter([False, True, True])
@@ -106,14 +110,16 @@ async def test_scheduler_upload_failure_retry_persistence_and_second_slot(tmp_pa
             raise asyncio.CancelledError
 
     async def send(target):
-        calls.append(target.hour)
+        calls.append(target.strftime('%H:%M'))
         return next(results)
 
     path = tmp_path / 'sent.txt'
     with pytest.raises(asyncio.CancelledError):
         await run_scheduler(send, sent_path=path, now_func=lambda: now, sleep_func=sleep)
-    assert calls == [10, 10, 14]
-    assert path.read_text().splitlines() == ['2026-09-30T10:00', '2026-09-30T14:00']
+    assert calls == ['10:00', '10:00', '14:30']
+    assert path.read_text().splitlines() == [
+        '2026-09-30T10:00', '2026-09-30T14:30',
+    ]
 
 
 @pytest.mark.asyncio
@@ -131,7 +137,9 @@ async def test_failed_slot_never_marked_sent_and_restart_skips_sent_slot(tmp_pat
 
     with pytest.raises(asyncio.CancelledError):
         await run_scheduler(send, sent_path=path, now_func=lambda: now, sleep_func=sleep)
-    assert [call.args[0].hour for call in send.await_args_list] == [14, 14, 14]
+    assert [call.args[0].strftime('%H:%M') for call in send.await_args_list] == [
+        '14:30', '14:30', '14:30',
+    ]
     assert path.read_text() == '2026-09-30T10:00\n'
 
 

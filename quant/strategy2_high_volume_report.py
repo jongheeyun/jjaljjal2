@@ -14,12 +14,12 @@ REPORT_ROOT = Path('data/strategy2_high_volume')
 
 
 def next_report_time(now, sent_slots=()):
-    """Skip missed startup slots; retain an exact 10:00 or 14:00 boundary."""
+    """Skip missed startup slots; retain exact 10:00 and 14:30 boundaries."""
     day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     while True:
         if day.weekday() < 5:
-            for hour in (10, 14):
-                target = day.replace(hour=hour)
+            for hour, minute in ((10, 0), (14, 30)):
+                target = day.replace(hour=hour, minute=minute)
                 if target >= now and target.isoformat(timespec='minutes') not in sent_slots:
                     return target
         day += timedelta(days=1)
