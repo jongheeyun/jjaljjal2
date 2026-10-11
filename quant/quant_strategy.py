@@ -137,9 +137,11 @@ class QuantStrategy:
 
     def strategy3(self, data: pd.DataFrame) -> str:
         """
-        전략3: 
-            - MACD Osilliator가 2일간 음수 영역에서 상승하고,
-            - 오늘 종가 기준으로 stochastic slow에 매수 신호가 발생하면 "BUY"를 반환
+        전략3:
+            - MACD 히스토그램의 직전 봉과 최신 봉이 음수이고 최신 값이 상승
+            - Stochastic Slow(20, 10, 5)의 최신 봉이 과매도(%K <= 30)
+            - 최신 봉 또는 직전 봉에 매수 신호 발생 시 "BUY" 반환
+              (주봉: 이번 주/지난주, 월봉: 이번 달/지난달)
         Args:
             data: 주가 데이터
         Returns:
@@ -156,13 +158,13 @@ class QuantStrategy:
            (macd_osc_values[-1] > macd_osc_values[-2]):
             macd_osc_trend = True
 
-        # Stochastic Slow에 과매수 이고 매수 신호 발생
-        stoch_slow = self._cal_stochastic_slow(20, 5, 3, data)
+        # 최신 봉은 과매도이고, 최근 두 봉 중 하나에 매수 신호 발생
+        stoch_slow = self._cal_stochastic_slow(20, 10, 5, data)
         if stoch_slow.empty:
             return "NONE"
         stoch_slow_trend = False
         if stoch_slow["Stoch_Status"].iloc[-1] == "OVERSOLD" and \
-           stoch_slow["Stoch_Signal"].iloc[-1] == "BUY":
+           stoch_slow["Stoch_Signal"].iloc[-2:].eq("BUY").any():
             stoch_slow_trend = True
         if macd_osc_trend and stoch_slow_trend:
             return "BUY"

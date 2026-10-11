@@ -1020,6 +1020,21 @@ def execute_strategy2_backtesting(start_date: str, end_date: str):
     return result
 
 
+def execute_strategy3_backtesting(start_date: str, timeframe: str):
+    """Run the offline Strategy 3 backtest through yesterday's DB closes."""
+    from quant.strategy3_backtesting import (
+        Strategy3HistoricalBacktest, format_summary, write_reports,
+    )
+
+    result = Strategy3HistoricalBacktest().run(start_date, timeframe)
+    paths = write_reports(result)
+    print(format_summary(result))
+    print(f"HTML 보고서: {paths['html']}")
+    print(f"거래 상세 CSV: {paths['trades']}")
+    print(f"분할 매수 CSV: {paths['buys']}")
+    return result
+
+
 def _next_strategy2_daily_report_time(now: datetime, sent_dates=None) -> datetime:
     """Return the next 15:30 run without catching up a missed startup run."""
     sent_dates = sent_dates or set()
@@ -1312,6 +1327,17 @@ async def _execute_menu_choice(choice: str, async_input):
             return
         jje = JjalJjalE()
         await jje.execute_strategy2_live()
+    elif choice == '14':
+        start_date = (await async_input("시작일을 입력하세요 (YYYYMMDD): ")).strip()
+        period = (await async_input("주기를 선택하세요 (1: 주봉, 2: 월봉) [1]: ")).strip() or "1"
+        timeframe = {"1": "weekly", "2": "monthly"}.get(period)
+        if timeframe is None:
+            print("주기는 1 또는 2를 입력하세요.")
+            return
+        try:
+            await asyncio.to_thread(execute_strategy3_backtesting, start_date, timeframe)
+        except Exception as exc:
+            print(f"전략3 백테스트 실행 실패: {exc}")
     else:
         print("잘못된 입력입니다. 다시 시도하세요.")
 
@@ -1340,6 +1366,7 @@ async def main_menu():
             print("11. 전략2 백테스트")
             print("12. 전략2 투자 보고서 (월간 HTML)")
             print("13. 전략2 실전매매 (LS증권 실계좌)")
+            print("14. 전략3 백테스트 (주봉/월봉, 어제까지)")
             print("q. 종료")
 
             choice = (await async_input("원하는 메뉴의 숫자를 입력하세요: ")).strip()
