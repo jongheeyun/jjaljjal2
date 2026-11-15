@@ -13,6 +13,7 @@ pykrx-openapi
 
 # Plotting and visualization
 matplotlib
+plotly>=6.1,<7
 
 # HTTP requests and web scraping
 requests

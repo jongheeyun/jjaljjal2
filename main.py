@@ -1,3 +1,10 @@
+import sys
+
+if __name__ == "__main__" and len(sys.argv) > 1:
+    from quant.foreign_flow_report import cli as foreign_flow_cli
+
+    raise SystemExit(foreign_flow_cli(sys.argv[1:]))
+
 from quant.strategy_executor import Strategy1
 import asyncio
 import time
@@ -1338,6 +1345,11 @@ async def _execute_menu_choice(choice: str, async_input):
             await asyncio.to_thread(execute_strategy3_backtesting, start_date, timeframe)
         except Exception as exc:
             print(f"전략3 백테스트 실행 실패: {exc}")
+    elif choice == '15':
+        from quant.foreign_flow_report import cli as foreign_flow_cli
+
+        print("외국인 선현물 동향 데이터를 갱신하고 차트를 엽니다.")
+        await asyncio.to_thread(foreign_flow_cli, ["update", "--open"])
     else:
         print("잘못된 입력입니다. 다시 시도하세요.")
 
@@ -1367,6 +1379,7 @@ async def main_menu():
             print("12. 전략2 투자 보고서 (월간 HTML)")
             print("13. 전략2 실전매매 (LS증권 실계좌)")
             print("14. 전략3 백테스트 (주봉/월봉, 어제까지)")
+            print("15. 외국인 선현물 동향")
             print("q. 종료")
 
             choice = (await async_input("원하는 메뉴의 숫자를 입력하세요: ")).strip()

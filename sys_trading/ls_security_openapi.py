@@ -17,6 +17,10 @@ import logging_config
 import inspect
 
 
+class LSInvestorDataError(RuntimeError):
+    """A read-only investor data request failed."""
+
+
 class LSSecurityOpenAPI:
     """LS증권 OpenAPI(REST API) 클래스"""
     def __init__(self, config_path: str = "config.ini"):
@@ -712,6 +716,94 @@ class LSSecurityOpenAPI:
             return {}
         
 
+    def get_daily_foreign_spot(self, start: str, end: str) -> dict:
+        """t1665, KRX KOSPI 종합 업종(001)의 일별 외인계 순매수금액."""
+        return self._get_daily_index_foreign_spot("001", start, end)
+
+    def get_daily_kospi200_spot(self, start: str, end: str) -> dict:
+        """t1665, KRX KOSPI200(101)의 일별 외인계 순매수금액."""
+        return self._get_daily_index_foreign_spot("101", start, end)
+
+    def _get_daily_index_foreign_spot(self, upcode: str, start: str, end: str) -> dict:
+        return self._request_investor_data("t1665", "/stock/chart", {
+            "market": "1", "upcode": upcode, "gubun2": "1", "gubun3": "1",
+            "from_date": start, "to_date": end, "exchgubun": "K",
+        })
+
+    def get_daily_stock_foreign_spot(self, ticker: str, start: str, end: str) -> dict:
+        """t1702, KRX 종목별 외인계(등록+미등록) 일별 순매수금액."""
+        return self._request_investor_data("t1702", "/stock/frgr-itt", {
+            "shcode": ticker, "fromdt": start, "todt": end, "volvalgb": "0",
+            "msmdgb": "0", "gubun": "0", "exchgubun": "K",
+        })
+
+    def get_daily_foreign_futures(self, count: int) -> dict:
+        """t1664, LS의 정규 선물 시장(3) 일별 외국인 순매수금액."""
+        return self._request_investor_data("t1664", "/stock/investor", {
+            "mgubun": "3", "vagubun": "2", "bdgubun": "2", "cnt": count,
+        })
+
+    def get_daily_kospi200(self, start: str, end: str) -> dict:
+        """t8429 KOSPI200 현물 지수(101) 일봉."""
+        return self._request_investor_data("t8429", "/indtp/chart", {
+            "shcode": "101", "gubun": "2", "qrycnt": 500, "sdate": start,
+            "edate": end, "cts_date": "", "comp_yn": "N",
+        })
+
+    def _request_investor_data(self, tr_code: str, path: str, inputs: dict) -> dict:
+        refreshed = False
+        retries = 0
+        while True:
+            token = self.token_info["access_token"]
+            if not token:
+                raise LSInvestorDataError("LS증권 접근토큰을 발급받지 못했습니다.")
+            delay = 1.05 - (time.monotonic() - getattr(self, "_last_investor_request", -1.05))
+            if delay > 0:
+                time.sleep(delay)
+            self._last_investor_request = time.monotonic()
+            try:
+                response = requests.post(
+                    f"{self.config['base_url']}{path}",
+                    headers={
+                        "content-type": "application/json; charset=utf-8",
+                        "authorization": f"Bearer {token}",
+                        "tr_cd": tr_code, "tr_cont": "N", "tr_cont_key": "",
+                    },
+                    json={f"{tr_code}InBlock": inputs}, timeout=10,
+                )
+            except requests.RequestException:
+                error = "네트워크 연결 실패"
+            else:
+                try:
+                    data = response.json()
+                except ValueError:
+                    data = None
+                code = data.get("rsp_cd") if isinstance(data, dict) else None
+                status = response.status_code
+                if status == 401 or code in ("IGW00121", "IGW00123"):
+                    if refreshed:
+                        raise LSInvestorDataError("LS증권 토큰 재발급 후에도 인증에 실패했습니다.")
+                    self.token_info["access_token"] = None
+                    self._issue_access_token()
+                    refreshed = True
+                    continue
+                if status == 429:
+                    error = "호출 한도 초과"
+                elif 500 <= status < 600:
+                    error = "서버 오류"
+                elif status == 403:
+                    raise LSInvestorDataError("LS증권 인증 또는 조회 권한이 거부되었습니다.")
+                elif status != 200 or code != "00000":
+                    raise LSInvestorDataError(f"LS증권 {tr_code} 조회 오류 또는 응답 형식 변경")
+                else:
+                    if not isinstance(data.get(f"{tr_code}OutBlock1"), list):
+                        raise LSInvestorDataError(f"LS증권 {tr_code} 결과 목록이 누락되었습니다.")
+                    return data
+            if retries == 2:
+                raise LSInvestorDataError(f"LS증권 {tr_code} {error}")
+            retries += 1
+            time.sleep(2 ** (retries - 1))
+
     def get_investor_trade_trends(self, market: str, qty_amnt: str, time_day: str, cnt: int) -> dict:
         """
         투자자별 매매 (주식, 선물, 옵션) 데이터 조회
@@ -1213,7 +1305,7 @@ class LSSecurityOpenAPI:
             headers = {
                 "content-type": "application/x-www-form-urlencoded"
             }
-            params = {
+            form = {
                 "grant_type": "client_credentials",
                 "appkey": self.config['app_key'],
                 "appsecretkey": self.config['app_secret'],
@@ -1223,7 +1315,7 @@ class LSSecurityOpenAPI:
             response = requests.post(
                 url=url,
                 headers=headers,
-                params=params,
+                data=form,
                 timeout=10  # 타임아웃 설정 추가
             )
             # 응답 처리
@@ -1239,14 +1331,14 @@ class LSSecurityOpenAPI:
                 self.token_info['expires_at'] = data["expires_in"]
                 self.token_info['scope'] = data["scope"]
                 self.token_info['token_type'] = data["token_type"]
-                print_data(response.json())
+                print_data(data)
                 self.logger.info(f"{func_name} 토큰이 성공적으로 발급되었습니다.")
             else:
-                print(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
-                self.logger.error(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
+                print(f"LS증권 토큰 발급 실패 (HTTP {response.status_code})")
+                self.logger.error("%s 토큰 발급 실패 (HTTP %s)", func_name, response.status_code)
         except Exception as e:
-            self.logger.error(f"{func_name} 토큰 발급 중 오류 발생: %s", str(e))
-            print(f"{func_name} 토큰 발급 실패: %s - %s", response.status_code, response.text)
+            self.logger.error("%s 토큰 발급 중 오류 발생: %s", func_name, type(e).__name__)
+            print("LS증권 토큰 발급 응답을 받거나 처리하지 못했습니다.")
 
 
 ####################################################################################

@@ -111,6 +111,31 @@ python main.py
 11. Strategy 2 백테스트
 12. Strategy 2 투자 보고서
 13. Strategy 2 실전매매 (LS증권 실계좌)
+14. 전략3 백테스트
+15. 외국인 선현물 동향
+
+### 외국인 선현물 동향
+
+**3 → a. 모두 확인하기**의 최종 대시보드 세 번째 항목에서 KOSPI200 외국인 현물 순매수를 확인할 수 있습니다. 전체와 삼성전자·SK하이닉스 제외 수급을 같은 날짜 축의 일별·5거래일·20거래일 그래프에서 비교하며, 텔레그램 ZIP에도 HTML이 포함됩니다.
+
+`python main.py`의 **15. 외국인 선현물 동향**을 선택하면 2024년 1월 1일부터 한국 시각 전일까지 누락된 데이터를 수집하고 기본 브라우저에 최근 3개월 HTML 차트를 엽니다. 같은 페이지에 KOSPI200 외국인 현물 순매수 요약표와 일별·5일·20일 그래프가 있으며, 상단 링크로 이동할 수 있습니다. 다음 실행부터는 저장된 일자를 재사용합니다.
+
+차트의 KOSPI200 종가는 LS증권 업종 일봉 `t8429`의 지수코드 `101`을 사용합니다. LS증권 조회는 기존 `[ls_security]` 설정을 사용합니다. 기존 CSV의 KOSPI 종합지수 항목을 갱신하려면 KRX에서 **KOSPI 시리즈 일별시세정보** 이용 승인을 받은 키를 `KRX_API_KEY` 또는 `[pykrx-openapi] API_KEY`에 설정합니다. [KRX 지수 API](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES001_S2.cmd?BO_ID=EREKZauXnMmxyIlqzeDN) · [LS증권 API 가이드](https://openapi.ls-sec.co.kr/apiservice)
+
+```bash
+python -m pip install -r requirements.txt
+python main.py init
+python main.py update --refresh-recent
+python main.py validate
+python main.py chart --open --period 1y --csv
+python main.py chart --from 2026-01-01 --to 2026-10-31 --bar 20sum
+```
+
+- 저장 위치는 `data/foreign_flow/`입니다. `--db`와 `--output-dir`로 변경할 수 있습니다. SQLite에는 출처별 원본 행과 정규화 값이 따로 저장됩니다.
+- HTML에서 기간 버튼, 아래 날짜 슬라이더, 범례 토글, 통합 수급·현물/선물 분리 전환, 날짜별 상세 툴팁을 사용할 수 있습니다. 기간이나 표시 지표를 변경하면 두 Y축은 화면에 표시되는 값에 맞춰 조정됩니다. 기본 막대는 20거래일 평균입니다. CLI에서 `--bar daily` 또는 `--bar 20sum`으로 바꿀 수 있습니다. 60MA와 120MA는 각각 20MA의 이동평균입니다.
+- HTML의 카메라 버튼으로 PNG를 내려받을 수 있습니다. CLI에서 PNG를 함께 저장하려면 Chrome과 `python -m pip install "kaleido>=1,<2"` 설치 후 `--png`를 지정하세요.
+- 현물은 LS `t1665`의 KRX KOSPI 전체, 선물은 `t1664`의 선물 시장 코드 `3`을 사용합니다. 두 응답의 일별 순매수 금액은 억원 단위입니다. 선물 만기별·세션별 집계 명세와 과거 일별 매수·매도 개별 금액은 이 응답 형식에서 확인할 수 없어 개별 금액 칸은 비워 둡니다. 선물은 최근 최대 약 1,000행까지 조회되며, 그보다 오래된 미수집 날짜는 결측으로 남습니다.
+- 인증 또는 부분 수집 오류가 생기면 저장된 자료로 가능한 차트를 열고 누락을 표시합니다. 데이터가 부족한 기간의 이동평균은 빈 값으로 표시됩니다.
 
 ### 컵앤핸들 스크리너
 

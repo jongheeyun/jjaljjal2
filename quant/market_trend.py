@@ -2,6 +2,7 @@ import os
 import configparser
 import csv
 import re
+import sqlite3
 import time
 import asyncio
 import requests
@@ -2919,6 +2920,21 @@ class MarketTrend:
         html_report = self.evaluate_bullish_alignment(kospi_tickers, kosdaq_tickers)
         await asyncio.sleep(1)
 
+        from quant.foreign_flow_report import (
+            FlowDataError, KOSPI200_SPOT_TITLE, generate_foreign_flow_report, generate_kospi200_spot_report,
+        )
+
+        async def collect_chart(title, generate):
+            print(f"{title} 차트 생성 중...\n")
+            try:
+                return await asyncio.to_thread(generate, "reports", broker=self.ls_openapi)
+            except (FlowDataError, ImportError, OSError, sqlite3.Error) as exc:
+                print(f"{title} 차트 생성 실패 ({type(exc).__name__})")
+                return None
+
+        file_foreign_flow = await collect_chart("외국인 선현물 동향", generate_foreign_flow_report)
+        file_kospi200_spot = await collect_chart(KOSPI200_SPOT_TITLE, generate_kospi200_spot_report)
+
         # 1. index.html 파일 생성
         date_str = datetime.now().strftime("%Y%m%d")
         generated_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -2933,6 +2949,11 @@ class MarketTrend:
                 "title": "쿨라매기 종목 추천 (KOSPI200)",
                 "desc": "선행 상승 후 첫 조정과 가격·거래량 수렴 조건을 충족한 관찰 후보 및 돌파 후보",
                 "filename": os.path.basename(file_qullamaggie) if file_qullamaggie else None
+            },
+            {
+                "title": KOSPI200_SPOT_TITLE,
+                "desc": "일별·5거래일·20거래일 순매수 합계와 삼성전자·SK하이닉스 제외 수급 비교",
+                "filename": os.path.basename(file_kospi200_spot) if file_kospi200_spot else None,
             },
             {
                 "title": "오늘의 고거래량 종목",
@@ -2983,6 +3004,12 @@ class MarketTrend:
                 "title": "KOSPI/KOSDAQ 종목별 점수화 보고서",
                 "desc": "이평선, 거래량, 수급, 스토캐스틱 등 다각도 지표로 점수화한 종합 분석 보고서",
                 "filename": os.path.basename(html_report) if html_report else None
+            },
+            {
+                "title": "외국인 선현물 동향",
+                "desc": "외국인 현물·선물 순매수 추이와 KOSPI200 종가 · 기본 최근 3개월",
+                "filename": os.path.basename(file_foreign_flow) if file_foreign_flow else None,
+                "embed": True,
             }
         ]
 
@@ -2994,13 +3021,22 @@ class MarketTrend:
                 link_btn = f'<a href="./{r["filename"]}" class="btn" target="_blank">보고서 열기</a>'
             else:
                 link_btn = '<a class="btn btn-disabled">데이터 없음</a>'
-            
+
+            embed = ""
+            card_class = "card"
+            if r.get("embed") and r["filename"]:
+                card_class += " chart-card"
+                embed = (
+                    f'<iframe class="report-chart" src="./{r["filename"]}" '
+                    f'title="{r["title"]}" loading="lazy"></iframe>'
+                )
             cards_html += f"""
-            <div class="card">
+            <div class="{card_class}">
                 <div class="card-content">
                     <h2>{r["title"]}</h2>
                     <p>{r["desc"]}</p>
                 </div>
+                {embed}
                 {link_btn}
             </div>
             """
@@ -3149,6 +3185,19 @@ class MarketTrend:
             font-weight: 600;
             margin: 0 0 10px 0;
             color: var(--text-primary);
+        }
+
+        .chart-card {
+            grid-column: 1 / -1;
+        }
+
+        .report-chart {
+            width: 100%;
+            height: 880px;
+            border: 0;
+            border-radius: 12px;
+            background-color: #f3f6fa;
+            margin-bottom: 16px;
         }
 
         .card p {
