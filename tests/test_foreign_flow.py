@@ -418,7 +418,7 @@ async def test_menu_15_opens_one_report_with_both_charts(tmp_path, monkeypatch):
     broker = Mock()
     broker.get_daily_kospi200_spot.return_value = {
         "t1665OutBlock": {"ex_upcode": "101"},
-        "t1665OutBlock1": [{"date": "20261113", "sa_17": 1200}],
+        "t1665OutBlock1": [{"date": "20261113", "sa_17": -12902}],
     }
     broker.get_daily_stock_foreign_spot.return_value = {
         "t1702OutBlock1": [{"date": "20261113", "tjj0016": 1500}],
@@ -436,6 +436,6 @@ async def test_menu_15_opens_one_report_with_both_charts(tmp_path, monkeypatch):
     page = path.read_text()
     assert f"<title>{report.TITLE}</title>" in page
     assert 'href="#kospi200-spot"' in page and 'id="kospi200-spot"' in page
-    assert "+1,170.00" in page
+    assert "<td>-12,900</td>" in page
     assert page.count('class="plotly-graph-div"') == 2
     assert page.count("plotly.js v") == 1

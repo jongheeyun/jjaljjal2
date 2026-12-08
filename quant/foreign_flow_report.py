@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+from decimal import Decimal, ROUND_HALF_UP
 import html
 from pathlib import Path
 import sqlite3
@@ -371,6 +372,13 @@ def generate_foreign_flow_report(output_dir, *, broker, db_path=DEFAULT_DB):
     return make_report(frame, output_dir, problems=[*problems, *findings], closed_days=closed_days)
 
 
+def format_spot_amount(value, *, signed=False):
+    if pd.isna(value):
+        return "—"
+    rounded = int(Decimal(str(value)).quantize(Decimal("1E2"), rounding=ROUND_HALF_UP))
+    return f"{rounded:+,d}" if signed and rounded else f"{rounded:,d}"
+
+
 def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True,
                          period=DEFAULT_PERIOD, visible_start=None, visible_end=None):
     import plotly.graph_objects as go
@@ -388,11 +396,13 @@ def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True
     )
     for row, (suffix, _) in enumerate(periods, start=1):
         for field, label, color in groups:
+            amounts = frame[field + suffix]
             figure.add_trace(go.Scatter(
-                x=days, y=[None if pd.isna(value) else float(value) for value in frame[field + suffix]],
+                x=days, y=[None if pd.isna(value) else float(value) for value in amounts],
                 mode="lines+markers", marker={"size": 3}, line={"color": color},
                 name=label, legendgroup=field, showlegend=row == 1, visible=True, connectgaps=False,
-                hovertemplate="%{y:,.2f}억원<extra>%{fullData.name}</extra>",
+                customdata=[format_spot_amount(value) for value in amounts],
+                hovertemplate="%{customdata}억원<extra>%{fullData.name}</extra>",
             ), row=row, col=1)
     xaxis, first, last = chart_dates(days, period, visible_start, visible_end, closed_days)
     rangeselector = xaxis.pop("rangeselector")
@@ -421,8 +431,8 @@ def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True
         for field, label, _ in groups:
             cells = []
             for suffix, _ in periods:
-                value = latest[field + suffix]
-                cells.append("<td>—</td>" if pd.isna(value) else f"<td>{value:+,.2f}</td>")
+                amount = format_spot_amount(latest[field + suffix], signed=True)
+                cells.append(f"<td>{amount}</td>")
             rows += f'<tr><th scope="row">{label}</th>{"".join(cells)}</tr>'
         summary = f"""
 <div class="summary"><table>
@@ -433,6 +443,7 @@ def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True
     footer = f"""
 <p><b>제외 합계</b> KOSPI200 순매수액에서 삼성전자(005930)와 SK하이닉스(000660)의 순매수액을 차감합니다.</p>
 <p>KRX 현물 기준입니다. 5일·20일은 해당일을 포함한 거래일 합계이며 입력값이 빠진 구간은 비워 둡니다.</p>
+<p>요약표와 그래프 툴팁의 금액은 100억원 단위로 반올림합니다.</p>
 <p><b>출처</b> {sources}</p>"""
     chart = chart_markup(figure, "kospi200_foreign_spot", include_plotlyjs=include_plotlyjs)
     return chart_section(chart, footer, problems, summary=summary)

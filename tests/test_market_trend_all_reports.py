@@ -96,7 +96,7 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
     assert dashboard.index("KOSPI200 외국인 현물 순매수") < dashboard.index("오늘의 고거래량 종목")
     assert 'href="./kospi200_foreign_spot.html"' in dashboard
     spot_report = sent["reports/kospi200_foreign_spot.html"]
-    assert '+1,050.00' in spot_report
+    assert '<td>+1,100</td>' in spot_report
     assert "5거래일 합계" in spot_report and "20거래일 합계" in spot_report
     decoder = json.JSONDecoder()
     plot_call = spot_report.rsplit("Plotly.newPlot(", 1)[1].lstrip()
@@ -107,6 +107,8 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
     assert [trace["yaxis"] for trace in traces] == ["y", "y", "y2", "y2", "y3", "y3"]
     assert all(trace["visible"] for trace in traces)
     assert traces[0]["y"] == [1200.0] and traces[1]["y"] == [1050.0]
+    assert traces[1]["customdata"] == ["1,100"]
+    assert traces[1]["hovertemplate"].startswith("%{customdata}억원")
     for axis in ("yaxis", "yaxis2", "yaxis3"):
         assert layout[axis]["zerolinewidth"] == 3
         assert layout[axis]["rangemode"] == "tozero"
