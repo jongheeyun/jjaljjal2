@@ -530,75 +530,26 @@
             // KOSPI Card
             document.getElementById('kospi-val').innerText = parseFloat(latest.kospi).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
             
-            // Calculate KOSPI Daily Change
-            if (seriesData.length > 1) {
-                const prev = seriesData[seriesData.length - 2];
-                const change = latest.kospi - prev.kospi;
-                const changePct = (change / prev.kospi) * 100;
+            const metrics = {{ASSESSMENT_JSON}};
+            if (metrics.kospi_change_pct !== null) {
+                const change = metrics.kospi_change;
+                const changePct = metrics.kospi_change_pct;
                 const changeSign = change >= 0 ? '+' : '';
                 const changeClass = change >= 0 ? 'change-up' : 'change-down';
                 document.getElementById('kospi-change').innerHTML = `<span class="${changeClass}">${changeSign}${change.toFixed(2)} (${changeSign}${changePct.toFixed(2)}%)</span>`;
             }
-
-            // Condition 1: Equal-Weighted Index status
-            const ewiNorm = latest.ewi_norm;
-            const ewiMA200Norm = latest.ewi_ma200_norm;
-            const isEwiAbove200MA = ewiNorm >= ewiMA200Norm;
-            
             document.getElementById('ewi-val').innerText = parseFloat(latest.ewi).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-            const ewiBadge = document.getElementById('ewi-badge');
-            const cardEwi = document.getElementById('card-ewi');
-            if (isEwiAbove200MA) {
-                ewiBadge.innerText = '상회 (SAFE)';
-                ewiBadge.className = 'status-badge badge-safe';
-                cardEwi.className = 'metric-card status-safe';
-            } else {
-                ewiBadge.innerText = '이탈 (DANGER)';
-                ewiBadge.className = 'status-badge badge-danger';
-                cardEwi.className = 'metric-card status-danger';
+            document.getElementById('ratio-val').innerText = latest.breadth_ratio.toFixed(1) + '%';
+            function showStatus(badgeId, cardId, status) {
+                const badge = document.getElementById(badgeId);
+                badge.innerText = status.label;
+                badge.className = `status-badge badge-${status.level}`;
+                document.getElementById(cardId).className = `metric-card status-${status.level}`;
             }
-
-            // Condition 2: Breadth Ratio
-            const ratio = latest.breadth_ratio;
-            document.getElementById('ratio-val').innerText = ratio.toFixed(1) + '%';
-            const ratioBadge = document.getElementById('ratio-badge');
-            const cardRatio = document.getElementById('card-ratio');
-            
-            if (ratio > 50) {
-                ratioBadge.innerText = '정상 (SAFE)';
-                ratioBadge.className = 'status-badge badge-safe';
-                cardRatio.className = 'metric-card status-safe';
-            } else if (ratio > 40) {
-                ratioBadge.innerText = '경고 (WARNING)';
-                ratioBadge.className = 'status-badge badge-warn';
-                cardRatio.className = 'metric-card status-warn';
-            } else {
-                ratioBadge.innerText = '위험 (DANGER)';
-                ratioBadge.className = 'status-badge badge-danger';
-                cardRatio.className = 'metric-card status-danger';
-            }
-
-            // Market Assessment
-            const assessBadge = document.getElementById('assess-badge');
-            const assessDesc = document.getElementById('assess-desc');
-            const cardAssess = document.getElementById('card-assessment');
-            
-            if (!isEwiAbove200MA && ratio <= 40) {
-                assessBadge.innerText = '하락 강세 (BEARISH)';
-                assessBadge.className = 'status-badge badge-danger';
-                cardAssess.className = 'metric-card status-danger';
-                assessDesc.innerText = '동일가중 200일선 이탈 및 200일선 상회 비율 40% 이하로 시장 내부 하락세가 전방위적으로 심화된 상태입니다. 매수 보류 및 보수적인 대응 권장.';
-            } else if (!isEwiAbove200MA || ratio <= 50) {
-                assessBadge.innerText = '추세 약화 (CAUTION)';
-                assessBadge.className = 'status-badge badge-warn';
-                cardAssess.className = 'metric-card status-warn';
-                assessDesc.innerText = '지수가 상승하더라도 개별 종목들의 이평선 이탈이 확산되고 있어 내부 추세가 왜곡/약화되고 있습니다. 리스크 관리 필요.';
-            } else {
-                assessBadge.innerText = '상승세 유지 (BULLISH)';
-                assessBadge.className = 'status-badge badge-safe';
-                cardAssess.className = 'metric-card status-safe';
-                assessDesc.innerText = '동일가중 지수가 200일선 위에 머물고 있으며 50% 이상의 다수 종목이 상승 탄력을 유지하고 있는 견고한 상승세입니다.';
-            }
+            showStatus('ewi-badge', 'card-ewi', metrics.ewi);
+            showStatus('ratio-badge', 'card-ratio', metrics.ratio);
+            showStatus('assess-badge', 'card-assessment', metrics.assessment);
+            document.getElementById('assess-desc').innerText = metrics.assessment.description;
 
             const summary = document.getElementById('recommendation-summary');
             summary.textContent = screening.error || `추천 평가일 ${screening.evaluation_date} · ${screening.universe_count}종목 중 조건 충족 ${screening.pass_count}종목 · 상위 ${stockData.length}종목 표시`;

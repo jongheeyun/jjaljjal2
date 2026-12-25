@@ -133,6 +133,21 @@ Reports are saved to `data/strategy3_backtest/` by default. They include an HTML
 
 ## Market analysis and reports
 
+### Text reports for AI tools
+
+Menu `3 → a` and scheduled runs of the full dashboard create two UTF-8 files. Open the links at the top of the dashboard or find the files under `reports/` in the ZIP. Local copies remain in `data/market_reports/YYYYMMDD_HHMMSS/` after cleanup.
+
+- Give **`market_report.json`** to a file-reading tool for a full analysis. It contains the tables, notes, full chart history, MA200 screening results and per-stock Qullamaggie diagnostics. For large files, ask the tool to load the JSON and inspect each entry under `reports` separately.
+- Use **`market_report.md`** for a smaller input. It includes the main tables and the latest 20 rows of each chart. The full per-stock diagnostics are in the JSON.
+
+Each JSON entry records its source filename and conversion status. Check the original collection warnings even when conversion succeeded. Table rows follow `columns` order. Stock codes retain leading zeros. Chart values preserve the underlying numbers, with `null` for missing data. The KOSPI 200 cash-flow summary displays rounded amounts. The export uses the existing data and sends no requests to AI services.
+
+Full runs also collect JSON-only data in `value_analysis` (schema version 2). Check `coverage` for valid counts, then inspect `stocks` for EPS forecasts and revisions, estimated forward P/E, annual valuation samples, quarterly financials, flows relative to market cap, drawdown from the 52-week high and additional KOSDAQ diagnostics. The research universe uses the project's KOSPI list and the Korea Investment & Securities KOSDAQ 150 membership file. A failed membership check falls back to the local list with a warning.
+
+Yahoo Finance supplies quarterly results and EPS estimates. FnGuide fills missing 2026–2028 annual EPS forecasts. For 2028, FnGuide revisions require matching fiscal periods, accounting basis, observation dates and current EPS. The company monitor supplies `forward.per_12m` and `forward.pbr_12m` directly from its `Fwd. 12M(E)` column. The separate `estimated_per_12m` uses a two-year Yahoo EPS blend. Missing values remain null.
+
+Historical P/E and P/B use up to five fiscal year-end observations from Stock Analysis or Yahoo Finance. The public FnGuide and Naver charts checked did not supply five years of daily multiples. Extra market data requests can extend the run. The local cache is under `data/market_reports/cache/`. These diagnostics do not change the trading universe or place orders.
+
 ### Scheduled Telegram reports
 
 The main menu starts these weekday report jobs independently of Strategy 2 live trading. Times follow the computer's local clock. For Korean market hours, set the host to Korea Standard Time and keep the program running before the scheduled times. Check market holidays separately.

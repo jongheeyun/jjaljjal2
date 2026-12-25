@@ -6,7 +6,36 @@ import yfinance as yf
 from datetime import datetime, timedelta
 from quant.ma200_screening import build_recommendations
 
-def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_path='templates/market_breadth_template.html'):
+
+def assess_breadth(series):
+    """One set of status labels and thresholds for both dashboard and text exports."""
+    latest = series[-1]
+    above = latest['ewi_norm'] >= latest['ewi_ma200_norm']
+    ratio = latest['breadth_ratio']
+    if not above and ratio <= 40:
+        level, label = 'danger', '하락 강세 (BEARISH)'
+        description = '동일가중 200일선 이탈 및 200일선 상회 비율 40% 이하로 시장 내부 하락세가 전방위적으로 심화된 상태입니다. 매수 보류 및 보수적인 대응 권장.'
+    elif not above or ratio <= 50:
+        level, label = 'warn', '추세 약화 (CAUTION)'
+        description = '지수가 상승하더라도 개별 종목들의 이평선 이탈이 확산되고 있어 내부 추세가 왜곡/약화되고 있습니다. 리스크 관리 필요.'
+    else:
+        level, label = 'safe', '상승세 유지 (BULLISH)'
+        description = '동일가중 지수가 200일선 위에 머물고 있으며 50% 이상의 다수 종목이 상승 탄력을 유지하고 있는 견고한 상승세입니다.'
+    previous = series[-2]['kospi'] if len(series) > 1 else None
+    change = latest['kospi'] - previous if previous is not None else None
+    return {
+        'kospi_change': change,
+        'kospi_change_pct': change / previous * 100 if previous else None,
+        'ewi': {'level': 'safe', 'label': '상회 (SAFE)'} if above else {'level': 'danger', 'label': '이탈 (DANGER)'},
+        'ratio': ({'level': 'safe', 'label': '정상 (SAFE)'} if ratio > 50 else
+                  {'level': 'warn', 'label': '경고 (WARNING)'} if ratio > 40 else
+                  {'level': 'danger', 'label': '위험 (DANGER)'}),
+        'assessment': {'level': level, 'label': label, 'description': description},
+    }
+
+
+def calculate_market_breadth(csv_path='screener/kospi200_2025.csv',
+                             template_path='templates/market_breadth_template.html', *, export=None):
     """
     KOSPI 200 종목 데이터를 바탕으로 동일가중 지수 및 200일선 상회 비율을 계산하여
     HTML 보고서를 생성하는 함수
@@ -170,6 +199,8 @@ def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_pat
     # 템플릿에 데이터 치환
     html_content = html_content.replace('{{GENERATED_TIME}}', generated_time_str)
     html_content = html_content.replace('{{DATA_JSON}}', json.dumps(series_data, ensure_ascii=False))
+    metrics = assess_breadth(series_data)
+    html_content = html_content.replace('{{ASSESSMENT_JSON}}', json.dumps(metrics, ensure_ascii=False))
     report_json = json.dumps(recommendations, ensure_ascii=False, allow_nan=False)
     html_content = html_content.replace('{{SCREENING_JSON}}', report_json.replace('<', r'\u003c'))
     
@@ -186,6 +217,8 @@ def calculate_market_breadth(csv_path='screener/kospi200_2025.csv', template_pat
         f.write(html_content)
         
     print(f"🎉 성공적으로 보고서가 생성되었습니다: {os.path.abspath(report_filename)}")
+    if export is not None:
+        export.update(metrics=metrics, screening=recommendations, series=series_data, benchmark=kospi_series)
     return os.path.abspath(report_filename)
 
 if __name__ == '__main__':

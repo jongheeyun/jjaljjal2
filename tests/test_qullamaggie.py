@@ -281,6 +281,18 @@ def test_rank_all_passes_and_display_only_ten(tmp_path,sample):
     assert '평가일 돌파 후보' in html
     assert 'stockeasy.intellio.kr/stock-analysis/stock-info/000000' in html
     path=generate_qullamaggie_report(output_dir=tmp_path/'reports',archive_dir=tmp_path/'archive',**kwargs)
+    from quant.market_report_export import build_report, markdown
+    card = dict(id="qullamaggie", title="쿨라매기", desc="설명", filename=Path(path).name)
+    document = build_report([card], "2026-09-28", tmp_path / "reports")
+    report = document["reports"]["qullamaggie"]
+    assert len(report["diagnostics"]) == 15
+    first = report["diagnostics"][0]
+    assert first["ticker"] == run["rows"][0]["ticker"]
+    assert len(first["conditions"]["rows"]) == len(run["rows"][0]["conditions"])
+    assert first["conditions"]["rows"][0][1] == run["rows"][0]["conditions"][0]["rule_id"]
+    table, = [block for block in report["blocks"] if "columns" in block]
+    assert [row[0] for row in table["rows"]] == tickers[:10]
+    assert tickers[0] in markdown(document) and tickers[-1] not in markdown(document)
     assert Path(path).exists()
     assert len(list((tmp_path/'archive').rglob('latest.json')))==1
 

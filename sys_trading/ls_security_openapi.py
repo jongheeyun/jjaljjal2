@@ -703,7 +703,8 @@ class LSSecurityOpenAPI:
                             'diff': item.get('diff'), # 등락율
                             'volume': item.get('volume'), # 누적거래량
                             'institution': item.get('tjj0018'), # 기관
-                            'foreign': item.get('tjj0009'), # 외국인
+                            'foreign': item.get('tjj0009'), # 등록외국인
+                            'foreign_total': item.get('tjj0016'), # 외인계(등록+미등록)
                             'individual': item.get('tjj0008'), # 개인
                             'value': item.get('value') # 거래대금
                         }

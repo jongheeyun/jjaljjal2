@@ -249,7 +249,9 @@ def test_report_integration_without_network_or_orders(tmp_path, sample, monkeypa
     from quant.ma200_screening import build_recommendations as real_build
     monkeypatch.setattr(breadth, 'build_recommendations', lambda names, index:
                         real_build(names, index, now='2026-09-26'))
-    report_path = breadth.calculate_market_breadth('universe.csv', root / 'templates/market_breadth_template.html')
+    data = {}
+    report_path = breadth.calculate_market_breadth('universe.csv', root / 'templates/market_breadth_template.html',
+                                                  export=data)
     html = Path(report_path).read_text()
     saved = json.loads(next((tmp_path / 'reports').glob('ma200_recommendations_*.json')).read_text())
     assert len(saved['recommendations']) == 10
@@ -261,6 +263,21 @@ def test_report_integration_without_network_or_orders(tmp_path, sample, monkeypa
     assert r'\u003c종목>' in html
     assert 'stockeasy.intellio.kr/stock-analysis/stock-info/' in html
     assert calls[0]['auto_adjust'] is True
+
+    from quant.market_report_export import build_report, markdown
+    card = dict(id="breadth", title="시장 폭", desc="설명", filename=Path(report_path).name, data=data)
+    document = build_report([card], "2026-09-26")
+    report = document["reports"]["breadth"]
+    assert report["screening"] == saved
+    assert report["metrics"]["assessment"]["label"] in html
+    assert report["series"]["rows"] == [list(row.values()) for row in data["series"]]
+    assert len(report["series"]["rows"]) > 20
+    table, = [b for b in report["blocks"] if "columns" in b]
+    assert len(table["rows"]) == 10
+    assert table["rows"][0][1] == "000001"
+    md = markdown(document)
+    assert "최근 20행" in md and "12종목" in md
+    assert data["series"][0]["date"] not in md and data["series"][-1]["date"] in md
 
 
 def test_flow_duplicate_conflict_does_not_erase_price_metrics(sample):

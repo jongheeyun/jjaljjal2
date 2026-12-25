@@ -362,14 +362,30 @@ def validation_messages(connection, frame, start, end):
     return messages, sorted(closed)
 
 
-def generate_foreign_flow_report(output_dir, *, broker, db_path=DEFAULT_DB):
+def _chart_table(frame, fields):
+    """Use the chart's numeric values, including gaps, before tooltip rounding."""
+    values = frame[[key for key, _ in fields]]
+    return {
+        "columns": ["날짜", *(label for _, label in fields)],
+        "rows": [
+            [day.strftime("%Y-%m-%d"), *(None if pd.isna(v) else float(v) for v in row)]
+            for day, *row in values.itertuples(name=None)
+        ],
+    }
+
+
+def generate_foreign_flow_report(output_dir, *, broker, db_path=DEFAULT_DB, export=None):
     """Refresh the chart sources in the shared cache and write an offline report."""
     start, end = DEFAULT_START, yesterday_kst()
     with closing(open_db(db_path)) as connection:
         problems = update_data(connection, start, end, broker=broker, include_kospi=False)
         frame = load_series(connection, start, end)
         findings, closed_days = validation_messages(connection, frame, start, end)
-    return make_report(frame, output_dir, problems=[*problems, *findings], closed_days=closed_days)
+    path = make_report(frame, output_dir, problems=[*problems, *findings], closed_days=closed_days)
+    if export is not None:
+        fields = [(key, f"{label} ({unit})") for key, label, unit in HOVER_FIELDS]
+        export["series"] = _chart_table(frame, fields)
+    return path
 
 
 def format_spot_amount(value, *, signed=False):
@@ -379,23 +395,25 @@ def format_spot_amount(value, *, signed=False):
     return f"{rounded:+,d}" if signed and rounded else f"{rounded:,d}"
 
 
+SPOT_GROUPS = (
+    ("kospi200_spot", "KOSPI200 전체", "#2857a8"),
+    ("excluded_spot", "삼성전자·SK하이닉스 제외", "#b76b09"),
+)
+SPOT_PERIODS = (("", "일별"), ("_5d", "5거래일 합계"), ("_20d", "20거래일 합계"))
+
+
 def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True,
                          period=DEFAULT_PERIOD, visible_start=None, visible_end=None):
     import plotly.graph_objects as go
     from plotly.subplots import make_subplots
 
-    groups = (
-        ("kospi200_spot", "KOSPI200 전체", "#2857a8"),
-        ("excluded_spot", "삼성전자·SK하이닉스 제외", "#b76b09"),
-    )
-    periods = (("", "일별"), ("_5d", "5거래일 합계"), ("_20d", "20거래일 합계"))
     days = frame.index.strftime("%Y-%m-%d").tolist()
     figure = make_subplots(
-        rows=len(periods), cols=1, shared_xaxes=True, vertical_spacing=0.10,
-        subplot_titles=[label for _, label in periods],
+        rows=len(SPOT_PERIODS), cols=1, shared_xaxes=True, vertical_spacing=0.10,
+        subplot_titles=[label for _, label in SPOT_PERIODS],
     )
-    for row, (suffix, _) in enumerate(periods, start=1):
-        for field, label, color in groups:
+    for row, (suffix, _) in enumerate(SPOT_PERIODS, start=1):
+        for field, label, color in SPOT_GROUPS:
             amounts = frame[field + suffix]
             figure.add_trace(go.Scatter(
                 x=days, y=[None if pd.isna(value) else float(value) for value in amounts],
@@ -409,7 +427,7 @@ def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True
     rangeslider = xaxis.pop("rangeslider")
     figure.update_xaxes(**xaxis)
     figure.update_xaxes(rangeselector=rangeselector, row=1, col=1)
-    figure.update_xaxes(rangeslider=rangeslider, row=len(periods), col=1)
+    figure.update_xaxes(rangeslider=rangeslider, row=len(SPOT_PERIODS), col=1)
     figure.update_yaxes(
         title_text="억원", tickformat=",.0f", rangemode="tozero", fixedrange=True,
         zeroline=True, zerolinecolor="#394554", zerolinewidth=3,
@@ -426,11 +444,11 @@ def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True
     summary = ""
     if days:
         latest = frame.iloc[-1]
-        headers = "".join(f'<th scope="col">{label}</th>' for _, label in periods)
+        headers = "".join(f'<th scope="col">{label}</th>' for _, label in SPOT_PERIODS)
         rows = ""
-        for field, label, _ in groups:
+        for field, label, _ in SPOT_GROUPS:
             cells = []
-            for suffix, _ in periods:
+            for suffix, _ in SPOT_PERIODS:
                 amount = format_spot_amount(latest[field + suffix], signed=True)
                 cells.append(f"<td>{amount}</td>")
             rows += f'<tr><th scope="row">{label}</th>{"".join(cells)}</tr>'
@@ -449,7 +467,7 @@ def kospi200_spot_section(frame, problems, closed_days, *, include_plotlyjs=True
     return chart_section(chart, footer, problems, summary=summary)
 
 
-def generate_kospi200_spot_report(output_dir, *, broker, db_path=DEFAULT_DB):
+def generate_kospi200_spot_report(output_dir, *, broker, db_path=DEFAULT_DB, export=None):
     with closing(open_db(db_path)) as connection:
         frame, problems, closed_days = kospi200_spot_series(
             connection, DEFAULT_START, yesterday_kst(), broker=broker,
@@ -458,6 +476,10 @@ def generate_kospi200_spot_report(output_dir, *, broker, db_path=DEFAULT_DB):
     out.mkdir(parents=True, exist_ok=True)
     path = out / "kospi200_foreign_spot.html"
     write_text(path, chart_page(KOSPI200_SPOT_TITLE, kospi200_spot_section(frame, problems, closed_days)))
+    if export is not None:
+        fields = [(key + suffix, f"{label} {period} (억원)")
+                  for suffix, period in SPOT_PERIODS for key, label, _ in SPOT_GROUPS]
+        export["series"] = _chart_table(frame, fields)
     return path.resolve()
 
 

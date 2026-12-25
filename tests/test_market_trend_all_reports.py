@@ -16,6 +16,9 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
 
     # Isolate report cleanup and replace every data source and notification.
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("quant.market_value.prepare_public", lambda *args: (
+        {"000001": "코스닥"}, {"source": "PROJECT_LIST", "count": 1}, {},
+    ))
     market = MarketTrend.__new__(MarketTrend)
     market.ls_openapi = Mock()
     day = date(2026, 11, 13)
@@ -57,7 +60,20 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
     reports.mkdir()
     breadth = reports / 'breadth.html'
     breadth.write_text('existing breadth report')
-    monkeypatch.setattr('quant.market_breadth.calculate_market_breadth', Mock(return_value=str(breadth)))
+    (reports / 'old.html').write_text('unrelated older report')
+    (reports / 'market_report.json').write_text('outdated export')
+
+    def generate_breadth(*, export):
+        from quant.market_breadth import assess_breadth
+        series = [dict(date="2026-11-13", kospi=2000, kospi_norm=100, ewi=120, ewi_norm=100,
+                       ewi_ma200_norm=90, breadth_ratio=55)]
+        export.update(series=series, metrics=assess_breadth(series), screening=dict(
+            error="분석할 종목이 없습니다.", limitations=[], stale_sessions=None,
+            recommendations=[], results=[], reason_counts={}, status_counts={},
+        ))
+        return str(breadth)
+
+    monkeypatch.setattr('quant.market_breadth.calculate_market_breadth', generate_breadth)
 
     report = reports / 'qullamaggie_2026-09-23.html'
     archive = tmp_path / 'data' / 'qullamaggie' / 'snapshot.json'
@@ -92,6 +108,34 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
     assert sent[f'reports/{report.name}'] == '<h1>쿨라매기 종목 추천</h1>'
     assert sent['reports/breadth.html'] == 'existing breadth report'
     dashboard = sent['reports/index.html']
+    for name in ["market_report.json", "market_report.md"]:
+        assert f'href="./{name}"' in dashboard
+        saved, = Path("data/market_reports").glob(f"*/{name}")
+        assert saved.read_text(encoding="utf-8") == sent[f"reports/{name}"]
+    exported = sent["reports/market_report.json"]
+    md = sent["reports/market_report.md"]
+    assert "unrelated older report" not in exported and "Plotly.newPlot" not in exported
+    document = json.loads(exported)
+    sections = document["reports"]
+    assert document["schema_version"] == 2
+    assert [r["ticker"] for r in document["value_analysis"]["stocks"]] == ["005930", "000001"]
+    assert document["value_analysis"]["stocks"][1]["diagnostics"]["status"] == "UNKNOWN"
+    assert len(sections) == 14
+    assert not any(item["status"] == "export_error" for item in sections.values())
+    assert "BULLISH" in md and "분석할 종목이 없습니다." in md
+    assert sections["high_volume"]["status"] == "unavailable"
+    assert sections["qullamaggie"]["blocks"] == [{"heading": "쿨라매기 종목 추천"}]
+    spot = sections["kospi200_spot"]
+    assert spot["series"]["rows"] == [["2026-11-13", 1200, 1050, None, None, None, None]]
+    summary = spot["blocks"][0]
+    assert "2026-11-13" in summary["caption"]
+    assert summary["rows"][1] == ["삼성전자·SK하이닉스 제외", "+1,100", "—", "—"]
+    assert "+1,100" in md and "1050.0" in md
+    flow = sections["foreign_flow"]
+    if fail_chart:
+        assert flow["status"] == "unavailable" and "series" not in flow
+    else:
+        assert flow["series"]["rows"] == [["2026-11-13", 824.78, 1200, -100, 1100, None, None, None]]
     assert dashboard.index("쿨라매기 종목 추천") < dashboard.index("KOSPI200 외국인 현물 순매수")
     assert dashboard.index("KOSPI200 외국인 현물 순매수") < dashboard.index("오늘의 고거래량 종목")
     assert 'href="./kospi200_foreign_spot.html"' in dashboard

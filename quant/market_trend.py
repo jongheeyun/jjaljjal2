@@ -3,6 +3,7 @@ import configparser
 import csv
 import re
 import sqlite3
+import threading
 import time
 import asyncio
 import requests
@@ -10,11 +11,15 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.font_manager as fm
 import matplotlib.dates as mdates
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from html import escape
+from pathlib import Path
 from bs4 import BeautifulSoup
 from typing import List, Tuple, Callable, Dict
 from pykrx import stock
 from db.stock_db import StockDB
+from quant.foreign_flow import FlowDataError, KST, parse_ls_rows
+from quant import market_value
 from quant.quant_strategy import QuantStrategy
 import sys_trading.ls_security_openapi
 import yfinance as yf
@@ -848,37 +853,50 @@ class MarketTrend:
 
 
 
-    def generate_top_foreign_net_buy_report(self, top: int, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
-        """
-        최근 외국인 누적 순매수 금액 상위 종목 리스트를 HTML 보고서로 생성하는 함수
-        Args:
-            kospi_tickers: KOSPI 종목 리스트
-            kosdaq_tickers: KOSDAQ 종목 리스트
-        Returns:
-            str: 생성된 HTML 파일 경로
-        """
-        end_date_dt = datetime.now()
-        start_date_dt = end_date_dt - timedelta(days=10)
-        start_date, end_date = start_date_dt.strftime("%Y%m%d"), end_date_dt.strftime("%Y%m%d")
-        
-        print(f"Analyzing foreign net buy stocks ({start_date}-{end_date}) for KOSPI tickers...")
-        # get_investor_trade_trends_top_stocks returns (ticker, name, amount)
-        kospi_top_data = self.get_investor_trade_trends_top_stocks(kospi_tickers, start_date, end_date, 'foreign', top)
-        kospi_report_data = []
-        for ticker, name, amount in kospi_top_data:
-             kospi_report_data.append((ticker, name, self._get_naver_finance_url(ticker)))
+    def _recent_foreign_trading_days(self) -> List[date]:
+        """두 시장에 공통으로 적용할 최근 10거래일을 KOSPI200 일봉에서 구한다."""
+        now = datetime.now(KST)
+        end = now.date()
+        if (now.hour, now.minute) < (15, 30):
+            end -= timedelta(days=1)
+        start = end - timedelta(days=35)
+        payload = self.ls_openapi.get_daily_kospi200(f"{start:%Y%m%d}", f"{end:%Y%m%d}")
+        rows, invalid = parse_ls_rows(payload, "kospi200", start, end)
+        if invalid or len(rows) < 10:
+            raise FlowDataError("최근 10거래일 확인 실패")
+        return sorted(rows)[-10:]
 
-        print(f"Analyzing foreign net buy stocks ({start_date}-{end_date}) for KOSDAQ tickers...")
-        kosdaq_top_data = self.get_investor_trade_trends_top_stocks(kosdaq_tickers, start_date, end_date, 'foreign', top)
-        kosdaq_report_data = []
-        for ticker, name, amount in kosdaq_top_data:
-             kosdaq_report_data.append((ticker, name, self._get_naver_finance_url(ticker)))
+    def generate_top_foreign_net_buy_report(
+        self, top: int, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]],
+        *, flow_data=None,
+    ) -> str:
+        title = f"외국인 누적 순매수 상위 {top} · 최근 10거래일"
+        try:
+            days = self._recent_foreign_trading_days()
+        except (FlowDataError, sys_trading.ls_security_openapi.LSInvestorDataError):
+            message = "<p>최근 10거래일을 확인할 수 없어 순위를 산출하지 못했습니다.</p>"
+            return self._write_html_report(title, "foreign_net_buy", message)
 
-        return self._generate_html_report("외국인 누적 순매수 상위 종목", "foreign_net_buy",
-                                          f"KOSPI 외국인 순매수 상위 ({start_date[4:]}~{end_date[4:]})", kospi_report_data,
-                                          f"KOSDAQ 외국인 순매수 상위 ({start_date[4:]}~{end_date[4:]})", kosdaq_report_data)
-
-
+        if flow_data is not None:
+            flow_data.update(dates=[day.strftime("%Y%m%d") for day in days], amounts={})
+        sections = [f"<p>{days[0]} ~ {days[-1]} · KRX 외국인(등록·미등록) · 단위 억원</p>"]
+        for market, tickers in (("KOSPI200", kospi_tickers), ("KOSDAQ150", kosdaq_tickers)):
+            ranked, missing = self.get_investor_trade_trends_top_stocks(tickers, days, "foreign", top, flow_data)
+            sections.append(f"<div class='section-header'>{market}</div>")
+            if missing:
+                sections.append(f"<p>조회 실패 또는 10거래일 금액 누락으로 {missing}종목 제외</p>")
+            if not ranked:
+                sections.append("<p>산출 불가</p>" if missing == len(tickers) else "<p>순매수 종목이 없습니다.</p>")
+                continue
+            sections.append("<table><tr><th>순위</th><th>종목명</th><th>누적 순매수 금액(억원)</th></tr>")
+            for rank, (ticker, name, amount) in enumerate(ranked, 1):
+                url = escape(self._get_naver_finance_url(ticker))
+                sections.append(
+                    f"<tr><td>{rank}</td><td><a href='{url}' target='_blank'>{escape(name)}</a></td>"
+                    f"<td style='text-align:right'>{amount:,.2f}</td></tr>"
+                )
+            sections.append("</table>")
+        return self._write_html_report(title, "foreign_net_buy", "".join(sections))
 
     def generate_consecutive_buy_report(self, days: int, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
         """
@@ -1473,9 +1491,15 @@ class MarketTrend:
         """
         HTML 보고서를 생성하는 공통 헬퍼 메서드
         """
+        tables = self._generate_simple_html_table(kospi_title, kospi_items)
+        tables += self._generate_simple_html_table(kosdaq_title, kosdaq_items)
+        return self._write_html_report(report_title, file_prefix, tables)
+
+    def _write_html_report(self, report_title: str, file_prefix: str, body: str) -> str:
         html_content = """
         <html>
         <head>
+            <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>""" + report_title + """</title>
             <style>
@@ -1505,11 +1529,7 @@ class MarketTrend:
             <p>Generated at: """ + datetime.now().strftime("%Y-%m-%d %H:%M:%S") + """</p>
         """
         
-        # KOSPI Table
-        html_content += self._generate_simple_html_table(kospi_title, kospi_items)
-        # KOSDAQ Table
-        html_content += self._generate_simple_html_table(kosdaq_title, kosdaq_items)
-
+        html_content += body
         html_content += """
         </body>
         </html>
@@ -2572,55 +2592,32 @@ class MarketTrend:
         return matching_stocks
 
 
-    def get_investor_trade_trends_top_stocks(self, tickers: List[Tuple[str, str]],
-                                             start_date: str, end_date: str,
-                                             who: str, top: int = 10) -> List[Tuple[str, str, float]]:
-        """
-        지정된 기간 동안 투자자(외국인/기관)별 누적 순매수 금액 상위 종목을 리스트로 반환합니다.
-        Args:
-            tickers: 종목 코드와 종목명 리스트
-            start_date: 시작일 (YYYYMMDD)
-            end_date: 종료일 (YYYYMMDD)
-            who: 투자자 ('foreign', 'institution')
-            top: 상위 종목 수
-        Returns:
-            List[Tuple[str, str, float]]: (ticker, name, net_buy_amount) 튜플 리스트
-        """
-        investor_data = []
-        target_key = "foreign" if who == "foreign" else "institution"
-
-        for i, (ticker, name) in enumerate(tickers):
-            # volvalgb="0" (금액), msmdgb="0" (순매수), nujukgb="1" (누적), marketgb="K" (KRX)
-            trends = self.ls_openapi.get_investor_trade_trends2(ticker, start_date, end_date, "0", "0", "1", "K")
-            time.sleep(0.3) # API 연속 호출 제한
-            if not trends:
+    def get_investor_trade_trends_top_stocks(
+        self, tickers: List[Tuple[str, str]], days: List[date], who: str, top: int = 10, flow_data=None,
+    ) -> Tuple[List[Tuple[str, str, float]], int]:
+        """공통 거래일의 일별 순매수금액 합계 상위 종목(억원)과 자료 부족 종목 수."""
+        target_key = {"foreign": "foreign_total", "institution": "institution"}[who]
+        dates = [day.strftime("%Y%m%d") for day in days]
+        ranked = []
+        missing = 0
+        for i, (ticker, name) in enumerate(tickers, 1):
+            print(f"\r순매수 금액 상위 종목 분석 중 {i / len(tickers):.1%}", end="")
+            trends = self.ls_openapi.get_investor_trade_trends2(
+                ticker, dates[0], dates[-1], volvalgb="0", msmdgb="0", nujukgb="0", marketgb="K",
+            )
+            time.sleep(0.3)
+            amounts = market_value.flow_amounts(trends, dates)
+            if flow_data is not None:
+                flow_data["amounts"][ticker] = amounts
+            total = amounts[target_key]
+            if total is None:
+                missing += 1
                 continue
-
-            # 누적 조회의 경우, 기간 내 누적합이므로 마지막 날짜(가장 최신 날짜)의 데이터를 가져옵니다.
-            sorted_dates = sorted(trends.keys(), reverse=True)
-            if not sorted_dates:
-                 continue
-            latest_date = sorted_dates[0]
-            data = trends[latest_date]
-            if not data:
-                continue
-
-            try:
-                # API 응답에서 해당 투자자의 순매수 금액 추출
-                net_buy_amount = float(data.get(target_key, 0))
-                investor_data.append((ticker, name, net_buy_amount))
-            except (ValueError, TypeError):
-                continue
-            
-            # 진행 상황 표시
-            progress = (i + 1) / len(tickers) * 100
-            print(f"\r{who.capitalize()} 순매수 상위 종목 분석 중: {progress:.1f}%", end="")
-        print("") # 줄바꿈
-
-        # 금액 기준 내림차순 정렬
-        investor_data.sort(key=lambda x: x[2], reverse=True)
-        # 상위 top 개 종목 추출
-        return investor_data[:top]
+            if total > 0:
+                ranked.append((ticker, name, total / 100))
+        print()
+        ranked.sort(key=lambda item: (-item[2], item[0]))
+        return ranked[:top], missing
 
     def _check_condition(self, condition: str, current_price: float, quant: QuantStrategy) -> bool:
         """
@@ -2749,7 +2746,7 @@ class MarketTrend:
             print("13. 연도별 최고 수익률 종목")
             print("14. 주요 산업 ETF 수익률 분석")
             print("15. 60주 이동평균선 돌파 종목")
-            print("16. 외국인 누적 순매수 상위 10")
+            print("16. 외국인 누적 순매수 상위 10 (최근 10거래일, 억원)")
             print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
             print("18. RS 지표 분석")
             print("19. 나스닥 vs 코스피 vs 비트코인")
@@ -2868,6 +2865,17 @@ class MarketTrend:
                                      send_image_func: Callable[[str], asyncio.Future],
                                      send_message_func: Callable[[str], asyncio.Future],
                                      send_document_func: Callable[[str], asyncio.Future]):
+        # Overlap public research with the existing scan. Only the main scan uses the LS session.
+        stop = threading.Event()
+        public = asyncio.get_running_loop().run_in_executor(
+            None, market_value.prepare_public, kospi_tickers, kosdaq_tickers, stop,
+        )
+        try:
+            await self._full_dashboard(kospi_tickers, kosdaq_tickers, send_document_func, public)
+        finally:
+            stop.set()
+
+    async def _full_dashboard(self, kospi_tickers, kosdaq_tickers, send_document_func, public):
         import zipfile
 
         print("고거래량 종목 확인 중...\n")
@@ -2899,7 +2907,8 @@ class MarketTrend:
         await asyncio.sleep(1)
 
         print("외국인 누적 순매수 상위 종목 확인 중...\n")
-        file8 = self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers)
+        flow_data_10d = {}
+        file8 = self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers, flow_data=flow_data_10d)
         await asyncio.sleep(1)
 
         print("전략3 후보 종목 확인 중...\n")
@@ -2908,7 +2917,8 @@ class MarketTrend:
 
         print("코스피 시장 폭 추세 보고서 생성 중...\n")
         from quant.market_breadth import calculate_market_breadth
-        file_breadth = calculate_market_breadth()
+        breadth_data = {}
+        file_breadth = calculate_market_breadth(export=breadth_data)
         await asyncio.sleep(1)
 
         print("쿨라매기 종목 추천 보고서 생성 중...\n")
@@ -2924,94 +2934,142 @@ class MarketTrend:
             FlowDataError, KOSPI200_SPOT_TITLE, generate_foreign_flow_report, generate_kospi200_spot_report,
         )
 
-        async def collect_chart(title, generate):
+        async def collect_chart(title, generate, data):
             print(f"{title} 차트 생성 중...\n")
             try:
-                return await asyncio.to_thread(generate, "reports", broker=self.ls_openapi)
+                return await asyncio.to_thread(generate, "reports", broker=self.ls_openapi, export=data)
             except (FlowDataError, ImportError, OSError, sqlite3.Error) as exc:
                 print(f"{title} 차트 생성 실패 ({type(exc).__name__})")
                 return None
 
-        file_foreign_flow = await collect_chart("외국인 선현물 동향", generate_foreign_flow_report)
-        file_kospi200_spot = await collect_chart(KOSPI200_SPOT_TITLE, generate_kospi200_spot_report)
+        flow_data, spot_data = {}, {}
+        file_foreign_flow = await collect_chart("외국인 선현물 동향", generate_foreign_flow_report, flow_data)
+        file_kospi200_spot = await collect_chart(KOSPI200_SPOT_TITLE, generate_kospi200_spot_report, spot_data)
+
+        print("AI 보고서용 가치 분석 및 코스닥150 상세 진단 수집 중...")
+        try:
+            prepared = await public
+            value_analysis = await asyncio.to_thread(
+                market_value.collect_value, kospi_tickers, prepared, flow_data_10d,
+                breadth_data.pop("benchmark", None), self.ls_openapi,
+            )
+            print(f"가치 분석 {value_analysis['stock_count']}종목, 코스닥 상세 진단 {value_analysis['diagnosed_count']}종목")
+        except Exception as exc:
+            print(f"가치 분석 수집 실패 ({type(exc).__name__}) · 기존 보고서 생성을 계속합니다.")
+            value_analysis = {"status": "error", "errors": [type(exc).__name__], "stocks": []}
 
         # 1. index.html 파일 생성
-        date_str = datetime.now().strftime("%Y%m%d")
-        generated_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        generated_at = datetime.now().astimezone()
+        date_str = generated_at.strftime("%Y%m%d")
+        generated_time = generated_at.strftime("%Y-%m-%d %H:%M:%S")
 
         reports_data = [
             {
+                "id": "breadth",
+                "data": breadth_data,
                 "title": "코스피 시장 폭 추세 보고서",
                 "desc": "KOSPI200 시장 폭 추세와 MA200·상대수익률·수급 조건 기반 최대 10종목 추천",
                 "filename": os.path.basename(file_breadth) if file_breadth else None
             },
             {
+                "id": "qullamaggie",
                 "title": "쿨라매기 종목 추천 (KOSPI200)",
                 "desc": "선행 상승 후 첫 조정과 가격·거래량 수렴 조건을 충족한 관찰 후보 및 돌파 후보",
                 "filename": os.path.basename(file_qullamaggie) if file_qullamaggie else None
             },
             {
+                "id": "kospi200_spot",
+                "data": spot_data,
                 "title": KOSPI200_SPOT_TITLE,
                 "desc": "일별·5거래일·20거래일 순매수 합계와 삼성전자·SK하이닉스 제외 수급 비교",
                 "filename": os.path.basename(file_kospi200_spot) if file_kospi200_spot else None,
             },
             {
+                "id": "high_volume",
                 "title": "오늘의 고거래량 종목",
                 "desc": "KOSPI 200, KOSDAQ 150 종목 중 당일 거래량이 급증한 종목 목록",
                 "filename": os.path.basename(file1) if file1 else None
             },
             {
+                "id": "high_52w",
                 "title": "오늘 52주 신고가 종목",
                 "desc": "최근 52주(1년) 내에 최고가를 경신한 강세 종목 목록",
                 "filename": os.path.basename(file2) if file2 else None
             },
             {
+                "id": "breakout_60w",
                 "title": "60주 이동 평균선 돌파 종목",
                 "desc": "중장기 상승 추세 전환 시그널인 60주 이평선을 돌파한 종목 목록",
                 "filename": os.path.basename(file3) if file3 else None
             },
             {
+                "id": "daily_alignment",
                 "title": "일봉 이평선 정배열 종목",
                 "desc": "단기/중기 상승 추세를 보여주는 일봉 이평선 정배열(5/20/60/120) 종목 목록",
                 "filename": os.path.basename(file4) if file4 else None
             },
             {
+                "id": "weekly_alignment",
                 "title": "주봉 이평선 정배열 종목",
                 "desc": "장기적인 우상향 추세가 확립된 주봉 이평선 정배열 종목 목록",
                 "filename": os.path.basename(file5) if file5 else None
             },
             {
+                "id": "etf_returns",
                 "title": "주요 산업 ETF 수익률 분석",
                 "desc": "국내 주요 산업 섹터별 ETF의 기간별(1D~1Y) 수익률 비교 분석",
                 "filename": os.path.basename(file6) if file6 else None
             },
             {
+                "id": "consecutive_buy",
                 "title": "외국인/기관 연속 순매수 종목",
                 "desc": "최근 5거래일 연속으로 메이저 수급(외국인, 기관)이 유입된 종목 목록",
                 "filename": os.path.basename(file7) if file7 else None
             },
             {
+                "id": "foreign_net_buy",
                 "title": "외국인 누적 순매수 상위 10",
-                "desc": "최근 일정 기간 동안 외국인이 가장 많이 누적 순매수한 상위 10개 종목",
+                "desc": "최근 10거래일 외국인 누적 순매수 금액(억원) 기준 KOSPI200·KOSDAQ150 각각 상위 10개 종목",
                 "filename": os.path.basename(file8) if file8 else None
             },
             {
+                "id": "strategy3",
                 "title": "전략3 후보 종목",
                 "desc": "QuantStrategy의 전략3(주봉/월봉 BUY 시그널) 조건에 부합하는 종목 목록",
                 "filename": os.path.basename(file9) if file9 else None
             },
             {
+                "id": "bullish_score",
                 "title": "KOSPI/KOSDAQ 종목별 점수화 보고서",
                 "desc": "이평선, 거래량, 수급, 스토캐스틱 등 다각도 지표로 점수화한 종합 분석 보고서",
                 "filename": os.path.basename(html_report) if html_report else None
             },
             {
+                "id": "foreign_flow",
+                "data": flow_data,
                 "title": "외국인 선현물 동향",
                 "desc": "외국인 현물·선물 순매수 추이와 KOSPI200 종가 · 기본 최근 3개월",
                 "filename": os.path.basename(file_foreign_flow) if file_foreign_flow else None,
                 "embed": True,
             }
         ]
+
+        from quant.market_report_export import export_reports
+
+        archive_dir = Path("data/market_reports") / generated_at.strftime("%Y%m%d_%H%M%S")
+        try:
+            text_files = await asyncio.to_thread(
+                export_reports, reports_data, generated_at.isoformat(timespec="seconds"), archive_dir, value_analysis,
+            )
+        except Exception as exc:
+            print(f"AI 보고서 생성 실패 ({type(exc).__name__}) · HTML 전송을 계속합니다.")
+            text_files = {}
+        text_links = ""
+        if text_files:
+            text_links = (
+                '<p><a class="btn" href="./market_report.json" download>AI용 전체 데이터 (JSON)</a> '
+                '<a class="btn" href="./market_report.md" download>주요 표와 최근 추이 (Markdown)</a></p>'
+            )
 
         cards_html = ""
         total_reports = 0
@@ -3264,6 +3322,7 @@ class MarketTrend:
         <header>
             <h1>STOCK MARKET DASHBOARD</h1>
             <p>오늘의 시장 분석 보고서 포털</p>
+            """ + text_links + """
         </header>
 
         <div class="stats-container">
@@ -3302,12 +3361,15 @@ class MarketTrend:
         zip_filename = f"reports_{date_str}.zip"
         try:
             with zipfile.ZipFile(zip_filename, 'w', zipfile.ZIP_DEFLATED) as zipf:
+                for name, content in text_files.items():
+                    zipf.writestr(f"reports/{name}", content)
                 for root, dirs, files in os.walk("reports"):
                     for file in files:
                         file_path = os.path.join(root, file)
                         # 압축 파일 내부 구조 유지 (reports/로 시작되도록)
                         arcname = os.path.relpath(file_path, start=os.path.dirname("reports"))
-                        zipf.write(file_path, arcname)
+                        if arcname not in ("reports/market_report.json", "reports/market_report.md"):
+                            zipf.write(file_path, arcname)
             print(f"보고서 압축 완료: {zip_filename}")
         except Exception as e:
             print(f"압축 오류: {str(e)}")
