@@ -2,6 +2,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock
 
+import pandas as pd
 import pytest
 from bs4 import BeautifulSoup
 
@@ -51,7 +52,7 @@ def test_report_uses_daily_net_amount_and_combined_foreign_field(market, monkeyp
             for day, value in zip(DAYS, [900000] + amounts[ticker])
         ]
         response = Mock(status_code=200)
-        response.json.return_value = {"t1702OutBlock1": rows[::-1]}
+        response.json.return_value = {"rsp_cd": "00000", "t1702OutBlock1": rows[::-1]}
         return response
 
     monkeypatch.setattr(ls.requests, "post", post)
@@ -97,3 +98,51 @@ def test_no_ranking_when_index_history_is_short(market):
     path = market.generate_top_foreign_net_buy_report(10, [("005930", "삼성전자")], [])
     assert "순위를 산출하지 못했습니다" in Path(path).read_text(encoding="utf-8")
     market.ls_openapi.get_investor_trade_trends2.assert_not_called()
+
+
+def test_rate_limit_then_first_page_includes_latest_close(market, monkeypatch):
+    broker = ls.LSSecurityOpenAPI.__new__(ls.LSSecurityOpenAPI)
+    broker.config = {"base_url": "https://ls.invalid"}
+    broker.token_info = dict(access_token="dummy")
+    bar = dict(date=DAYS[-1], shcode="005930", open=90, high=110, low=80, close=100,
+               marketcap=10000, volume=123, value=321)
+    replies = iter([
+        (500, {"rsp_cd": "IGW00201"}),
+        (200, {"rsp_cd": "00000", "t1702OutBlock1": [
+            {"date": d, "tjj0016": -3, "tjj0018": 10} for d in DAYS[-10:]]}),
+        (200, {"rsp_cd": "00000", "t1305OutBlock1": [bar]}),
+    ])
+    waits = []
+    monkeypatch.setattr(ls.time, "sleep", waits.append)
+
+    def post(url, json, **kwargs):
+        if "t1305InBlock" in json:
+            assert kwargs["headers"]["tr_cont"] == "N"
+            assert json["t1305InBlock"]["exchgubun"] == "K"
+            assert url == "https://ls.invalid/stock/market-data"
+        status, payload = next(replies)
+        response = Mock(status_code=status)
+        response.json.return_value = payload
+        return response
+
+    monkeypatch.setattr(ls.requests, "post", post)
+    trends = broker.get_investor_trade_trends2("005930", DAYS[1], DAYS[-1], "0", "0", "0", "K")
+    assert len(trends) == 10 and trends[DAYS[-1]]["foreign_total"] == -3
+    latest, = broker.get_report_daily_bars("005930", 5)
+    assert latest["date"] == DAYS[-1] and latest["market_cap"] == 10000
+    assert len(waits) >= 2 and max(waits) >= 1
+
+
+def test_daily_pagination_uses_returned_cursor_only_after_first_page():
+    broker = ls.LSSecurityOpenAPI.__new__(ls.LSSecurityOpenAPI)
+    bar = dict(shcode="005930", open=90, high=110, low=80, close=100, marketcap=10000, volume=123, value=321)
+    days = pd.bdate_range(end="2026-12-28", periods=420).strftime("%Y%m%d")[::-1]
+    broker._request_investor_data = Mock(side_effect=[
+        {"t1305OutBlock": {"date": days[299]}, "t1305OutBlock1": [dict(bar, date=d) for d in days[:300]]},
+        {"t1305OutBlock1": [dict(bar, date=d) for d in days[300:]]},
+    ])
+    assert [b["date"] for b in broker.get_report_daily_bars("005930", 420)] == list(days)
+    first, second = broker._request_investor_data.call_args_list
+    assert not first.kwargs["continuation"] and first.args[2]["date"] == ""
+    assert second.kwargs["continuation"] and second.args[2]["date"] == days[299]
+    assert second.args[2]["cnt"] == 120

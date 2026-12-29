@@ -2,6 +2,7 @@
 
 from calendar import monthrange
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from io import BytesIO
 import json
 from pathlib import Path
@@ -23,9 +24,10 @@ RATIOS = "https://stockanalysis.com/quote/{exchange}/{ticker}/financials/ratios/
 CONSENSUS = "https://comp.fnguide.com/CompanyInfo/Consensus"
 TREND = "https://comp.fnguide.com/CompanyInfo/getCnsTrend"
 MONITOR = "https://comp.wisereport.co.kr/company/c1010001.aspx"
+QUARTER_RESULTS = "https://comp.fnguide.com/CompanyInfo/getSnpFinancial"
 CACHE = Path("data/market_reports/cache")
 FIELDS = {
-    "OperatingIncome": "operating_income", "TotalRevenue": "revenue",
+    "TotalRevenue": "revenue",
     "OperatingRevenue": "operating_revenue", "OperatingCashFlow": "operating_cash_flow",
     "CapitalExpenditure": "capex_signed", "FreeCashFlow": "fcf",
     "TotalDebt": "total_debt", "CashAndCashEquivalents": "cash_and_equivalents",
@@ -199,6 +201,57 @@ def fnguide_forward(html, ticker):
     raise ValueError("missing forward column")
 
 
+def reported_quarters(payload, basis, today):
+    """FnGuide Financial Highlight, frequency Q. The two statement rows are in KRW 100M."""
+    table = payload["dataset"]
+    fields = {item["NAME"]: item for item in table["data"]}
+    income = fields["영업이익(발표기준)"]
+    sales = fields.get("매출액", {})
+    if any(row.get("UNIT") not in (None, "", "억원", "(억원)") for row in (income, sales)):
+        raise ValueError("unexpected income statement unit")
+    accounting = {"C": "연결", "P": "별도"}[basis]
+
+    def won(value):
+        amount = _number(value)
+        return None if amount is None else int(Decimal(str(amount)) * 100_000_000)
+
+    results = {}
+    for column in table["header"]:
+        if column.get("CONSOL_TYPE") != accounting or (column["EP_CHK"] or "").strip():
+            continue
+        key = column["CD"]
+        if not re.fullmatch(r"VAL\d+", key):
+            continue
+        period = datetime.strptime(column["YYMM"], "%Y/%m")
+        end = date(period.year, period.month, monthrange(period.year, period.month)[1])
+        earnings, revenue = won(income.get(key)), won(sales.get(key))
+        if end > today or earnings is None:
+            continue
+        results[end.isoformat()] = {
+            "operating_income": earnings, "revenue": revenue, "income_accounting": accounting,
+            "operating_income_source": "FnGuide 영업이익(발표기준)",
+            "margin_denominator": "revenue",
+            "operating_margin_pct": round(100 * earnings / revenue, 4) if revenue and revenue > 0 else None,
+        }
+    return results
+
+
+def merge_quarters(quarters, reported):
+    """Never promote an unverified Yahoo operating income, including from a legacy cache."""
+    by_day = {row["period_end"]: row.copy() for row in quarters}
+    for day in reported:
+        by_day.setdefault(day, {"period_end": day, "operating_revenue": None,
+                                "operating_cash_flow": None, "capex": None, "fcf": None,
+                                "total_debt": None, "cash_and_equivalents": None,
+                                "net_cash": None, "net_debt": None})
+    for day, row in by_day.items():
+        row.update(operating_income=None, operating_margin_pct=None, margin_denominator=None,
+                   operating_income_source=None, income_accounting=None)
+        if day in reported:
+            row.update(reported[day])
+    return [by_day[day] for day in sorted(by_day, reverse=True)]
+
+
 def quarterly(payload, symbol, today):
     periods = {}
     for group in payload["timeseries"]["result"]:
@@ -218,14 +271,10 @@ def quarterly(payload, symbol, today):
     rows = []
     for day, raw in sorted(periods.items(), reverse=True):
         row = {field: raw.get(field) for field in FIELDS.values()}
-        denominator = "revenue" if row["revenue"] is not None else "operating_revenue"
-        sales, income = row[denominator], row["operating_income"]
         cash, debt = row["cash_and_equivalents"], row["total_debt"]
         capex, ocf = row.pop("capex_signed"), row["operating_cash_flow"]
-        row.update(period_end=day, margin_denominator=denominator, operating_margin_pct=None,
+        row.update(period_end=day,
                    capex=-capex if capex is not None else None, net_cash=None, net_debt=None)
-        if income is not None and sales is not None and sales > 0:
-            row["operating_margin_pct"] = round(100 * income / sales, 4)
         if cash is not None and debt is not None:
             row.update(net_cash=cash - debt, net_debt=debt - cash)
         if row["fcf"] is None and ocf is not None and capex is not None:
@@ -341,7 +390,7 @@ def collect_public(kospi, kosdaq, today, cache=CACHE, *, stop=None):
             symbol = ticker + (".KQ" if exchange == "kosdaq" else ".KS")
             row = results[ticker] = {"source_dates": {}, "issues": []}
 
-            def load(source, request, *, ttl=1):
+            def load(source, request, *, ttl=1, cache_key=symbol):
                 def fetch():
                     if failures.get(source, 0) >= 5:
                         raise ConnectionError("source paused")
@@ -355,7 +404,7 @@ def collect_public(kospi, kosdaq, today, cache=CACHE, *, stop=None):
                 if stop is not None and stop.is_set():
                     return {}
                 try:
-                    saved = cached(cache / source / (symbol + ".json"), today, ttl, fetch)
+                    saved = cached(cache / source / (cache_key + ".json"), today, ttl, fetch)
                     row["source_dates"][source] = saved["retrieved"]
                     return saved["value"]
                 except Exception as exc:
@@ -408,6 +457,20 @@ def collect_public(kospi, kosdaq, today, cache=CACHE, *, stop=None):
                         years[year] = extra[year]
             forward = row.setdefault("forward", {"estimated_per_12m": None})
             forward.update(load("fn_forward", lambda: fnguide_forward(guide(MONITOR, cn=""), ticker)))
+            accounting = forward.get("accounting")
+            if accounting not in ("연결", "별도"):
+                accounting = next((item["accounting"] for item in years.values()
+                                   if item and item.get("source") == "FnGuide"), None)
+            income_basis = "P" if accounting == "별도" else "C"
+
+            def get_reported():
+                payload = guide(QUARTER_RESULTS, consol_typ=income_basis, freq_typ="Q")
+                return reported_quarters(json.loads(payload), income_basis, today)
+
+            reported = load("fn_reported", get_reported, cache_key=f"{symbol}.{income_basis}")
+            row["quarters"] = merge_quarters(row.get("quarters", []), reported)
+            if not reported:
+                row["issues"].append("NO_REPORTED_OPERATING_INCOME")
             forecast = years.get("2028") or {}
             if forecast.get("source") == "FnGuide" and not forecast["as_of"]:
                 row["issues"].append("fn_trend_2028:MISSING_SNAPSHOT_DATE")

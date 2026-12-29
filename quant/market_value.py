@@ -4,7 +4,6 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 import sqlite3
-import time
 
 import pandas as pd
 
@@ -12,9 +11,14 @@ from quant import qullamaggie as qm
 from quant.foreign_flow import KST, number
 from quant.ma200_screening import screen_stock
 from quant.value_fundamentals import CACHE, YEARS, cached, collect_public, universe
+from sys_trading.ls_security_openapi import PartialDailyHistory
 
 PRICE_COLUMNS = ["open", "high", "low", "close", "volume", "value", "market_cap",
                  "foreign_investor_volume", "institution_volume"]
+
+
+class MissingEvaluationDate(ValueError):
+    pass
 
 
 def prepare_public(kospi, kosdaq, stop):
@@ -34,7 +38,7 @@ def flow_amounts(trends, dates):
     for field in ("foreign_total", "institution"):
         try:
             values = [number(trends[day][field]) for day in dates]
-            if len(values) != 10 or any(not v.is_integer() or abs(v) >= 10**12 for v in values):
+            if len(values) != 10 or len(set(dates)) != 10 or any(not v.is_integer() or abs(v) >= 10**12 for v in values):
                 raise ValueError
             result[field] = sum(map(int, values))
         except (KeyError, TypeError, ValueError, OverflowError):
@@ -56,23 +60,28 @@ def _db_history(names, end, db_path):
     return calendar, {ticker: frame.set_index("date")[PRICE_COLUMNS] for ticker, frame in prices.groupby("ticker")}
 
 
-def _supplement(broker, ticker, name, frame, end, need_long, cache):
+def _supplement(broker, ticker, frame, end, need_long, cache, issues):
     """Keep the extra LS rows separate from stock_price and from live strategy state."""
-    if not frame.empty and end in frame.index and not need_long:
+    if (not need_long and end in frame.index and
+            (frame.loc[end, ["close", "high", "market_cap"]] > 0).all()):
         return frame
     count = 420 if need_long or frame.empty else max(3, min(420, (end - frame.index[-1]).days + 2))
 
-    def fetch():
-        result = broker.get_historical_stock_data(ticker, name, count)
-        if result.get("ticker") != ticker:
-            raise ValueError("unexpected security")
-        rows = [{k: row.get(k) for k in ["date", *PRICE_COLUMNS]} for row in result["data"]]
-        if not rows or not any(str(r["date"]) == end.strftime("%Y%m%d") for r in rows):
-            raise ValueError("evaluation date unavailable")
+    def validate(rows):
+        days = [str(r["date"]) for r in rows]
+        if end.strftime("%Y%m%d") not in days:
+            raise MissingEvaluationDate("evaluation date unavailable")
+        if len(set(days)) != len(days):
+            raise ValueError("duplicate daily bar")
         return rows
 
-    path = cache / "daily" / f"{ticker}_{'long' if need_long else 'recent'}.json"
-    rows = cached(path, end.date(), 1, fetch)["value"]
+    path = cache / "daily_krx" / f"{ticker}_{count}.json"
+    try:
+        rows = cached(path, end.date(), 1, lambda: validate(broker.get_report_daily_bars(ticker, count)))["value"]
+    except PartialDailyHistory as exc:
+        # Do not cache a failed continuation as a full response.
+        issues.append("DAILY:PARTIAL_HISTORY")
+        rows = validate(exc.bars)
     extra = pd.DataFrame(rows)
     extra["date"] = pd.to_datetime(extra.date.astype(str), format="%Y%m%d")
     extra = extra.set_index("date").loc[lambda x: x.index <= end]
@@ -80,7 +89,7 @@ def _supplement(broker, ticker, name, frame, end, need_long, cache):
         raise ValueError("duplicate daily bar")
     if frame.empty:
         return extra.sort_index()
-    return pd.concat([frame.loc[~frame.index.isin(extra.index)], extra]).sort_index()
+    return extra.combine_first(frame).sort_index()
 
 
 def _price_metrics(frame, sessions, end, amounts):
@@ -100,8 +109,12 @@ def _price_metrics(frame, sessions, end, amounts):
         return result
     result["close"] = float(close)
     start = end - pd.Timedelta(weeks=52)
+    # Include the security's own dates when the DB or benchmark only spans part of the year.
+    sessions = sessions.union(frame.index).sort_values()
     window = sessions[(sessions > start) & (sessions <= end)]
     highs = frame.high.reindex(window)
+    result["high_52w_sessions"] = len(window)
+    result["high_52w_valid"] = int((highs > 0).sum())
     if len(sessions) and sessions[0] <= start and len(window) >= 200 and highs.notna().all() and highs.min() > 0:
         high = float(highs.max())
         if high >= close:
@@ -170,11 +183,14 @@ def coverage(rows):
         counts[key] = sum(r["forward"].get(key) is not None for r in rows)
     for key in ("per", "pbr"):
         counts[key + "_5_fy"] = sum(r["ratios"].get(key, {}).get("n", 0) == 5 for r in rows)
-    for key in ("operating_margin_pct", "operating_cash_flow", "capex", "fcf", "net_cash", "net_debt"):
+    for key in ("operating_income", "operating_margin_pct", "operating_cash_flow", "capex", "fcf", "net_cash", "net_debt"):
         counts["latest_quarter_" + key] = sum(bool(r["quarters"]) and r["quarters"][0].get(key) is not None
                                               for r in rows)
-    for key in ("foreign_net_pct_cap", "institution_net_pct_cap", "drawdown_52w_pct"):
+    for key in ("close", "market_cap", "high_52w", "foreign_net", "institution_net",
+                "foreign_net_pct_cap", "institution_net_pct_cap", "drawdown_52w_pct"):
         counts[key] = sum(r["market"][key] is not None for r in rows)
+    counts["complete_10d_flow"] = sum(all(r["market"][k] is not None for k in
+                                         ("foreign_net", "institution_net")) for r in rows)
     return counts
 
 
@@ -223,22 +239,31 @@ def collect_value(kospi, prepared, flow, benchmark, broker, *, db_path="db/stock
         need_long = len(frame) < (320 if ticker in kosdaq else 210)
         if not need_long:
             need_long = not required[required <= frame.index[-1]].isin(frame.index).all()
+            historical_highs = frame.loc[frame.index.isin(high_days), "high"]
+            need_long |= not pd.to_numeric(historical_highs, errors="coerce").gt(0).all()
         if broker is not None and (dates or len(calendar)):
             try:
-                frame = _supplement(broker, ticker, name, frame, end, need_long, cache)
+                frame = _supplement(broker, ticker, frame, end, need_long, cache, row["issues"])
+            except MissingEvaluationDate:
+                row["issues"].append("DAILY:EVALUATION_DATE_UNAVAILABLE")
             except Exception as exc:
                 row["issues"].append("DAILY:" + type(exc).__name__)
         frame = frame.apply(pd.to_numeric, errors="coerce").replace([float("inf"), -float("inf")], float("nan"))
-        amounts = flow.get("amounts", {}).get(ticker)
-        if dates and amounts is None and broker is not None:
+        amounts = dict(flow.get("amounts", {}).get(ticker) or {})
+        if dates and broker is not None and any(amounts.get(k) is None for k in ("foreign_total", "institution")):
             try:
                 trends = broker.get_investor_trade_trends2(
                     ticker, dates[0], dates[-1], volvalgb="0", msmdgb="0", nujukgb="0", marketgb="K")
-                amounts = flow_amounts(trends, dates)
+                for key, value in flow_amounts(trends, dates).items():
+                    if amounts.get(key) is None:
+                        amounts[key] = value
             except Exception as exc:
                 row["issues"].append("FLOW:" + type(exc).__name__)
-            time.sleep(0.3)
-        row["market"] = _price_metrics(frame, sessions, end, amounts or {})
+        row["market"] = _price_metrics(frame, sessions, end, amounts)
+        if any(amounts.get(k) is None for k in ("foreign_total", "institution")):
+            row["issues"].append("INCOMPLETE_10D_FLOW")
+        if row["market"]["market_cap"] is None:
+            row["issues"].append("NO_MARKET_CAP_ON_EVALUATION_DATE")
         if ticker in kosdaq:
             try:
                 row["diagnostics"] = _diagnose(ticker, name, frame, benchmark, diagnostic_days, membership["source"])
@@ -258,9 +283,9 @@ def collect_value(kospi, prepared, flow, benchmark, broker, *, db_path="db/stock
         "definitions": {
             "eps_consensus": "결산연도별 EPS(원/주). Yahoo 미제공 연도는 FnGuide 연간 추정치(E) 사용. 변화율(%)은 같은 출처·결산기 기준으로 Yahoo는 30·90일 전, FnGuide는 2028년의 1·3개월 전 추정치 대비 계산. 과거값이 0 이하면 미산출.",
             "forward": "per_12m·pbr_12m(배), eps_12m·bps_12m(원/주)는 FnGuide 기업모니터의 익월부터 12개월 컨센서스. quote_date는 해당 페이지의 시세일. estimated_*는 Yahoo 가격일(price_date) 기준 두 연간 EPS의 잔여 일수 가중 근사치로 양수 EPS만 PER 계산.",
-            "quarters": "Yahoo 분기 실적, 원. 영업이익률(%)은 영업이익/매출액, 매출액 누락 시 영업수익 사용. CAPEX는 지출 양수, FCF 미제공 시 영업현금흐름-CAPEX. 순현금=현금및현금성자산-총차입금, 순차입금은 반대 부호.",
+            "quarters": "금액은 원. 영업이익과 해당 매출액은 FnGuide 분기 실적의 발표기준(연결·별도는 income_accounting). 잠정·추정 제외. 같은 분기·출처의 영업이익/매출액×100이 영업이익률(%). 미확인 영업이익은 null. 기타 자료는 Yahoo, CAPEX는 지출 양수, FCF 미제공 시 영업현금흐름-CAPEX. 순현금=현금및현금성자산-총차입금, 순차입금은 반대 부호.",
             "ratios": "Stock Analysis 또는 Yahoo 중 유효값이 많은 단일 출처의 과거 5년 결산일 PER·PBR(배) 표본, n은 유효 관측 수. 일별 분포가 아님.",
-            "market": "LS t1305 종가 및 52주 고가(원), 하락률=(종가/고가-1)×100. LS t1702 KRX 외인계·기관 10거래일 누적 순매수와 마지막 날 시총(백만원), 비율(%). 기업행동 수정 기준 미검증.",
+            "market": "LS t1305 종가 및 최근 364일 고가(원), 하락률=(종가/고가-1)×100. high_52w_sessions는 기간 내 관측 거래일 수, high_52w_valid는 유효 고가 수. LS t1702 KRX 외인계·기관 10거래일 누적 순매수와 마지막 날 시총(백만원), 비율(%). 기업행동 수정 기준 미검증.",
             "diagnostics": "코스닥 별도 관측 진단. KOSPI 대비 RS, 기존 MA200 및 쿨라매기 완화 조건. 매매 신호 없음. 판정 불가 포함.",
             "first_base_columns": ["기준일", "규칙", "상태", "실제값", "기준값", "사유"],
             "first_base_rules": {k: ("코스닥 분석 대상 목록" if k == "U01" else v[0]) for k, v in qm.RULES.items()},

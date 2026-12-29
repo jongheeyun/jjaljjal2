@@ -21,6 +21,14 @@ class LSInvestorDataError(RuntimeError):
     """A read-only investor data request failed."""
 
 
+class PartialDailyHistory(LSInvestorDataError):
+    """The latest page is usable, but the older t1305 page could not be read."""
+
+    def __init__(self, bars):
+        super().__init__("incomplete t1305 history")
+        self.bars = bars
+
+
 class LSSecurityOpenAPI:
     """LS증권 OpenAPI(REST API) 클래스"""
     def __init__(self, config_path: str = "config.ini"):
@@ -636,86 +644,60 @@ class LSSecurityOpenAPI:
             -value	거래대금	Number	Y	12	
 
         """
-        func_name = inspect.currentframe().f_code.co_name
         try:
-            # API 엔드포인트 설정
-            path = "/stock/frgr-itt"
-            url = f"{self.config['base_url']}/{path}"
-
-            # 요청 헤더 설정
-            headers = {
-                "content-type": "application/json; charset=utf-8",
-                "authorization": f"Bearer {self.token_info['access_token']}",
-                "tr_cd": "t1702",
-                "tr_cont": "N", # 연속 조회를 지원하지만, 우선 비연속으로 구현
-                "tr_cont_key": "",
-                "mac_address": ""
-            }
-
-            # 요청 바디 설정
-            request_body = {
-                "t1702InBlock": {
-                    "shcode": shcode,
-                    "fromdt": fromdate,
-                    "todt": todate,
-                    "volvalgb": volvalgb,
-                    "msmdgb": msmdgb,
-                    "gubun": nujukgb, # API 문서상 필드명은 'gubun'
-                    "exchgubun": marketgb # API 문서상 필드명은 'exchgubun'
+            data = self._request_investor_data("t1702", "/stock/frgr-itt", {
+                "shcode": shcode, "fromdt": fromdate, "todt": todate, "volvalgb": volvalgb,
+                "msmdgb": msmdgb, "gubun": nujukgb, "exchgubun": marketgb,
+            })
+            trends = {}
+            for item in data["t1702OutBlock1"]:
+                day = item["date"]
+                if day in trends:
+                    raise LSInvestorDataError("duplicate t1702 date")
+                trends[day] = {
+                    "close": item.get("close"), "sign": item.get("sign"), "change": item.get("change"),
+                    "diff": item.get("diff"), "volume": item.get("volume"), "institution": item.get("tjj0018"),
+                    "foreign": item.get("tjj0009"), "foreign_total": item.get("tjj0016"),
+                    "individual": item.get("tjj0008"), "value": item.get("value"),
                 }
-            }
-
-            # POST 요청 전송
-            response = requests.post(
-                url=url,
-                headers=headers,
-                json=request_body,
-                timeout=10
-            )
-
-            # 응답 처리
-            # volume	누적거래량	Number	Y	12	
-            # tjj0000	사모펀드	Number	Y	12	
-            # tjj0001	증권	Number	Y	12	
-            # tjj0002	보험	Number	Y	12	
-            # tjj0003	투신	Number	Y	12	
-            # tjj0004	은행	Number	Y	12	
-            # tjj0005	종금	Number	Y	12	
-            # tjj0006	기금	Number	Y	12	
-            # tjj0007	기타법인	Number	Y	12	
-            # tjj0008	개인	Number	Y	12	
-            # tjj0009	등록외국인	Number	Y	12	
-            # tjj0010	미등록외국인	Number	Y	12	
-            # tjj0011	국가외	Number	Y	12	
-            # tjj0018	기관	Number	Y	12	
-            # tjj0016	외인계(등록+미등록)	Number	Y	12	
-            # amt0017	기타계(기타+국가)	Number	Y	12	
-            # value	거래대금	Number	Y	12	
-            if response.status_code == 200:
-                data = response.json()
-                trade_trends = {}
-                if 't1702OutBlock1' in data:
-                    for item in data['t1702OutBlock1']:
-                        trade_trends[item['date']] = {
-                            'close': item.get('close'), # 종가
-                            'sign': item.get('sign'), # 전일대비구분
-                            'change': item.get('change'), # 전일대비
-                            'diff': item.get('diff'), # 등락율
-                            'volume': item.get('volume'), # 누적거래량
-                            'institution': item.get('tjj0018'), # 기관
-                            'foreign': item.get('tjj0009'), # 등록외국인
-                            'foreign_total': item.get('tjj0016'), # 외인계(등록+미등록)
-                            'individual': item.get('tjj0008'), # 개인
-                            'value': item.get('value') # 거래대금
-                        }
-                return trade_trends
-            else:
-                self.logger.error(f"{func_name} API 응답 오류: {response.status_code} - {response.text}")
-                return {}
-        except Exception as e:
-            self.logger.error(f"{func_name} 종목별 거래현황 조회 중 오류 발생: {str(e)}")
+            return trends
+        except (LSInvestorDataError, KeyError, TypeError) as exc:
+            self.logger.warning("t1702 조회 실패 %s (%s)", shcode, type(exc).__name__)
             return {}
-        
+
+    def get_report_daily_bars(self, ticker: str, count: int) -> list[dict]:
+        """KRX report prices. A continuation request with an empty cursor skips the newest bar."""
+        if not 1 <= count <= 420:
+            raise ValueError("invalid daily history length")
+        def read_page(limit, cursor=""):
+            data = self._request_investor_data("t1305", "/stock/market-data", {
+                "shcode": ticker, "dwmcode": 1, "date": cursor, "idx": 0, "cnt": limit, "exchgubun": "K",
+            }, continuation=bool(cursor))
+            page = data["t1305OutBlock1"]
+            if cursor and any(row["date"] >= cursor for row in page):
+                raise LSInvestorDataError("overlapping t1305 page")
+            bars = []
+            seen = set()
+            for item in page:
+                if item["shcode"].strip() != ticker or item["date"] in seen:
+                    raise LSInvestorDataError("invalid t1305 security or duplicate date")
+                seen.add(item["date"])
+                bars.append({
+                    "date": item["date"], "open": item["open"], "high": item["high"], "low": item["low"],
+                    "close": item["close"], "volume": item["volume"], "value": item["value"],
+                    "market_cap": item["marketcap"], "foreign_investor_volume": item.get("fpvolume"),
+                    "institution_volume": item.get("covolume"),
+                })
+            return bars, (data.get("t1305OutBlock") or {}).get("date")
+
+        latest, cursor = read_page(min(300, count))
+        if len(latest) < 300 or len(latest) >= count or not cursor:
+            return latest
+        try:
+            older, _ = read_page(count - len(latest), cursor)
+        except (LSInvestorDataError, KeyError, TypeError, AttributeError) as exc:
+            raise PartialDailyHistory(latest) from exc
+        return latest + older
 
     def get_daily_foreign_spot(self, start: str, end: str) -> dict:
         """t1665, KRX KOSPI 종합 업종(001)의 일별 외인계 순매수금액."""
@@ -751,7 +733,7 @@ class LSSecurityOpenAPI:
             "edate": end, "cts_date": "", "comp_yn": "N",
         })
 
-    def _request_investor_data(self, tr_code: str, path: str, inputs: dict) -> dict:
+    def _request_investor_data(self, tr_code: str, path: str, inputs: dict, *, continuation=False) -> dict:
         refreshed = False
         retries = 0
         while True:
@@ -768,7 +750,7 @@ class LSSecurityOpenAPI:
                     headers={
                         "content-type": "application/json; charset=utf-8",
                         "authorization": f"Bearer {token}",
-                        "tr_cd": tr_code, "tr_cont": "N", "tr_cont_key": "",
+                        "tr_cd": tr_code, "tr_cont": "Y" if continuation else "N", "tr_cont_key": "",
                     },
                     json={f"{tr_code}InBlock": inputs}, timeout=10,
                 )
@@ -788,7 +770,7 @@ class LSSecurityOpenAPI:
                     self._issue_access_token()
                     refreshed = True
                     continue
-                if status == 429:
+                if status == 429 or code == "IGW00201":
                     error = "호출 한도 초과"
                 elif 500 <= status < 600:
                     error = "서버 오류"

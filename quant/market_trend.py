@@ -1591,7 +1591,6 @@ class MarketTrend:
         for i, (ticker, name) in enumerate(tickers):
             # '1': 수량(Volume), '0': 순매수(Net Buy), '0': 일간(Daily), 'K': KRX
             trends = self.ls_openapi.get_investor_trade_trends2(ticker, start_date, end_date, "1", "0", "0", "K")
-            time.sleep(0.2) # API 제한 고려 (LS OpenAPI는 초당 요청 제한이 엄격할 수 있음)
             if trends is None:
                 continue
             sorted_dates = sorted(trends.keys(), reverse=True) # 날짜 내림차순 정렬
@@ -2605,7 +2604,6 @@ class MarketTrend:
             trends = self.ls_openapi.get_investor_trade_trends2(
                 ticker, dates[0], dates[-1], volvalgb="0", msmdgb="0", nujukgb="0", marketgb="K",
             )
-            time.sleep(0.3)
             amounts = market_value.flow_amounts(trends, dates)
             if flow_data is not None:
                 flow_data["amounts"][ticker] = amounts
