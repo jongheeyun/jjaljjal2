@@ -298,6 +298,10 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
 
 ## 검증과 작업 인계
 
+- `tests/test_strategy_trend.py`는 기존 추세 전략(`StrategyTrend`)의 KOSPI 5주선, 거래량·상대강도·신고가 조건, 손절 주문과 알림을 고정 시세와 모의 주문으로 검증한다. 전략2·전략4와 별개다.
+- `StrategyTrend`의 장중 손절은 십진수 가격으로 현재가가 매입가의 93% 이하인지 직접 비교한다. 정확히 7% 하락한 경우도 시장가 전량 매도 대상이다. 매입가나 현재가가 0 이하이거나 유한하지 않으면 주문을 건너뛴다.
+- `outputs/qullamaggie_review_20260102_20260630/`과 `outputs/qullamaggie_relaxation_2026H1/`의 검증 스크립트와 README는 Git으로 관리한다. 입력 스냅샷과 생성한 보고서·진단 자료는 로컬에 보존한다.
+
 - 전략2 관련 테스트 명령: `.venv-1/bin/python -m pytest -q tests`
 - 2026-10-11 기준 결과: `252 passed, 1 warning`
 - 경고는 `pykrx`가 사용하는 `pkg_resources` 폐기 예정 경고다.

@@ -3,6 +3,7 @@ import numpy as np
 import yfinance as yf
 import inspect
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from time import sleep
 
 from quant.strategy_executor import BaseStrategy
@@ -238,7 +239,6 @@ class StrategyTrend(BaseStrategy):
         for ticker, details in list(holdings.items()):
             sleep(0.5)
             name = details['name']
-            buy_price = float(details['price'])  # 매입가
             quantity = int(details['quantity'])  # 보유 수량
 
             # 1. 실시간 주가 정보 조회
@@ -246,14 +246,21 @@ class StrategyTrend(BaseStrategy):
             if not quote or 'price' not in quote:
                 continue
             
-            curr_price = float(quote['price'])
-            prev_close = float(quote['prev_close']) if 'prev_close' in quote else curr_price
-            
-            # 현재 수익률 계산
-            profit_rate = ((curr_price / buy_price) - 1.0) * 100.0
+            try:
+                buy_price = Decimal(str(details.get('price')))
+                current = Decimal(str(quote['price']))
+            except InvalidOperation:
+                self.logger.warning(f"[{func_name}] {ticker} 매입가 또는 현재가를 읽을 수 없습니다.")
+                continue
+            if not (buy_price.is_finite() and current.is_finite() and buy_price > 0 and current > 0):
+                self.logger.warning(f"[{func_name}] {ticker} 매입가 또는 현재가가 유효하지 않아 건너뜁니다.")
+                continue
 
-            # 2. [즉시 매도 조건] 7% 손실 돌파 시 즉시 시장가 전량 매도
-            if profit_rate <= -7.0:
+            # 현재 수익률 계산
+            profit_rate = (current - buy_price) * 100 / buy_price
+
+            # 손실률 표시값을 쓰지 않고 매입가의 93% 이하인지 십진수로 비교한다.
+            if current <= buy_price * Decimal("0.93"):
                 await print_func(f"🚨🚨 [{self.name}] {name}({ticker}) 손실률 {profit_rate:.1f}%로 즉시 손절 조건 도달!")
                 sell_result = self._execute_sell_order(ticker, holdings, func_name)
                 if sell_result is not None:
@@ -271,6 +278,8 @@ class StrategyTrend(BaseStrategy):
                 continue
 
             # 3. [알림 매도 조건] 기술적 매도 조건 분석
+            curr_price = float(current)
+            prev_close = float(quote['prev_close']) if 'prev_close' in quote else curr_price
             ticker_daily_data = stock_df[stock_df['ticker'] == ticker].copy()
             ticker_daily_data = update_ticker_func(ticker, name, ticker_daily_data)
             if ticker_daily_data is None or len(ticker_daily_data) < 300:
