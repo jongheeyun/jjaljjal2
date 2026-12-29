@@ -333,7 +333,9 @@ def test_load_strategy4_settings_defaults_and_validation(tmp_path: Path):
     cfg_file = tmp_path / "config.ini"
     cfg_file.write_text(
         "[strategy4]\n"
-        "unit_pct = 0.20\n"
+        "max_investment_amount = 10000000\n"
+        "max_positions = 2\n"
+        "unit_pct = 0.10\n"
         "hold_rank_buffer = 10\n"
         "stop_loss_pct = 0.07\n"
         "trim_excess_on_rebal = false\n"
@@ -341,10 +343,35 @@ def test_load_strategy4_settings_defaults_and_validation(tmp_path: Path):
         encoding="utf-8",
     )
     loaded = load_strategy4_settings(cfg_file, require_section=True)
+    assert loaded.max_investment_amount == pytest.approx(10_000_000.0)
+    assert loaded.strategy_config.max_positions == 2
+    assert loaded.strategy_config.unit_pct == pytest.approx(0.10)
     assert loaded.strategy_config.hold_rank_buffer == 10
     assert loaded.strategy_config.stop_loss_pct == pytest.approx(0.07)
     assert loaded.strategy_config.trim_excess_on_rebal is False
     assert loaded.buy_enabled is False
+
+    # 2 positions * 50% = 100% is valid when max_positions = 2
+    two_slot_cfg = Strategy4Config(max_positions=2, unit_pct=0.50)
+    assert two_slot_cfg.max_units == 2
+    um = Strategy4UnitManager.from_config(two_slot_cfg)
+    um.on_trade_closed(100_000.0)
+    um.on_trade_closed(100_000.0)
+    assert um.perf_units == 3
+    assert um.allowed_units(kospi_above_weekly_ma=True) == 2
+
+    with pytest.raises(ValueError):
+        Strategy4Config(max_positions=2, unit_pct=0.60)
+
+    # Zero values disable caps cleanly
+    zero_cap_file = tmp_path / "zero.ini"
+    zero_cap_file.write_text(
+        "[strategy4]\nmax_investment_amount = 0\nmax_positions = 0\n",
+        encoding="utf-8",
+    )
+    zero_loaded = load_strategy4_settings(zero_cap_file, require_section=True)
+    assert zero_loaded.max_investment_amount is None
+    assert zero_loaded.strategy_config.max_positions is None
 
     bad_file = tmp_path / "bad.ini"
     bad_file.write_text("[strategy4]\nunit_pct = not_a_number\n", encoding="utf-8")

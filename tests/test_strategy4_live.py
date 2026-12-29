@@ -439,3 +439,60 @@ def test_menu_16_and_17_dispatch_and_live_confirmation(monkeypatch):
 
     asyncio.run(app_main._execute_menu_choice("17", fake_confirm))
     assert live_runs == [True]
+
+
+def test_live_max_investment_amount_and_max_positions_cap(tmp_path: Path):
+    histories, bull_bench, _ = _make_histories(
+        {"A": 0.0045, "B": 0.0040, "C": 0.0035, "D": 0.0030}
+    )
+    # Account has 50M cash, but Strategy 4 is capped to 2M total (1M x 2 stocks)
+    broker = FakeBroker(
+        cash=50_000_000.0,
+        quotes={
+            "A": {"price": 50_000.0, "name": "종목A"},
+            "B": {"price": 50_000.0, "name": "종목B"},
+            "C": {"price": 50_000.0, "name": "종목C"},
+            "D": {"price": 50_000.0, "name": "종목D"},
+        },
+    )
+    executor = Strategy4LiveExecutor(
+        broker=broker,
+        strategy=Strategy4(Strategy4Config(unit_pct=0.50, max_positions=2)),
+        live_config=Strategy4LiveConfig(
+            state_path=tmp_path / "state.json",
+            max_investment_amount=2_000_000.0,
+        ),
+        reporter=Strategy4TradeReporter(
+            output_dir=tmp_path / "reports",
+            ledger_path=tmp_path / "trades.csv",
+        ),
+    )
+
+    summary = executor.status_summary(datetime(2026, 3, 2, 9, 0))
+    assert "최대 2종목" in summary
+    assert "2,000,000원" in summary
+
+    msgs = executor.execute_rebalance(
+        histories,
+        bull_bench,
+        {"A": "종목A", "B": "종목B", "C": "종목C", "D": "종목D"},
+        at=datetime(2026, 3, 2, 9, 5),
+    )
+    assert len(msgs) == 2
+    assert set(executor.state.positions.keys()) == {"A", "B"}
+    for managed in executor.state.positions.values():
+        assert managed.entry_cost <= 1_000_000.0
+    total_cost = sum(m.entry_cost for m in executor.state.positions.values())
+    assert total_cost <= 2_000_000.0
+
+    # Restart with updated max_positions=3 keeps persisted perf_units and updates limit
+    reloaded = Strategy4LiveExecutor(
+        broker=broker,
+        strategy=Strategy4(Strategy4Config(unit_pct=0.20, max_positions=3)),
+        live_config=Strategy4LiveConfig(
+            state_path=tmp_path / "state.json",
+            max_investment_amount=10_000_000.0,
+        ),
+    )
+    assert reloaded.state.unit_manager.max_positions == 3
+    assert reloaded.state.unit_manager.allowed_units(True) == 3

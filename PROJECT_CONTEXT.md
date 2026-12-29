@@ -257,7 +257,7 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
   - 전용 상태 파일 `data/strategy4_live_state.json`에 보유 포지션·종목유닛(`perf_units`)·리밸런싱 경과 거래일·당일 매수 이력·중단 상태를 원자적으로 저장한다. 완료 거래는 `data/strategy4_completed_trades.csv`에 누적한다.
   - 전략4 상태 파일에 기록된 종목(`strategy_id="strategy4"`)만 매도·축소·손절하며 전략2나 수동 보유 종목은 건드리지 않는다. 이미 계좌에 보유 중인 타 전략·수동 종목은 신규 매수 대상에서 제외한다.
   - LS 주문 체결이 불확실하거나 타임아웃되면 `manual_review_required=True`로 저장 후 즉시 중단하며 자동 재주문을 하지 않는다.
-  - 설정은 `config.ini`의 선택 섹션 `[strategy4]`에서 읽으며(예시는 `config.example.ini`), 섹션이 없으면 U5 기본값을 사용한다.
+  - 설정은 `config.ini`의 선택 섹션 `[strategy4]`에서 읽으며(예시는 `config.example.ini`), 섹션이 없으면 U5 기본값을 사용한다. 실전 전용 `max_investment_amount`(원 단위 투자금 상한, 0 또는 생략 시 계좌 전체 평가금액 기준)와 `max_positions`(최대 동시 보유 종목 수 상한, 0 또는 생략 시 허용 유닛 2~5 그대로 적용)를 지정할 수 있다.
 - **테스트**: `tests/test_strategy4.py`, `tests/test_strategy4_live.py`에서 모의 브로커·임시 DB·합성 시세로 검증하며 실계좌 주문과 텔레그램 전송은 수행하지 않는다.
 
 ## 운영자가 직접 관리하기로 한 사항

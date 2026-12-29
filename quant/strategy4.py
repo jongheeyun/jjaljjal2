@@ -58,6 +58,7 @@ class Strategy4Config:
     min_perf_units: int = 1
     max_perf_units: int = 3
     initial_perf_units: int = 1
+    max_positions: Optional[int] = None
     hold_rank_buffer: int = 12
     rebalance_interval_days: int = 5
     trim_excess_on_rebal: bool = True
@@ -85,6 +86,8 @@ class Strategy4Config:
             raise ValueError(
                 "initial_perf_units must be within [min_perf_units, max_perf_units]"
             )
+        if self.max_positions is not None and self.max_positions <= 0:
+            raise ValueError("max_positions must be positive when set")
         if self.max_units <= 0:
             raise ValueError("maximum allowed units must be positive")
         if self.max_units * self.unit_pct > 1.0 + 1e-9:
@@ -112,11 +115,13 @@ class Strategy4Config:
 
     @property
     def min_units(self) -> int:
-        return self.market_units_bear + self.min_perf_units
+        raw = self.market_units_bear + self.min_perf_units
+        return min(raw, self.max_positions) if self.max_positions is not None else raw
 
     @property
     def max_units(self) -> int:
-        return self.market_units_bull + self.max_perf_units
+        raw = self.market_units_bull + self.max_perf_units
+        return min(raw, self.max_positions) if self.max_positions is not None else raw
 
 
 @dataclass
@@ -128,10 +133,13 @@ class Strategy4UnitManager:
     market_units_bear: int = 1
     min_perf_units: int = 1
     max_perf_units: int = 3
+    max_positions: Optional[int] = None
 
     def __post_init__(self):
         if self.max_perf_units < self.min_perf_units or self.min_perf_units < 0:
             raise ValueError("invalid performance unit bounds")
+        if self.max_positions is not None and self.max_positions <= 0:
+            raise ValueError("max_positions must be positive when set")
         self.perf_units = max(
             self.min_perf_units, min(self.max_perf_units, int(self.perf_units))
         )
@@ -144,13 +152,17 @@ class Strategy4UnitManager:
             market_units_bear=config.market_units_bear,
             min_perf_units=config.min_perf_units,
             max_perf_units=config.max_perf_units,
+            max_positions=config.max_positions,
         )
 
     def market_units(self, kospi_above_weekly_ma: bool) -> int:
         return self.market_units_bull if kospi_above_weekly_ma else self.market_units_bear
 
     def allowed_units(self, kospi_above_weekly_ma: bool) -> int:
-        return self.market_units(kospi_above_weekly_ma) + self.perf_units
+        raw = self.market_units(kospi_above_weekly_ma) + self.perf_units
+        if self.max_positions is not None:
+            return min(raw, self.max_positions)
+        return raw
 
     def on_trade_closed(self, pnl_amount: float) -> int:
         """Adjust performance units after a completed trade closes."""
@@ -167,6 +179,7 @@ class Strategy4UnitManager:
             "market_units_bear": self.market_units_bear,
             "min_perf_units": self.min_perf_units,
             "max_perf_units": self.max_perf_units,
+            "max_positions": self.max_positions,
         }
 
     @classmethod
@@ -176,12 +189,15 @@ class Strategy4UnitManager:
         config: Optional[Strategy4Config] = None,
     ) -> Strategy4UnitManager:
         cfg = config or Strategy4Config()
+        raw_max_pos = data.get("max_positions", cfg.max_positions)
+        max_positions = int(raw_max_pos) if raw_max_pos is not None else None
         return cls(
             perf_units=int(data.get("perf_units", cfg.initial_perf_units)),
             market_units_bull=int(data.get("market_units_bull", cfg.market_units_bull)),
             market_units_bear=int(data.get("market_units_bear", cfg.market_units_bear)),
             min_perf_units=int(data.get("min_perf_units", cfg.min_perf_units)),
             max_perf_units=int(data.get("max_perf_units", cfg.max_perf_units)),
+            max_positions=max_positions,
         )
 
 

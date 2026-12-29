@@ -464,7 +464,10 @@ class JjalJjalE:
             self.ls_openapi,
             strategy=Strategy4(settings.strategy_config),
             portfolio_config=settings.backtest_config,
-            live_config=Strategy4LiveConfig(buy_enabled=settings.buy_enabled),
+            live_config=Strategy4LiveConfig(
+                buy_enabled=settings.buy_enabled,
+                max_investment_amount=settings.max_investment_amount,
+            ),
             trade_event_callback=notify_trade_immediately,
         )
         await self._print_logger_telegram(

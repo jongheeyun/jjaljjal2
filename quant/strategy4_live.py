@@ -55,10 +55,13 @@ class Strategy4LiveConfig:
     order_wait_seconds: float = 60.0
     paper_trading: bool = False
     buy_enabled: bool = True
+    max_investment_amount: Optional[float] = None
 
     def __post_init__(self):
         if self.order_wait_seconds <= 0:
             raise ValueError("order_wait_seconds must be positive")
+        if self.max_investment_amount is not None and self.max_investment_amount <= 0:
+            raise ValueError("max_investment_amount must be positive when set")
 
 
 @dataclass
@@ -143,6 +146,18 @@ class Strategy4LiveExecutor:
         self.trade_event_callback = trade_event_callback
         self.store = Strategy4LiveStateStore(self.live_config.state_path)
         self.state = self.store.load(self.strategy)
+        # Keep live config caps in sync with config.ini across restarts while
+        # preserving persisted perf_units.
+        cfg = self.strategy.config
+        self.state.unit_manager.market_units_bull = cfg.market_units_bull
+        self.state.unit_manager.market_units_bear = cfg.market_units_bear
+        self.state.unit_manager.min_perf_units = cfg.min_perf_units
+        self.state.unit_manager.max_perf_units = cfg.max_perf_units
+        self.state.unit_manager.max_positions = cfg.max_positions
+        self.state.unit_manager.perf_units = max(
+            cfg.min_perf_units,
+            min(cfg.max_perf_units, self.state.unit_manager.perf_units),
+        )
 
     def status_summary(
         self,
@@ -157,10 +172,11 @@ class Strategy4LiveExecutor:
         )
         um = self.state.unit_manager
         if kospi_above_weekly_ma is None:
+            min_u = um.allowed_units(False)
+            max_u = um.allowed_units(True)
             unit_line = (
                 f"종목유닛 {um.perf_units}/{um.max_perf_units} "
-                f"(허용범위 {um.market_units_bear + um.perf_units}~"
-                f"{um.market_units_bull + um.perf_units}유닛)"
+                f"(허용범위 {min_u}~{max_u}유닛)"
             )
         else:
             mkt = um.market_units(kospi_above_weekly_ma)
@@ -170,12 +186,22 @@ class Strategy4LiveExecutor:
                 f"허용유닛 {allowed}유닛 "
                 f"(지수[{regime}] {mkt} + 종목 {um.perf_units})"
             )
+        cap_text = (
+            f"{self.live_config.max_investment_amount:,.0f}원"
+            if self.live_config.max_investment_amount is not None
+            else "계좌전체"
+        )
+        max_pos_text = (
+            f"최대 {um.max_positions}종목"
+            if um.max_positions is not None
+            else f"최대 {self.strategy.config.max_units}종목"
+        )
         last_rebal = self.state.last_rebalance_date or "없음"
         return (
             f"신규 매수: {'허용' if self.live_config.buy_enabled else '일시 정지'}\n"
-            f"전략4 실전상태: 보유 {len(self.state.positions)}종목, "
+            f"전략4 실전상태: 보유 {len(self.state.positions)}종목 ({max_pos_text}), "
             f"오늘 매수 {bought_today}종목, "
-            f"유닛당 {self.strategy.config.unit_pct * 100:.0f}%, "
+            f"투자한도 {cap_text} / 유닛당 {self.strategy.config.unit_pct * 100:.0f}%, "
             f"{unit_line}, "
             f"최근 리밸런싱 {last_rebal} "
             f"(경과 {self.state.sessions_since_rebalance}/"
@@ -336,7 +362,22 @@ class Strategy4LiveExecutor:
             equity = cash + holdings_value
             if equity <= 0:
                 raise Strategy4LiveError("계좌 평가금액이 0원입니다.")
-            unit_budget = equity * self.strategy.config.unit_pct
+            if self.live_config.max_investment_amount is not None:
+                strategy4_invested = sum(
+                    float(
+                        holdings.get(ticker, {}).get("evaluation_amount", 0)
+                        or managed.entry_cost
+                    )
+                    for ticker, managed in self.state.positions.items()
+                )
+                effective_equity = min(equity, self.live_config.max_investment_amount)
+                remaining_cap = max(
+                    0.0, self.live_config.max_investment_amount - strategy4_invested
+                )
+            else:
+                effective_equity = equity
+                remaining_cap = cash
+            unit_budget = effective_equity * self.strategy.config.unit_pct
 
             for candidate in candidates:
                 if len(self.state.positions) >= allowed:
@@ -361,7 +402,10 @@ class Strategy4LiveExecutor:
                         sleep_func(pause_seconds)
                     continue
 
-                quantity = self._unit_quantity(current_price, unit_budget, cash)
+                available_cash = min(cash, remaining_cap)
+                quantity = self._unit_quantity(
+                    current_price, unit_budget, available_cash
+                )
                 if quantity <= 0:
                     if pause_seconds > 0:
                         sleep_func(pause_seconds)
@@ -387,6 +431,7 @@ class Strategy4LiveExecutor:
                 )
                 self.state.last_buy_dates[ticker] = date_key
                 cash = max(0.0, cash - entry_cost)
+                remaining_cap = max(0.0, remaining_cap - entry_cost)
                 self.store.save(self.state)
                 self._record_trade_message(
                     messages,

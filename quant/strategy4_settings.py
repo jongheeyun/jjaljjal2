@@ -5,6 +5,7 @@ from __future__ import annotations
 import configparser
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Optional
 
 from quant.strategy4 import Strategy4Config
 from quant.strategy4_backtesting import Strategy4BacktestConfig
@@ -14,11 +15,16 @@ STRATEGY4_SECTION = "strategy4"
 
 @dataclass(frozen=True)
 class Strategy4Settings:
-    """Bundle of validated Strategy 4 rules, backtest costs, and live flag."""
+    """Bundle of validated Strategy 4 rules, backtest costs, and live caps."""
 
     strategy_config: Strategy4Config = Strategy4Config()
     backtest_config: Strategy4BacktestConfig = Strategy4BacktestConfig()
     buy_enabled: bool = True
+    max_investment_amount: Optional[float] = None
+
+    def __post_init__(self):
+        if self.max_investment_amount is not None and self.max_investment_amount <= 0:
+            raise ValueError("max_investment_amount must be positive when set")
 
 
 def load_strategy4_settings(
@@ -73,6 +79,11 @@ def load_strategy4_settings(
         for key in int_fields:
             if section.get(key, "").strip():
                 strategy_updates[key] = section.getint(key)
+        if section.get("max_positions", "").strip():
+            raw_max_pos = section.getint("max_positions")
+            if raw_max_pos < 0:
+                raise ValueError("max_positions cannot be negative")
+            strategy_updates["max_positions"] = raw_max_pos if raw_max_pos > 0 else None
         if section.get("trim_excess_on_rebal", "").strip():
             strategy_updates["trim_excess_on_rebal"] = section.getboolean(
                 "trim_excess_on_rebal"
@@ -82,6 +93,12 @@ def load_strategy4_settings(
             if section.get("buy_enabled", "").strip()
             else True
         )
+        max_investment_amount: Optional[float] = None
+        if section.get("max_investment_amount", "").strip():
+            raw_cap = section.getfloat("max_investment_amount")
+            if raw_cap < 0:
+                raise ValueError("max_investment_amount cannot be negative")
+            max_investment_amount = raw_cap if raw_cap > 0 else None
         backtest_updates = {}
         if section.get("initial_capital", "").strip():
             backtest_updates["initial_capital"] = section.getfloat("initial_capital")
@@ -94,4 +111,5 @@ def load_strategy4_settings(
         strategy_config=replace(Strategy4Config(), **strategy_updates),
         backtest_config=replace(Strategy4BacktestConfig(), **backtest_updates),
         buy_enabled=buy_enabled,
+        max_investment_amount=max_investment_amount,
     )
