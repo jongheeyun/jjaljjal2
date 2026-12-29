@@ -6,6 +6,7 @@ __pycache__/
 
 # Virtual environment
 .venv/
+/.venv-1/
 venv/
 ENV/
 
@@ -57,4 +58,16 @@ config.ini
 .Spotlight-V100
 .Trashes
 ehthumbs.db
-Thumbs.db 
+Thumbs.db
+
+# Local editor, activation helper and API reference
+/.vscode/settings.json
+/venv.sh
+/sys_trading/ls_security_openapi_manual.md
+
+# Generated reports and diagnostics (keep scripts and documentation)
+/outputs/**/*.html
+/outputs/**/*.json
+/outputs/**/*.gz
+/outputs/**/*.zip
+/test_output.txt
