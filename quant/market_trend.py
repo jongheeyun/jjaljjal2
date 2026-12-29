@@ -18,6 +18,7 @@ from bs4 import BeautifulSoup
 from typing import List, Tuple, Callable, Dict
 from pykrx import stock
 from db.stock_db import StockDB
+from quant.annual_returns import load_annual_returns
 from quant.foreign_flow import FlowDataError, KST, parse_ls_rows
 from quant import market_value
 from quant.quant_strategy import QuantStrategy
@@ -532,174 +533,52 @@ class MarketTrend:
         """
         # TODO : 구현 필요
 
-    def find_top_profit_stocks(self, tickers: List[Tuple[str, str]], begin_year: int, end_year: int) -> Dict[int, List[Dict]]:
-        """
-        연도별 최고 수익률 종목 데이터 조회:
-            각 연도별로 최고 수익률을 기록한 종목 15개의 데이터를 반환
-        Args:
-            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
-            begin_year (int): 시작 연도
-            end_year (int): 종료 연도
-        Returns:
-            Dict[int, List[Dict]]: 연도별 상위 15개 종목 데이터 리스트 (key: year, value: list of dicts)
-        """
-        print(f"Analyzing top profit stocks from {begin_year} to {end_year}...")
-        
-        db = StockDB()
-        start_date = f"{begin_year}0101"
-        end_date = f"{end_year}1231"
-        ticker_list = [t[0] for t in tickers]
-        
-        # Fetch data for all tickers and years
-        print("Fetching stock data...")
-        stock_data = db.get_stock_data(ticker_list, start_date, end_date)
-        db.close()
-        
-        if not stock_data:
-            print("No data found.")
-            return {}
+    def generate_top_profit_stock_list_report(
+        self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]],
+    ) -> str:
+        """올해를 포함한 최근 3개 연도별로 KOSPI200·KOSDAQ150 각각 수익률 상위 5개를 표시한다."""
+        now = datetime.now(KST)
+        markets = {"KOSPI200": dict(kospi_tickers), "KOSDAQ150": dict(kosdaq_tickers)}
+        title = f"연도별 최고 수익률 종목 · {now.year - 2}~{now.year}년"
+        try:
+            annual = load_annual_returns(markets["KOSPI200"] | markets["KOSDAQ150"], now, broker=self.ls_openapi)
+        except sqlite3.Error:
+            return self._write_html_report(title, "top_profit_stocks", "<p>일봉 DB를 조회할 수 없습니다.</p>")
 
-        df = self._convert_db_to_df(stock_data)
-        # Ensure 'low' and 'high' are numeric
-        df['low'] = pd.to_numeric(df['low'])
-        df['high'] = pd.to_numeric(df['high'])
-        df['year'] = df.index.year
-        
-        year_results = {} # year -> list of (name, yield)
-        
-        total_tickers = len(tickers)
-        print("Calculating max yields...")
-        
-        for i, (ticker, name) in enumerate(tickers):
-            try:
-                # Using df.loc for performance if indexed by date, but boolean mask is safer for filtering by ticker
-                ticker_df = df[df['ticker'] == ticker]
-                if ticker_df.empty:
+        sections = [
+            "<p>올해는 최근 거래일까지, 이전 두 해는 연말까지 · 전년 마지막 종가 기준 · 현금배당 제외</p>",
+            "<p>현재 프로젝트의 종목 목록을 사용합니다. 전년 말 또는 연중 일봉이 부족한 종목은 제외합니다.</p>",
+            "<p>분할·병합 등으로 종가 변동과 LS 등락률이 다른 날에는 LS 등락률을 반영합니다.</p>",
+        ]
+        for year, period in annual.items():
+            returns = period.returns
+            sections.append(f"<h2>{year}년</h2>")
+            if period.warning:
+                sections.append(f"<p>{period.warning}</p>")
+            if not period.end:
+                sections.append("<p>계산 가능한 거래일 자료가 없습니다.</p>")
+                continue
+            end = period.end if year == now.year else date(year, 12, 31)
+            sections.append(f"<p>{year}-01-01 ~ {end} · {period.end} 종가 기준</p>")
+            label = "연초 대비 수익률" if year == now.year else "연간 수익률"
+            for market, names in markets.items():
+                eligible = names.keys() & returns.keys()
+                leaders = sorted(eligible, key=lambda code: (-returns[code], code))[:5]
+                sections.append(
+                    f"<div class='section-header'>{market} 상위 5종목 · {len(names)}개 중 {len(eligible)}개 비교</div>"
+                )
+                if not leaders:
+                    sections.append("<p>연간 수익률을 계산할 수 있는 종목이 없습니다.</p>")
                     continue
-                
-                # Check each year
-                years_in_data = ticker_df['year'].unique()
-                
-                for year in years_in_data:
-                    if year < begin_year or year > end_year:
-                        continue
-                        
-                    year_df = ticker_df[ticker_df['year'] == year]
-                    if year_df.empty:
-                        continue
-                        
-                    # Calculate max yield: max((high_j - low_i) / low_i) for j >= i
-                    lows = year_df['low']
-                    highs = year_df['high']
-                    
-                    cummin_low = lows.cummin()
-                    # Protect against division by zero if low is 0
-                    cummin_low = cummin_low.replace(0, pd.NA)
-                    
-                    yields = (highs - cummin_low) / cummin_low
-                    max_yield = yields.max()
-                    
-                    if pd.isna(max_yield):
-                        continue
-                        
-                    if year not in year_results:
-                        year_results[year] = []
-                    
-                    year_results[year].append({
-                        'name': name,
-                        'yield': max_yield,
-                        'url': self._get_naver_finance_url(ticker)
-                    })
-            except Exception as e:
-                # print(f"Error processing {ticker}: {e}") # Reduce verbosity
-                continue
-
-            if (i + 1) % 50 == 0:
-                print(f"\rProgress: {(i + 1) / total_tickers * 100:.1f}%", end="")
-        
-        # Sort and limit to top 15 for each year
-        final_results = {}
-        for year, stocks in year_results.items():
-            final_results[year] = sorted(stocks, key=lambda x: x['yield'], reverse=True)[:15]
-
-        return final_results
-
-    def generate_top_profit_stock_list_report(self, tickers: List[Tuple[str, str]], begin_year: int, end_year: int) -> str:
-        """
-        연도별 최고 수익률 종목 HTML 보고서 생성:
-            find_top_profit_stocks 함수를 호출하여 데이터를 얻고 HTML 보고서를 생성
-        Args:
-            tickers (List[Tuple[str, str]]): 종목코드와 종목명 리스트
-            begin_year (int): 시작 연도
-            end_year (int): 종료 연도
-        Returns:
-            str: 생성된 HTML 파일 경로
-        """
-        year_results = self.find_top_profit_stocks(tickers, begin_year, end_year)
-        
-        print("\nGenerating HTML Report...")
-        
-        html_content = f"""
-        <html>
-        <head>
-            <title>Annual Top Profit Stocks ({begin_year}-{end_year})</title>
-            <style>
-                body {{ font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 20px; }}
-                h1 {{ text-align: center; color: #333; }}
-                h2 {{ color: #555; border-bottom: 2px solid #ddd; padding-bottom: 5px; margin-top: 30px; }}
-                table {{ border-collapse: collapse; width: 100%; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }}
-                th, td {{ border: 1px solid #ddd; padding: 10px; text-align: center; }}
-                th {{ background-color: #007bff; color: white; }}
-                tr:nth-child(even) {{ background-color: #f9f9f9; }}
-                tr:hover {{ background-color: #f1f1f1; }}
-                a {{ text-decoration: none; color: #007bff; font-weight: bold; }}
-                a:hover {{ text-decoration: underline; }}
-                .yield {{ color: #d9534f; font-weight: bold; }}
-            </style>
-        </head>
-        <body>
-            <h1>Annual Top Profit Stocks ({begin_year} ~ {end_year})</h1>
-            <p style="text-align: center; color: gray;">Generated at: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
-        """
-        
-        for year in range(begin_year, end_year + 1):
-            if year not in year_results:
-                html_content += f"<h2>{year} (No Data)</h2>"
-                continue
-            
-            stocks = year_results[year]
-            
-            html_content += f"<h2>{year} Top 10 High Yield Stocks</h2>"
-            html_content += """
-            <table>
-                <tr>
-                    <th>종목명</th>
-                    <th>수익률</th>
-                </tr>
-            """
-            for stock in stocks:
-                yield_val = stock['yield'] * 100
-                html_content += f"""
-                <tr>
-                    <td><a href='{stock['url']}' target='_blank'>{stock['name']}</a></td>
-                    <td class='yield'>{yield_val:,.2f}%</td>
-                </tr>
-                """
-            html_content += "</table>"
-            
-        html_content += """
-        </body>
-        </html>
-        """
-        
-        filename = f"top_profit_stocks_{begin_year}_{end_year}.html"
-        full_path = os.path.abspath(filename)
-        with open(full_path, "w", encoding="utf-8") as f:
-            f.write(html_content)
-            
-        print(f"Report saved to: {full_path}")
-        return full_path
-
+                sections.append(f"<table><tr><th>순위</th><th>종목명</th><th>종목코드</th><th>{label}</th></tr>")
+                for rank, ticker in enumerate(leaders, 1):
+                    url = escape(self._get_naver_finance_url(ticker))
+                    sections.append(
+                        f"<tr><td>{rank}</td><td><a href='{url}' target='_blank'>{escape(names[ticker])}</a></td>"
+                        f"<td>{escape(ticker)}</td><td><strong>{returns[ticker]:+,.2%}</strong></td></tr>"
+                    )
+                sections.append("</table>")
+        return self._write_html_report(title, "top_profit_stocks", "".join(sections))
 
     def high_volume_today_stocks(self, tickers) -> List[Tuple[str, str]]:
         """
@@ -2741,7 +2620,7 @@ class MarketTrend:
             print("8. 외국인과 기관의 연속 순매수 종목")
             print("10. 오늘 52주 신고가 종목")
             print("12. 섹터 내 종목별 수익률 분석")
-            print("13. 연도별 최고 수익률 종목")
+            print("13. 연도별 최고 수익률 종목 (올해 포함 3개년, 시장별 상위 5개)")
             print("14. 주요 산업 ETF 수익률 분석")
             print("15. 60주 이동평균선 돌파 종목")
             print("16. 외국인 누적 순매수 상위 10 (최근 10거래일, 억원)")
@@ -2798,7 +2677,8 @@ class MarketTrend:
                     time.sleep(1)
                 print("섹터 내 종목별 수익률 분석 확인 완료\n") 
             elif option == '13':
-                await send_document_and_cleanup(self.generate_top_profit_stock_list_report(kospi_tickers, 2020, 2025))
+                path = await asyncio.to_thread(self.generate_top_profit_stock_list_report, kospi_tickers, kosdaq_tickers)
+                await send_document_and_cleanup(path)
                 print("연도별 최고 수익률 종목 확인 완료\n")
             elif option == '14':
                 print("주요 산업 ETF 수익률 분석을 시작합니다...\n")
