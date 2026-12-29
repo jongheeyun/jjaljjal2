@@ -18,7 +18,8 @@ from typing import Callable, Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
 import pandas as pd
 
-from quant.strategy2 import EntryDecision, Strategy2
+from quant.price_levels import restore_price_level, valid_quote_price
+from quant.strategy2 import EntryDecision, Strategy2, Strategy2Config
 from quant.strategy2_backtesting import (
     BacktestConfig,
     ExitExecution,
@@ -93,13 +94,23 @@ class Strategy2LiveStateStore:
     def __init__(self, path: str | Path):
         self.path = Path(path)
 
-    def load(self) -> Strategy2LiveState:
+    def load(self, config: Optional[Strategy2Config] = None) -> Strategy2LiveState:
         if not self.path.exists():
             return Strategy2LiveState()
         payload = json.loads(self.path.read_text(encoding="utf-8"))
         if payload.get("schema_version") != self.SCHEMA_VERSION:
             raise Strategy2LiveError("지원하지 않는 전략2 실전 상태 파일입니다.")
-        return _state_from_dict(payload["state"])
+        state = _state_from_dict(payload["state"])
+        config = config or Strategy2Config()
+        for managed in state.positions.values():
+            position = managed.position
+            position.initial_stop_price = restore_price_level(
+                position.entry_price, position.initial_stop_price, -config.initial_stop_pct,
+            )
+            position.two_r_target_price = restore_price_level(
+                position.entry_price, position.two_r_target_price, config.breakeven_trigger_pct,
+            )
+        return state
 
     def save(self, state: Strategy2LiveState):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -135,7 +146,7 @@ class Strategy2LiveExecutor:
         self.reporter = reporter or Strategy2TradeReporter()
         self.trade_event_callback = trade_event_callback
         self.store = Strategy2LiveStateStore(self.live_config.state_path)
-        self.state = self.store.load()
+        self.state = self.store.load(self.strategy.config)
 
     def status_summary(self, at: Optional[datetime] = None) -> str:
         at = at or datetime.now()
@@ -453,10 +464,7 @@ class Strategy2LiveExecutor:
         managed_items = list(self.state.positions.items())
         for ticker, managed in managed_items:
             quote = self.broker.get_current_stock_data(ticker) or {}
-            try:
-                current_price = float(quote.get("price", 0))
-            except (TypeError, ValueError):
-                current_price = 0.0
+            current_price = valid_quote_price(quote.get("price"))
             if 0 < current_price <= managed.position.active_stop_price:
                 reason = (
                     ExitReason.BREAKEVEN_STOP
@@ -476,8 +484,7 @@ class Strategy2LiveExecutor:
                     state_changed = True
                 if (
                     not position.breakeven_reached
-                    and current_price
-                    >= position.two_r_target_price * (1.0 - 1e-12)
+                    and current_price >= position.two_r_target_price
                 ):
                     position.mark_breakeven(at)
                     state_changed = True
@@ -518,10 +525,7 @@ class Strategy2LiveExecutor:
         managed_items = list(self.state.positions.items())
         for ticker, managed in managed_items:
             quote = self.broker.get_current_stock_data(ticker) or {}
-            try:
-                current_price = float(quote.get("price", 0))
-            except (TypeError, ValueError):
-                current_price = 0.0
+            current_price = valid_quote_price(quote.get("price"))
             if current_price <= 0:
                 if pause_seconds > 0:
                     sleep_func(pause_seconds)

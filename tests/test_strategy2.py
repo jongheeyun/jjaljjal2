@@ -254,6 +254,49 @@ def test_backtester_halves_next_position_after_completed_trade_misses_3r():
     ) == pytest.approx(0.5)
 
 
+def test_backtest_stop_uses_exact_entry_after_buy_slippage():
+    class FirstDayEntry(Strategy2):
+        def evaluate_entry(self, stock_history, benchmark_history):
+            return EntryDecision(len(stock_history) == 1)
+
+    dates = pd.bdate_range("2026-01-05", periods=3)
+    stock = pd.DataFrame(
+        {"open": 100_000, "high": 101_000, "low": [99_000, 93_094, 93_093],
+         "close": 100_000, "volume": 100_000},
+        index=dates,
+    )
+    result = Strategy2Backtester(FirstDayEntry()).run({"AAA": stock}, stock[["close"]])
+    trade, = result.trades
+    assert trade.entry_price == 100_100
+    assert trade.exit_date == dates[2]
+    assert trade.exit_reason == ExitReason.INITIAL_STOP
+
+
+@pytest.mark.parametrize("entry, stop", [(1_000, 930), (1_000_000, 930_000), (1015, 943.95)])
+def test_initial_stop_includes_exact_boundary_only(entry, stop):
+    strategy = Strategy2()
+    position = strategy.open_position("AAA", datetime(2026, 1, 1), entry, 10)
+    assert position.active_stop_price == stop
+    above = math.nextafter(stop, math.inf)
+    assert not strategy.update_position(position, make_bar(1, entry, entry, above, entry)).should_exit
+    decision = strategy.update_position(position, make_bar(2, entry, entry, stop, entry))
+    assert decision.reason == ExitReason.INITIAL_STOP
+    assert decision.price == stop
+
+
+def test_breakeven_requires_exact_two_r_then_stops_at_entry():
+    strategy = Strategy2()
+    position = strategy.open_position("AAA", datetime(2026, 1, 1), 1_000, 10)
+    below = math.nextafter(1140, -math.inf)
+    strategy.update_position(position, make_bar(1, 1000, 1140, 990, below))
+    assert not position.breakeven_reached
+    strategy.update_position(position, make_bar(2, 1100, 1140, 1090, 1140))
+    assert position.breakeven_reached
+    decision = strategy.update_position(position, make_bar(3, 1010, 1020, 1000, 1010))
+    assert decision.reason == ExitReason.BREAKEVEN_STOP
+    assert decision.price == 1000
+
+
 def test_initial_stop_uses_gap_open_instead_of_promised_stop_price():
     strategy = Strategy2(small_config())
     position = strategy.open_position("000001", datetime(2026, 1, 2), 100, 10)

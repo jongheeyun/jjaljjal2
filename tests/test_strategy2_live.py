@@ -247,6 +247,48 @@ def test_ls_holding_lookup_uses_execution_balance_and_normalizes_ticker():
     assert holdings["008930"]["quantity"] == 15
 
 
+@pytest.mark.parametrize("at_close", [False, True])
+def test_restored_initial_stop_at_exact_seven_percent(tmp_path, at_close):
+    executor, broker, _ = make_executor(tmp_path, buy_enabled=False)
+    at = datetime(2026, 10, 6, 15)
+    position = executor.strategy.open_position("AAA", at - timedelta(days=1), 1_000, 10)
+    position.initial_stop_price = 1_000 * (1 - 0.07)  # 이전 버전의 저장값
+    position.two_r_target_price = 1_000 * (1 + 0.14)
+    executor.state.positions["AAA"] = LiveManagedPosition(
+        "테스트", position, PositionLedger(10_000, 10, 1.0)
+    )
+    executor.store.save(executor.state)
+    broker.holdings["AAA"] = {"quantity": 10, "sellable_quantity": 10}
+    restarted, _, _ = make_executor(tmp_path, broker, buy_enabled=False)
+    restored = restarted.state.positions["AAA"].position
+    assert restored.initial_stop_price == 930
+    assert restored.two_r_target_price == 1140
+    broker.prices["AAA"] = 931
+    restarted.monitor_active_stops(at - timedelta(minutes=1))
+    assert broker.orders == []
+    broker.prices["AAA"] = 930
+    if at_close:
+        restarted.manage_positions_at_close({}, at)
+    else:
+        restarted.monitor_active_stops(at)
+    assert broker.orders == [("AAA", "1", 10)]
+    assert "OTHER" in broker.holdings
+
+
+def test_restart_preserves_distinct_saved_stop_and_two_r(tmp_path):
+    executor, _, _ = make_executor(tmp_path)
+    position = executor.strategy.open_position("AAA", datetime(2026, 1, 1), 1_000, 10)
+    position.initial_stop_price = 950
+    position.two_r_target_price = 1100
+    executor.state.positions["AAA"] = LiveManagedPosition(
+        "테스트", position, PositionLedger(10_000, 10, 1.0)
+    )
+    executor.store.save(executor.state)
+    restored = executor.store.load().positions["AAA"].position
+    assert restored.initial_stop_price == 950
+    assert restored.two_r_target_price == 1100
+
+
 def test_initial_stop_sells_only_managed_position_and_records_trade(tmp_path):
     executor, broker, reporter = make_executor(tmp_path)
     signal_date = datetime(2026, 8, 20, 15, 31)
@@ -445,6 +487,28 @@ def test_intraday_scan_uses_current_quote_waits_three_seconds_and_avoids_rebuy(
     )
     assert [order[0] for order in broker.orders].count("AAA") == 1
     assert sleeps == [3, 3, 3]
+
+
+@pytest.mark.parametrize("at_close", [False, True])
+@pytest.mark.parametrize("price", [float("inf"), float("nan"), True, None])
+def test_invalid_quote_cannot_change_stop_or_sell(tmp_path, at_close, price):
+    executor, broker, _ = make_executor(tmp_path, buy_enabled=False)
+    at = datetime(2026, 8, 21, 15)
+    position = executor.strategy.open_position("AAA", at - timedelta(days=1), 1_000, 10)
+    executor.state.positions["AAA"] = LiveManagedPosition(
+        "테스트", position, PositionLedger(10_000, 10, 1.0)
+    )
+    broker.holdings["AAA"] = {"quantity": 10, "sellable_quantity": 10}
+    broker.prices["AAA"] = price
+    if at_close:
+        executor.manage_positions_at_close({}, at)
+    else:
+        executor.monitor_active_stops(at)
+    assert broker.orders == []
+    assert not executor.state.positions["AAA"].position.breakeven_reached
+    broker.prices["AAA"] = 999
+    executor.monitor_active_stops(at + timedelta(minutes=1))
+    assert broker.orders == []
 
 
 def test_intraday_exit_turn_activates_2r_breakeven_then_sells_at_entry(tmp_path):

@@ -16,6 +16,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from quant.price_levels import price_at_return
 from quant.strategy4 import (
     Strategy4,
     Strategy4Config,
@@ -406,7 +407,7 @@ class Strategy4Backtester:
                             break
                         if ticker in positions:
                             continue
-                        fill_price = open_px * (1.0 + self.config.slippage_rate)
+                        fill_price = price_at_return(open_px, self.config.slippage_rate)
                         unit_cost_per_share = fill_price * (1.0 + self.config.commission_rate)
                         budget = min(unit_budget, cash)
                         quantity = int(math.floor(budget / unit_cost_per_share))

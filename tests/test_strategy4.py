@@ -156,6 +156,30 @@ def test_strategy4_candidate_filtering_and_ranking():
     assert ranked[0].score > ranked[1].score
 
 
+@pytest.mark.parametrize("entry, rate, stop", [(100_000, 0.08, 92_000), (1015, 0.08, 933.8), (1000, 0.07, 930)])
+def test_stop_includes_exact_boundary_but_not_next_float(entry, rate, stop):
+    strategy = Strategy4(Strategy4Config(stop_loss_pct=rate))
+    position = strategy.open_position("AAA", datetime(2026, 1, 1), entry, 10)
+    assert position.stop_price == stop
+    assert not position.is_stop_triggered(np.nextafter(stop, np.inf))
+    assert position.is_stop_triggered(stop)
+    assert position.is_stop_triggered(stop - 1)
+
+
+def test_backtester_stop_at_exact_eight_percent_after_buy_slippage():
+    dates = pd.bdate_range("2024-01-02", periods=133)
+    benchmark = pd.DataFrame({"close": np.linspace(2400, 2900, len(dates))}, index=dates)
+    closes = 100_000 * np.exp((np.arange(len(dates)) - 130) * 0.0045)
+    stock = _make_ohlcv(dates, closes, low_overrides={131: 92_093, 132: 92_092})
+    result = Strategy4Backtester().run(
+        {"AAA": stock}, benchmark, start_date=dates[130].strftime("%Y%m%d")
+    )
+    trade, = result.trades
+    assert trade.entry_price == 100_100
+    assert trade.exit_date == dates[132]
+    assert trade.exit_reason == Strategy4ExitReason.STOP_LOSS
+
+
 def test_backtester_stop_loss_rebalance_and_excess_unit_trim():
     # 170 business days: 130 warmup + 40 test sessions
     dates = pd.bdate_range("2024-01-02", periods=170)

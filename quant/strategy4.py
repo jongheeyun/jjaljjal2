@@ -33,6 +33,8 @@ from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from quant.price_levels import price_at_return
+
 
 class Strategy4PositionStatus(str, Enum):
     OPEN = "open"
@@ -212,7 +214,7 @@ class Strategy4Position:
     def is_stop_triggered(self, price: float) -> bool:
         if self.status != Strategy4PositionStatus.OPEN or price <= 0:
             return False
-        return price <= self.stop_price * (1.0 + 1e-12)
+        return price <= self.stop_price
 
     def close(
         self,
@@ -437,7 +439,7 @@ class Strategy4:
     ) -> Strategy4Position:
         if quantity <= 0:
             raise ValueError("quantity must be positive")
-        stop_price = entry_price * (1.0 - self.config.stop_loss_pct)
+        stop_price = price_at_return(entry_price, -self.config.stop_loss_pct)
         return Strategy4Position(
             ticker=ticker,
             entry_date=entry_date,

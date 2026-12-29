@@ -11,6 +11,7 @@ from typing import Optional
 
 import pandas as pd
 
+from quant.price_levels import price_at_return
 from quant.strategy2_position import (
     ExitReason,
     PositionStatus,
@@ -254,8 +255,8 @@ class Strategy2:
             entry_price=entry_price,
             quantity=quantity,
             original_quantity=quantity,
-            initial_stop_price=entry_price * (1.0 - self.config.initial_stop_pct),
-            two_r_target_price=entry_price * (1.0 + self.config.breakeven_trigger_pct),
+            initial_stop_price=price_at_return(entry_price, -self.config.initial_stop_pct),
+            two_r_target_price=price_at_return(entry_price, self.config.breakeven_trigger_pct),
             winner_target_price=entry_price * (1.0 + self.config.winner_target_pct),
             highest_price=entry_price,
         )
@@ -292,7 +293,7 @@ class Strategy2:
 
         if (
             not position.breakeven_reached
-            and bar.close >= position.two_r_target_price * (1.0 - 1e-12)
+            and bar.close >= position.two_r_target_price
         ):
             position.mark_breakeven(bar.date)
 

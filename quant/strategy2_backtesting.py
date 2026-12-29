@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from quant.price_levels import price_at_return
 from quant.strategy2 import EntryDecision, Strategy2
 from quant.strategy2_position import (
     ExitReason,
@@ -236,7 +237,7 @@ class Strategy2Backtester:
                     continue
                 row = current_bars[pending.ticker]
                 raw_open = float(row["open"])
-                entry_price = raw_open * (1.0 + self.config.slippage_rate)
+                entry_price = price_at_return(raw_open, self.config.slippage_rate)
                 quantity = self._position_quantity(
                     entry_price,
                     equity_at_open,

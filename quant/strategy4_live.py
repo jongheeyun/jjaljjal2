@@ -25,8 +25,10 @@ from typing import Callable, Dict, Iterable, Mapping, Optional
 
 import pandas as pd
 
+from quant.price_levels import restore_price_level, valid_quote_price
 from quant.strategy4 import (
     Strategy4,
+    Strategy4Config,
     Strategy4ExitReason,
     Strategy4Position,
     Strategy4PositionStatus,
@@ -97,7 +99,14 @@ class Strategy4LiveStateStore:
         payload = json.loads(self.path.read_text(encoding="utf-8"))
         if payload.get("schema_version") != self.SCHEMA_VERSION:
             raise Strategy4LiveError("지원하지 않는 전략4 실전 상태 파일입니다.")
-        return _state_from_dict(payload["state"], cfg)
+        state = _state_from_dict(payload["state"], cfg)
+        stop_loss_pct = (cfg or Strategy4Config()).stop_loss_pct
+        for managed in state.positions.values():
+            position = managed.position
+            position.stop_price = restore_price_level(
+                position.entry_price, position.stop_price, -stop_loss_pct,
+            )
+        return state
 
     def save(self, state: Strategy4LiveState) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -417,10 +426,7 @@ class Strategy4LiveExecutor:
         state_changed = False
         for ticker, managed in list(self.state.positions.items()):
             quote = self.broker.get_current_stock_data(ticker) or {}
-            try:
-                current_price = float(quote.get("price", 0))
-            except (TypeError, ValueError):
-                current_price = 0.0
+            current_price = valid_quote_price(quote.get("price"))
             if current_price <= 0:
                 if pause_seconds > 0:
                     sleep_func(pause_seconds)

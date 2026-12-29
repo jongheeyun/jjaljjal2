@@ -14,6 +14,7 @@ import pytest
 import main as app_main
 from quant.strategy4 import Strategy4, Strategy4Config, Strategy4ExitReason
 from quant.strategy4_live import (
+    LiveStrategy4Position,
     Strategy4LiveConfig,
     Strategy4LiveError,
     Strategy4LiveExecutor,
@@ -250,7 +251,60 @@ def test_rebalance_cadence_trim_on_bear_and_perf_unit_update(tmp_path: Path):
     assert (tmp_path / "completed_trades.csv").exists()
 
 
-def test_intraday_stop_loss_triggers_at_minus_8_pct_and_updates_units(tmp_path: Path):
+def test_restart_after_rate_change_keeps_original_stop_boundary(tmp_path):
+    broker = FakeBroker(
+        holdings={"A": {"quantity": 10, "sellable_quantity": 10, "price": 1000}},
+        quotes={"A": {"price": 931}},
+    )
+    executor = _build_executor(tmp_path, broker)
+    original = Strategy4(Strategy4Config(stop_loss_pct=0.07))
+    position = original.open_position("A", datetime(2026, 2, 27), 1000, 10)
+    position.stop_price = 1000 * (1 - 0.07)  # 기존 산식으로 저장된 7% 손절가
+    executor.state.positions["A"] = LiveStrategy4Position("종목A", position, 10_000)
+    executor.store.save(executor.state)
+
+    # 새 매수에는 8%를 적용해도 기존 종목은 7% 기준을 유지한다.
+    restarted = _build_executor(tmp_path, broker)
+    assert restarted.strategy.config.stop_loss_pct == 0.08
+    assert restarted.state.positions["A"].position.stop_price == 930
+    restarted.store.save(restarted.state)
+    restarted = _build_executor(tmp_path, broker)
+    restarted.monitor_active_stops(datetime(2026, 3, 2, 10))
+    assert broker.orders == []
+    broker.quotes["A"]["price"] = 930
+    restarted.monitor_active_stops(datetime(2026, 3, 2, 11))
+    assert [(o["ticker"], o["side"], o["quantity"]) for o in broker.orders] == [("A", "1", 10)]
+
+
+def test_restored_stop_is_exact_and_preserves_other_saved_rates(tmp_path):
+    broker = FakeBroker(
+        holdings={"A": {"quantity": 10, "sellable_quantity": 10, "price": 1015}},
+        quotes={"A": {"price": 933.8000000000001}},
+    )
+    executor = _build_executor(tmp_path, broker)
+    at = datetime(2026, 3, 2, 10)
+    position = executor.strategy.open_position("A", datetime(2026, 2, 27), 1015, 10)
+    executor.state.positions["A"] = LiveStrategy4Position("종목A", position, 10_150)
+    position.stop_price = 950
+    executor.store.save(executor.state)
+    assert executor.store.load().positions["A"].position.stop_price == 950
+    position.stop_price = 1015 * (1 - 0.08)
+    executor.store.save(executor.state)
+    restarted = _build_executor(tmp_path, broker)
+    assert restarted.state.positions["A"].position.stop_price == 933.8
+    broker.quotes["A"]["price"] = float("inf")
+    restarted.monitor_active_stops(at)
+    assert restarted.state.positions["A"].position.highest_price == 1015
+    broker.quotes["A"]["price"] = 933.8000000000001
+    restarted.monitor_active_stops(at)
+    assert broker.orders == []
+    broker.quotes["A"]["price"] = 933.8
+    restarted.monitor_active_stops(at)
+    assert [(o["ticker"], o["side"], o["quantity"]) for o in broker.orders] == [("A", "1", 10)]
+
+
+@pytest.mark.parametrize("sale_price", [92_000.0, 91_500.0])
+def test_intraday_stop_loss_triggers_at_minus_8_pct_and_updates_units(tmp_path: Path, sale_price):
     histories, bull_bench, _ = _make_histories({"A": 0.0045})
     broker = FakeBroker(
         cash=40_000_000.0,
@@ -277,13 +331,12 @@ def test_intraday_stop_loss_triggers_at_minus_8_pct_and_updates_units(tmp_path: 
     )
     assert "A" in executor.state.positions
 
-    # Price drops -5% (above -8% stop) -> no sell
-    broker.quotes["A"]["price"] = 95_000.0
+    # One won above the stop must not trigger a sale.
+    broker.quotes["A"]["price"] = 92_001.0
     assert executor.monitor_active_stops(at=datetime(2026, 3, 2, 10, 0)) == []
     assert "A" in executor.state.positions
 
-    # Price drops -8.5% -> hard stop triggers!
-    broker.quotes["A"]["price"] = 91_500.0
+    broker.quotes["A"]["price"] = sale_price
     msgs = executor.monitor_active_stops(at=datetime(2026, 3, 2, 10, 30))
     assert len(msgs) == 1
     assert "하드 손절(-8%)" in msgs[0]
