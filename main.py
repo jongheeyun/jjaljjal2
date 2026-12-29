@@ -418,6 +418,167 @@ class JjalJjalE:
                 f"❌ [전략2] 예기치 않은 오류로 자동주문을 중단했습니다: {exc}"
             )
 
+    async def execute_strategy4_live(self):
+        """Run Strategy 4 (U5) with real LS Securities orders and persistent state."""
+        from quant.strategy4 import Strategy4
+        from quant.strategy4_historical import Strategy4HistoricalBacktest
+        from quant.strategy4_live import (
+            Strategy4LiveConfig,
+            Strategy4LiveError,
+            Strategy4LiveExecutor,
+            Strategy4OrderUncertain,
+            load_strategy4_stock_histories,
+        )
+        from quant.strategy4_settings import load_strategy4_settings
+
+        func_name = inspect.currentframe().f_code.co_name
+        now = datetime.now()
+        if now.weekday() >= 5:
+            await self._print_logger_telegram(
+                f"[{func_name}] 주말에는 전략4 실전매매를 실행하지 않습니다."
+            )
+            return
+
+        event_loop = asyncio.get_running_loop()
+
+        async def send_strategy4_telegram(message: str):
+            try:
+                await self._print_logger_telegram(message)
+            except Exception as exc:
+                print(f"[전략4] 텔레그램 전송 실패: {exc}")
+                self.logger.error(
+                    "[%s] 전략4 텔레그램 전송 실패: %s",
+                    func_name,
+                    exc,
+                    exc_info=True,
+                )
+
+        def notify_trade_immediately(message: str):
+            asyncio.run_coroutine_threadsafe(
+                send_strategy4_telegram(message),
+                event_loop,
+            )
+
+        settings = load_strategy4_settings()
+        executor = Strategy4LiveExecutor(
+            self.ls_openapi,
+            strategy=Strategy4(settings.strategy_config),
+            portfolio_config=settings.backtest_config,
+            live_config=Strategy4LiveConfig(buy_enabled=settings.buy_enabled),
+            trade_event_callback=notify_trade_immediately,
+        )
+        await self._print_logger_telegram(
+            "🚀 [전략4 실전매매 — U5 듀얼 모멘텀 + 5유닛] LS증권 실계좌 연결을 시작합니다.\n"
+            + executor.status_summary(now)
+        )
+
+        async def run_and_notify(callable_, *args, **kwargs):
+            messages = await asyncio.to_thread(callable_, *args, **kwargs)
+            for message in messages:
+                await send_strategy4_telegram(f"[전략4] {message}")
+            return messages
+
+        try:
+            # Keep the 08:00 full DB refresh across KOSPI200, KOSDAQ150, and ETF
+            # before Strategy 4 reads KOSPI200 histories for ranking.
+            await self._update_strategy2_opening_market_data()
+
+            now = datetime.now()
+            history_start = (now - timedelta(days=365)).strftime("%Y%m%d")
+            completed_end = (now - timedelta(days=1)).strftime("%Y%m%d")
+            ticker_names = dict(self.kospi_tickers)
+            histories = await asyncio.to_thread(
+                load_strategy4_stock_histories,
+                list(ticker_names),
+                history_start,
+                completed_end,
+                StockDB,
+            )
+            benchmark = await asyncio.to_thread(
+                Strategy4HistoricalBacktest._download_kospi,
+                history_start,
+                completed_end,
+            )
+
+            rebalance_enabled = not benchmark.empty
+            kospi_above_5w = None
+            if rebalance_enabled:
+                kospi_above_5w = executor.strategy.is_market_bullish(benchmark)
+                benchmark_session = benchmark.index.max().date()
+                stale_tickers = [
+                    (ticker, name)
+                    for ticker, name in self.kospi_tickers
+                    if ticker not in histories
+                    or histories[ticker].empty
+                    or histories[ticker].index.max().date() != benchmark_session
+                ]
+                if stale_tickers:
+                    await self._print_logger_telegram(
+                        "[전략4] KOSPI200 전 거래일 일봉이 부족한 "
+                        f"{len(stale_tickers)}종목을 다시 동기화합니다."
+                    )
+                    await asyncio.to_thread(
+                        self.update_recent_all_stock_data,
+                        5,
+                        stale_tickers,
+                    )
+                    histories = await asyncio.to_thread(
+                        load_strategy4_stock_histories,
+                        list(ticker_names),
+                        history_start,
+                        completed_end,
+                        StockDB,
+                    )
+            else:
+                await self._print_logger_telegram(
+                    "⚠️ [전략4] KOSPI 기준 데이터를 읽지 못해 리밸런싱·신규 매수는 중단하고 "
+                    "보유 종목의 -8% 손절 조건만 검사합니다."
+                )
+
+            await self._wait_for_market_open(func_name)
+            now = datetime.now()
+            if rebalance_enabled:
+                await run_and_notify(
+                    executor.execute_rebalance,
+                    histories,
+                    benchmark,
+                    ticker_names,
+                    now,
+                    pause_seconds=1.0,
+                    sleep_func=time.sleep,
+                )
+
+            trading_end = now.replace(hour=15, minute=20, second=0, microsecond=0)
+            while datetime.now() < trading_end:
+                if executor.state.positions:
+                    await run_and_notify(
+                        executor.monitor_active_stops,
+                        datetime.now(),
+                        pause_seconds=3.0,
+                        sleep_func=time.sleep,
+                    )
+                else:
+                    await asyncio.sleep(3)
+
+            await self._print_logger_telegram(
+                "✅ [전략4] 오늘의 실전매매를 종료합니다.\n"
+                + executor.status_summary(
+                    datetime.now(), kospi_above_weekly_ma=kospi_above_5w
+                )
+            )
+        except Strategy4OrderUncertain as exc:
+            await self._print_logger_telegram(
+                "🚨 [전략4] 주문 체결을 확정할 수 없어 자동주문을 중단했습니다. "
+                f"LS증권 주문내역과 상태 파일을 확인하세요: {exc}"
+            )
+        except Strategy4LiveError as exc:
+            await self._print_logger_telegram(f"❌ [전략4] 실전매매 중단: {exc}")
+        except Exception as exc:
+            self.logger.error("[%s] 전략4 실전매매 오류", func_name, exc_info=True)
+            await self._print_logger_telegram(
+                f"❌ [전략4] 예기치 않은 오류로 자동주문을 중단했습니다: {exc}"
+            )
+
     async def execute_strategy_trend(self):
         """신규 트렌드 추종 전략 실시간 모니터링 및 자동 손절 매매 실행"""
         func_name = inspect.currentframe().f_code.co_name
@@ -1042,6 +1203,26 @@ def execute_strategy3_backtesting(start_date: str, timeframe: str):
     return result
 
 
+def execute_strategy4_backtesting(start_date: str, end_date: str):
+    """로컬 DB와 KOSPI 지수를 사용해 전략4(U5) 백테스트를 실행한다."""
+    from quant.strategy4 import Strategy4
+    from quant.strategy4_historical import Strategy4HistoricalBacktest
+    from quant.strategy4_settings import load_strategy4_settings
+
+    settings = load_strategy4_settings()
+    runner = Strategy4HistoricalBacktest(
+        strategy=Strategy4(settings.strategy_config),
+        backtest_config=settings.backtest_config,
+    )
+    result = runner.run(start_date, end_date)
+    print(runner.format_summary(result))
+    report_path, trade_count = runner.write_trade_report(
+        result, start_date, end_date
+    )
+    print(f"거래 상세 CSV: {report_path} ({trade_count}건)")
+    return result
+
+
 def _next_strategy2_daily_report_time(now: datetime, sent_dates=None) -> datetime:
     """Return the next 15:30 run without catching up a missed startup run."""
     sent_dates = sent_dates or set()
@@ -1350,6 +1531,39 @@ async def _execute_menu_choice(choice: str, async_input):
 
         print("외국인 선현물 동향 데이터를 갱신하고 차트를 엽니다.")
         await asyncio.to_thread(foreign_flow_cli, ["update", "--open"])
+    elif choice == '16':
+        default_start = "20250101"
+        default_end = datetime.now().strftime("%Y%m%d")
+        start_input = (
+            await async_input(
+                f"시작일을 입력하세요 (YYYYMMDD) [기본값: {default_start}]: "
+            )
+        ).strip()
+        end_input = (
+            await async_input(
+                f"종료일을 입력하세요 (YYYYMMDD) [기본값: {default_end}]: "
+            )
+        ).strip()
+        start_date = start_input if start_input else default_start
+        end_date = end_input if end_input else default_end
+        try:
+            print(f"전략4 백테스트를 시작합니다. ({start_date} ~ {end_date})")
+            await asyncio.to_thread(
+                execute_strategy4_backtesting, start_date, end_date
+            )
+        except Exception as exc:
+            print(f"전략4 백테스트 실행 실패: {exc}")
+    elif choice == '17':
+        confirmation = (
+            await async_input(
+                "LS증권 실계좌에 전략4 실제 주문이 전송됩니다. 계속하려면 LIVE를 입력하세요: "
+            )
+        ).strip()
+        if confirmation != "LIVE":
+            print("전략4 실전매매를 취소했습니다.")
+            return
+        jje = JjalJjalE()
+        await jje.execute_strategy4_live()
     else:
         print("잘못된 입력입니다. 다시 시도하세요.")
 
@@ -1380,6 +1594,8 @@ async def main_menu():
             print("13. 전략2 실전매매 (LS증권 실계좌)")
             print("14. 전략3 백테스트 (주봉/월봉, 어제까지)")
             print("15. 외국인 선현물 동향")
+            print("16. 전략4 백테스트 (듀얼 모멘텀 + 5유닛)")
+            print("17. 전략4 실전매매 (LS증권 실계좌)")
             print("q. 종료")
 
             choice = (await async_input("원하는 메뉴의 숫자를 입력하세요: ")).strip()

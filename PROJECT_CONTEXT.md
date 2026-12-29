@@ -1,6 +1,6 @@
 # JjalJjal2 프로젝트 컨텍스트
 
-최종 갱신: 2026-12-28
+최종 갱신: 2026-12-29
 
 이 문서는 긴 대화가 압축되거나 새로운 Codex 작업에서 개발을 이어갈 때 사용하는 영구 인수인계 문서다. 실제 동작은 코드와 테스트가 최종 기준이며, 이 문서와 코드가 다르면 차이를 확인한 뒤 문서를 갱신한다.
 
@@ -230,6 +230,36 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
 - 기본 막대는 현선물 합계의 20거래일 단순평균, 두 선은 그 20MA의 60일 및 120일 이동평균이다. 원본 이미지의 막대 산식은 확인되지 않아 일별·20일 합계 모드를 지원한다. 좌축은 억원, 우축은 KOSPI200 포인트다. 두 Y축은 현재 보이는 날짜와 지표에 맞춰 조정하며, 막대가 표시될 때는 좌축에 0을 포함한다. HTML 기간 조정·호버·범례·분리 차트 및 카메라 PNG, CLI CSV와 선택 Kaleido PNG를 지원한다. 주문·계좌 조회·텔레그램을 호출하지 않는다.
 - 2026-11-15 읽기 전용 LS 조회로 2024-01-02~2026-11-13의 수급 관측일 698일에 KOSPI200 종가를 저장했다. 기존 KRX 키는 KOSPI 종합지수 조회에서 401을 반환했다. 테스트는 `tests/test_foreign_flow.py`에서 모의 응답과 임시 DB를 사용한다.
 
+## 전략4 (U5: 듀얼 모멘텀 리더 로테이션 + 5유닛 자금관리)
+
+2026-12-29 사용자 요청으로 스윙 추세 전략인 **전략4(U5)**를 추가했다.
+
+- **대상 유니버스**: 기존 전략2와 동일하게 실제 매수·운용 대상은 KOSPI200(`screener/kospi200_2025.csv`)으로 제한한다. 08:00 DB 갱신은 기존처럼 KOSPI200·KOSDAQ150·ETF 전체를 유지한다.
+- **5유닛 동적 자금관리 (`1유닛 = 계좌 총 평가자산의 20%`, 종목당 최대 1유닛)**:
+  - **지수 유닛 (`market_units`)**: 전 거래일 기준 KOSPI 종가가 인과적 5주 이동평균선(`W-FRI`) 위면 `2유닛`, 아래면 `1유닛`을 배정한다.
+  - **종목 유닛 (`perf_units`)**: 초기값 `1유닛`, 범위 `[1, 3]`. 완료 거래 손익이 양수(`pnl > 0`)이면 `+1`(최대 3), 손실(`pnl <= 0`)이면 `-1`(최소 1)로 조정한다.
+  - **허용 동시 보유 유닛 (`allowed_units = market_units + perf_units`)**: 최소 `2유닛(40%)` ~ 최대 `5유닛(100%)`, 1종목당 1유닛(20%) 원칙으로 2~5종목을 보유한다.
+- **선별 및 모멘텀 순위 (전 거래일 `t-1` 완성 일봉 기준, look-ahead 없음)**:
+  1. 최근 20거래일 평균 거래대금 50억원 이상 (로컬 DB의 백만원 단위를 원으로 환산)
+  2. 종가 > 60일 이동평균선
+  3. 종가 > 인과적 5주 이동평균선(`W-FRI`)
+  4. 최근 60거래일 수익률 > 0
+  5. 위험조정 듀얼 모멘텀 점수 `(0.5 * ret60 + 0.5 * ret120) / max(연율화 60일 변동성, 0.15)` 내림차순 정렬
+- **리밸런싱과 매도 규칙**:
+  - **하드 손절**: 진입가 대비 `-8%` 이탈 시 장중 즉시 시장가 전량 매도.
+  - **주간 리밸런싱 (5거래일 주기)**:
+    1. 모멘텀 순위가 12위 밖으로 밀렸거나 자격 조건을 상실한 전략4 보유 종목 매도 (`RANK_EXIT`).
+    2. 현재 보유 종목 수가 `allowed_units`를 초과하면(지수 5주선 하회 또는 손절로 유닛 축소 시) 전략4 보유 종목 중 순위가 가장 낮은 종목부터 매도해 허용 유닛 이내로 축소 (`UNIT_TRIM`).
+    3. 남은 허용 유닛만큼 모멘텀 상위 종목을 종목당 1유닛(총 평가자산의 20%, 주문가능현금 한도 내)으로 시장가 매수.
+- **실전 안전 원칙 및 메뉴**:
+  - 메뉴 `16. 전략4 백테스트 (듀얼 모멘텀 + 5유닛)` 또는 독립 명령 `.venv-1/bin/python -m quant.strategy4_historical --start 20210101 --end YYYYMMDD`로 로컬 DB(`db/stock.db`) + KOSPI 지수 기반 백테스트를 실행하고 `reports/strategy4/`에 거래 CSV를 저장한다.
+  - 메뉴 `17. 전략4 실전매매 (LS증권 실계좌)`는 메뉴 13과 동일하게 `LIVE`를 정확히 입력해야 실행된다.
+  - 전용 상태 파일 `data/strategy4_live_state.json`에 보유 포지션·종목유닛(`perf_units`)·리밸런싱 경과 거래일·당일 매수 이력·중단 상태를 원자적으로 저장한다. 완료 거래는 `data/strategy4_completed_trades.csv`에 누적한다.
+  - 전략4 상태 파일에 기록된 종목(`strategy_id="strategy4"`)만 매도·축소·손절하며 전략2나 수동 보유 종목은 건드리지 않는다. 이미 계좌에 보유 중인 타 전략·수동 종목은 신규 매수 대상에서 제외한다.
+  - LS 주문 체결이 불확실하거나 타임아웃되면 `manual_review_required=True`로 저장 후 즉시 중단하며 자동 재주문을 하지 않는다.
+  - 설정은 `config.ini`의 선택 섹션 `[strategy4]`에서 읽으며(예시는 `config.example.ini`), 섹션이 없으면 U5 기본값을 사용한다.
+- **테스트**: `tests/test_strategy4.py`, `tests/test_strategy4_live.py`에서 모의 브로커·임시 DB·합성 시세로 검증하며 실계좌 주문과 텔레그램 전송은 수행하지 않는다.
+
 ## 운영자가 직접 관리하기로 한 사항
 
 - 비정상 종료 시 모바일 LS증권 앱으로 계좌 체결과 보유 수량을 확인한다.
@@ -247,16 +277,22 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
 
 ## 주요 코드 위치
 
-- `main.py`: 메뉴, 08시 전체 데이터 갱신, 전략2 실전 실행, 보고서 스케줄러
-- `quant/strategy2.py`: 순수 매수·매도 신호 엔진
+- `main.py`: 메뉴, 08시 전체 데이터 갱신, 전략2·전략4 실전 실행, 보고서 스케줄러
+- `quant/strategy2.py`: 전략2 순수 매수·매도 신호 엔진
 - `quant/strategy3_backtesting.py`: 전략3 주봉·월봉 백테스트, 읽기 전용 DB 로더 및 보고서
-- `quant/strategy2_backtesting.py`: 포트폴리오 백테스트와 성과 지표
+- `quant/strategy2_backtesting.py`: 전략2 포트폴리오 백테스트와 성과 지표
 - `quant/strategy2_historical.py`: 공통 DB 기반 전략2 백테스트 실행
-- `quant/strategy2_live.py`: LS 실계좌 주문, 상태 보존, 손절·부분매도, 거래 기록
-- `quant/strategy2_risk_control.py`: 연속 초기 손절과 7일 매매 중단
+- `quant/strategy2_live.py`: 전략2 LS 실계좌 주문, 상태 보존, 손절·부분매도, 거래 기록
+- `quant/strategy2_risk_control.py`: 전략2 연속 초기 손절과 7일 매매 중단
 - `quant/strategy2_settings.py`: `config.ini` 전략2 설정 로딩과 검증
-- `quant/strategy2_trade_report.py`: 거래 CSV
-- `quant/strategy2_investment_report.py`: 일간·월간 HTML 보고서
+- `quant/strategy2_trade_report.py`: 전략2 거래 CSV
+- `quant/strategy2_investment_report.py`: 전략2 일간·월간 HTML 보고서
+- `quant/strategy4.py`: 전략4(U5) 순수 듀얼 모멘텀 랭킹 엔진과 5유닛 자금관리
+- `quant/strategy4_backtesting.py`: 전략4 이벤트 기반 백테스터와 성과 지표
+- `quant/strategy4_historical.py`: 공통 DB 기반 전략4 백테스트 실행
+- `quant/strategy4_live.py`: 전략4 LS 실계좌 주간 리밸런싱·장중 손절·상태 보존 실행기
+- `quant/strategy4_settings.py`: `config.ini` `[strategy4]` 설정 로딩과 검증
+- `quant/strategy4_trade_report.py`: 전략4 거래 CSV 리포터
 - `db/stock_db.py`: 모든 전략이 공유하는 SQLite 저장소
 - `sys_trading/ls_security_openapi.py`: LS증권 API와 주문 체결 확인
 
