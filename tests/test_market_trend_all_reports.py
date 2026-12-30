@@ -49,7 +49,8 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
         monkeypatch.setattr(foreign_flow_report, "make_report", Mock(side_effect=OSError))
     for method in [
         'generate_high_volume_report', 'generate_52_week_high_report',
-        'generate_60w_ma_breakout_report', 'generate_daily_bullish_alignment_report',
+        'generate_40w_ma_breakout_report', 'generate_40d_ma_breakout_report',
+        'generate_daily_bullish_alignment_report',
         'generate_weekly_bullish_alignment_report', 'generate_etf_profit_report',
         'generate_consecutive_buy_report', 'generate_top_foreign_net_buy_report',
         'generate_strategy3_candidates_report', 'evaluate_bullish_alignment',
@@ -104,6 +105,9 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
     send_image.assert_not_awaited()
     send_message.assert_not_awaited()
     assert '쿨라매기 종목 추천 (KOSPI200)' in sent['reports/index.html']
+    assert '40주 이동평균선 돌파 종목' in sent['reports/index.html']
+    assert '40일 이동평균선 돌파 종목' in sent['reports/index.html']
+    assert '60주 이동 평균선 돌파 종목' not in sent['reports/index.html']
     assert f'href="./{report.name}"' in sent['reports/index.html']
     assert sent[f'reports/{report.name}'] == '<h1>쿨라매기 종목 추천</h1>'
     assert sent['reports/breadth.html'] == 'existing breadth report'
@@ -120,7 +124,9 @@ async def test_all_menu_dashboard_and_sent_zip(tmp_path, monkeypatch, fail_chart
     assert document["schema_version"] == 2
     assert [r["ticker"] for r in document["value_analysis"]["stocks"]] == ["005930", "000001"]
     assert document["value_analysis"]["stocks"][1]["diagnostics"]["status"] == "UNKNOWN"
-    assert len(sections) == 14
+    assert len(sections) == 15
+    assert "breakout_40w" in sections and "breakout_40d" in sections
+    assert "breakout_60w" not in sections
     assert not any(item["status"] == "export_error" for item in sections.values())
     assert "BULLISH" in md and "분석할 종목이 없습니다." in md
     assert sections["high_volume"]["status"] == "unavailable"

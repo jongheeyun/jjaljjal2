@@ -690,24 +690,43 @@ class MarketTrend:
                                           "KOSDAQ 주봉 정배열 종목", kosdaq_bullish_formatted)
 
 
-    def generate_60w_ma_breakout_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+    def generate_40w_ma_breakout_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
         """
-        60주 이동평균선 돌파 종목 리스트를 HTML 보고서로 생성하는 함수
+        40주 이동평균선 돌파 종목 리스트를 HTML 보고서로 생성하는 함수
         Args:
             kospi_tickers: KOSPI 종목 리스트
             kosdaq_tickers: KOSDAQ 종목 리스트
         Returns:
             str: 생성된 HTML 파일 경로
         """
-        print("Analyzing 60w MA breakout stocks for KOSPI tickers...")
-        kospi_breakout = self.find_60w_ma_breakout_stocks(kospi_tickers)
+        print("Analyzing 40w MA breakout stocks for KOSPI tickers...")
+        kospi_breakout = self.find_40w_ma_breakout_stocks(kospi_tickers)
 
-        print("Analyzing 60w MA breakout stocks for KOSDAQ tickers...")
-        kosdaq_breakout = self.find_60w_ma_breakout_stocks(kosdaq_tickers)
+        print("Analyzing 40w MA breakout stocks for KOSDAQ tickers...")
+        kosdaq_breakout = self.find_40w_ma_breakout_stocks(kosdaq_tickers)
 
-        return self._generate_html_report("60주 이동평균선 돌파 종목", "60w_ma_breakout",
-                                          "KOSPI 60주 이평선 돌파 종목", kospi_breakout,
-                                          "KOSDAQ 60주 이평선 돌파 종목", kosdaq_breakout)
+        return self._generate_html_report("40주 이동평균선 돌파 종목", "40w_ma_breakout",
+                                          "KOSPI 40주 이평선 돌파 종목", kospi_breakout,
+                                          "KOSDAQ 40주 이평선 돌파 종목", kosdaq_breakout)
+
+    def generate_40d_ma_breakout_report(self, kospi_tickers: List[Tuple[str, str]], kosdaq_tickers: List[Tuple[str, str]]) -> str:
+        """
+        40일 이동평균선 돌파 종목 리스트를 HTML 보고서로 생성하는 함수
+        Args:
+            kospi_tickers: KOSPI 종목 리스트
+            kosdaq_tickers: KOSDAQ 종목 리스트
+        Returns:
+            str: 생성된 HTML 파일 경로
+        """
+        print("Analyzing 40d MA breakout stocks for KOSPI tickers...")
+        kospi_breakout = self.find_40d_ma_breakout_stocks(kospi_tickers)
+
+        print("Analyzing 40d MA breakout stocks for KOSDAQ tickers...")
+        kosdaq_breakout = self.find_40d_ma_breakout_stocks(kosdaq_tickers)
+
+        return self._generate_html_report("40일 이동평균선 돌파 종목", "40d_ma_breakout",
+                                          "KOSPI 40일 이평선 돌파 종목", kospi_breakout,
+                                          "KOSDAQ 40일 이평선 돌파 종목", kosdaq_breakout)
 
 
 
@@ -2622,13 +2641,14 @@ class MarketTrend:
             print("12. 섹터 내 종목별 수익률 분석")
             print("13. 연도별 최고 수익률 종목 (올해 포함 3개년, 시장별 상위 5개)")
             print("14. 주요 산업 ETF 수익률 분석")
-            print("15. 60주 이동평균선 돌파 종목")
+            print("15. 40주 이동평균선 돌파 종목")
             print("16. 외국인 누적 순매수 상위 10 (최근 10거래일, 억원)")
             print("17. KOSPI/KOSDAQ 시총 하위 30 수익률")
             print("18. RS 지표 분석")
             print("19. 나스닥 vs 코스피 vs 비트코인")
             print("20. 코스피 지수 vs 스티브 지수 비교")
             print("21. 쿨라매기 종목 추천 (KOSPI200)")
+            print("22. 40일 이동평균선 돌파 종목")
             print("a. 모두 확인하기")
             print("b. 종목 후보 리스트 CSV 저장")
             print("c. 전략3 후보 종목")
@@ -2689,8 +2709,8 @@ class MarketTrend:
                 else:
                     print("ETF 수익률 분석 실패.\n")
             elif option == '15':
-                await send_document_and_cleanup(self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers))
-                print("60주 이동 평균선 돌파 종목 전송 완료.\n")
+                await send_document_and_cleanup(self.generate_40w_ma_breakout_report(kospi_tickers, kosdaq_tickers))
+                print("40주 이동평균선 돌파 종목 전송 완료.\n")
             elif option == '16':
                 await send_document_and_cleanup(self.generate_top_foreign_net_buy_report(10, kospi_tickers, kosdaq_tickers))
                 print("외국인 누적 순매수 상위 종목 확인 완료.\n")
@@ -2722,6 +2742,9 @@ class MarketTrend:
                 if send_document_func is not None:
                     await send_document_func(report_path)
                 print(f"쿨라매기 종목 추천 보고서 저장 완료: {report_path}\n")
+            elif option == '22':
+                await send_document_and_cleanup(self.generate_40d_ma_breakout_report(kospi_tickers, kosdaq_tickers))
+                print("40일 이동평균선 돌파 종목 전송 완료.\n")
             elif option == 'a':
                 await self.check_all_market_trends(kospi_tickers, kosdaq_tickers, send_image_func, send_message_func, send_document_func)
                 print("모든 시장 추세 확인 완료.\n")
@@ -2764,8 +2787,12 @@ class MarketTrend:
         file2 = self.generate_52_week_high_report(kospi_tickers, kosdaq_tickers)
         await asyncio.sleep(1)
 
-        print("60주 이동 평균선 돌파 종목 확인 중...\n")
-        file3 = self.generate_60w_ma_breakout_report(kospi_tickers, kosdaq_tickers)
+        print("40주 이동평균선 돌파 종목 확인 중...\n")
+        file3 = self.generate_40w_ma_breakout_report(kospi_tickers, kosdaq_tickers)
+        await asyncio.sleep(1)
+
+        print("40일 이동평균선 돌파 종목 확인 중...\n")
+        file3_daily = self.generate_40d_ma_breakout_report(kospi_tickers, kosdaq_tickers)
         await asyncio.sleep(1)
 
         print("일봉 이평선 정배열 종목 확인 중...\n")
@@ -2875,10 +2902,16 @@ class MarketTrend:
                 "filename": os.path.basename(file2) if file2 else None
             },
             {
-                "id": "breakout_60w",
-                "title": "60주 이동 평균선 돌파 종목",
-                "desc": "중장기 상승 추세 전환 시그널인 60주 이평선을 돌파한 종목 목록",
+                "id": "breakout_40w",
+                "title": "40주 이동평균선 돌파 종목",
+                "desc": "중장기 상승 추세 전환 시그널인 40주 이평선을 돌파한 종목 목록",
                 "filename": os.path.basename(file3) if file3 else None
+            },
+            {
+                "id": "breakout_40d",
+                "title": "40일 이동평균선 돌파 종목",
+                "desc": "중기 상승 추세 전환 시그널인 40일 이평선을 돌파한 종목 목록",
+                "filename": os.path.basename(file3_daily) if file3_daily else None
             },
             {
                 "id": "daily_alignment",
@@ -3273,68 +3306,116 @@ class MarketTrend:
                 print(f"reports 디렉토리 삭제 실패: {str(e)}")
 
 
-    def find_60w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
+    @staticmethod
+    def _is_recent_3bar_ma_breakout(price_df: pd.DataFrame, ma_col: str) -> bool:
         """
-        주봉 60주 이동평균선을 돌파한 종목을 찾는다.
+        최근 3개 봉(현재, 1봉 전, 2봉 전) 중 하나에서 지정 이동평균선을 상향 돌파했고
+        현재까지 해당 이동평균선 위를 유지하고 있는지 판정한다.
+        """
+        if len(price_df) < 4 or ma_col not in price_df.columns:
+            return False
+        recent = price_df.iloc[-4:]
+        if recent['close'].isnull().any() or recent[ma_col].isnull().any():
+            return False
+
+        current_close = recent['close'].iloc[-1]
+        current_ma = recent[ma_col].iloc[-1]
+        prev1_close = recent['close'].iloc[-2]
+        prev1_ma = recent[ma_col].iloc[-2]
+        prev2_close = recent['close'].iloc[-3]
+        prev2_ma = recent[ma_col].iloc[-3]
+        prev3_close = recent['close'].iloc[-4]
+        prev3_ma = recent[ma_col].iloc[-4]
+
+        cond1 = (current_close > current_ma) and (prev1_close <= prev1_ma)
+        cond2 = (current_close > current_ma) and (prev1_close > prev1_ma) and (prev2_close <= prev2_ma)
+        cond3 = (
+            (current_close > current_ma)
+            and (prev1_close > prev1_ma)
+            and (prev2_close > prev2_ma)
+            and (prev3_close <= prev3_ma)
+        )
+        return bool(cond1 or cond2 or cond3)
+
+    def find_40w_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
+        """
+        주봉 40주 이동평균선을 돌파한 종목을 찾는다.
         조건:
-        1. 이번주 돌파: 현재가 > 60주선 and 지난주 <= 60주선
-        2. 지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 2주전 <= 60주선
-        3. 지지난주 돌파: 현재가 > 60주선 and 지난주 > 60주선 and 지지난주 > 60주선 and 3주전 <= 60주선
+        1. 이번주 돌파: 현재가 > 40주선 and 지난주 <= 40주선
+        2. 지난주 돌파: 현재가 > 40주선 and 지난주 > 40주선 and 2주전 <= 40주선
+        3. 지지난주 돌파: 현재가 > 40주선 and 지난주 > 40주선 and 지지난주 > 40주선 and 3주전 <= 40주선
         """
         breakout_stocks = []
         ticker_list = [ticker for ticker, _ in tickers]
 
         db = StockDB()
         end_date = datetime.now().date()
-        # 주봉 60주 계산을 위해 넉넉히 2년치 데이터 가져옴
-        start_date = (end_date - timedelta(days=730)).strftime("%Y%m%d")
+        # 주봉 40주 계산을 위해 넉넉히 약 1.5년치 데이터 가져옴
+        start_date = (end_date - timedelta(days=550)).strftime("%Y%m%d")
         stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
         db.close()
         data_df = self._convert_db_to_df(stock_data)
 
         for i, (ticker, name) in enumerate(tickers):
             ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
-            # 데이터가 너무 적으면 패스 (60주 계산 불가)
-            if len(ticker_daily_data) < 300: # 대략적인 일봉 수
+            # 데이터가 너무 적으면 패스 (40주 + 직전 3주 계산 불가)
+            if len(ticker_daily_data) < 180:
                 continue
             # 현재가 업데이트 (장중 실시간 반영을 위해)
             ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
             time.sleep(0.5)
             if ticker_daily_data is None:
                 continue
+            ticker_daily_data = ticker_daily_data[~ticker_daily_data.index.duplicated(keep='last')].sort_index()
             quant = QuantStrategy(ticker, name, ticker_daily_data)
             w_data = quant.weekly_data
-            if len(w_data) < 4:
-                continue
-            if w_data['w_60_ma'].iloc[-4:].isnull().any():
-                continue
 
-            current_close = w_data['close'].iloc[-1]
-            current_ma60 = w_data['w_60_ma'].iloc[-1]
-            prev1_close = w_data['close'].iloc[-2]
-            prev1_ma60 = w_data['w_60_ma'].iloc[-2]
-            prev2_close = w_data['close'].iloc[-3]
-            prev2_ma60 = w_data['w_60_ma'].iloc[-3]
-            prev3_close = w_data['close'].iloc[-4]
-            prev3_ma60 = w_data['w_60_ma'].iloc[-4]
-
-            # 조건 1: 이번주 돌파
-            # 지난주 종가가 60주 이평선 이하이고, 현재가가 60주 이평선을 돌파
-            cond1 = (current_close > current_ma60) and (prev1_close <= prev1_ma60)
-            
-            # 조건 2: 지난주 돌파 (현재도 유지)
-            # 2주전 종가가 60주 이평선 이하이고, 지난주에 돌파했으며, 현재도 60주 이평선 위에 있는 경우
-            cond2 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close <= prev2_ma60)
-
-            # 조건 3: 지지난주 돌파 (현재도 유지)
-            # 3주전 종가가 60주 이평선 이하이고, 지지난주에 돌파했으며, 지난주와 현재도 60주 이평선 위에 있는 경우
-            cond3 = (current_close > current_ma60) and (prev1_close > prev1_ma60) and (prev2_close > prev2_ma60) and (prev3_close <= prev3_ma60)
-            
-            if cond1 or cond2 or cond3:
+            if self._is_recent_3bar_ma_breakout(w_data, 'w_40_ma'):
                 naver_url = self._get_naver_finance_url(ticker)
                 breakout_stocks.append((ticker, name, naver_url))
             progress = (i + 1) / len(tickers) * 100
-            print(f"\r60주 이평선 돌파 분석 진행 상황: {progress:.1f}%", end="")
+            print(f"\r40주 이평선 돌파 분석 진행 상황: {progress:.1f}%", end="")
+        print("\n")
+        return breakout_stocks
+
+    def find_40d_ma_breakout_stocks(self, tickers: List[Tuple[str, str]]) -> List[Tuple[str, str, str]]:
+        """
+        일봉 40일 이동평균선을 돌파한 종목을 찾는다.
+        조건:
+        1. 오늘 돌파: 현재가 > 40일선 and 1거래일 전 <= 40일선
+        2. 어제 돌파: 현재가 > 40일선 and 1거래일 전 > 40일선 and 2거래일 전 <= 40일선
+        3. 그저께 돌파: 현재가 > 40일선 and 1거래일 전 > 40일선 and 2거래일 전 > 40일선 and 3거래일 전 <= 40일선
+        """
+        breakout_stocks = []
+        ticker_list = [ticker for ticker, _ in tickers]
+
+        db = StockDB()
+        end_date = datetime.now().date()
+        # 일봉 40일 + 직전 3거래일 계산을 위해 넉넉히 120일치 데이터 가져옴
+        start_date = (end_date - timedelta(days=120)).strftime("%Y%m%d")
+        stock_data = db.get_stock_data(ticker_list, start_date, end_date.strftime("%Y%m%d"))
+        db.close()
+        data_df = self._convert_db_to_df(stock_data)
+
+        for i, (ticker, name) in enumerate(tickers):
+            ticker_daily_data = data_df[data_df['ticker'] == ticker].copy()
+            # 데이터가 너무 적으면 패스 (당일 추가 포함 최소 43거래일 필요)
+            if len(ticker_daily_data) < 42:
+                continue
+            # 현재가 업데이트 (장중 실시간 반영을 위해)
+            ticker_daily_data = self._update_ticker_daily_data(ticker, name, ticker_daily_data)
+            time.sleep(0.5)
+            if ticker_daily_data is None:
+                continue
+            ticker_daily_data = ticker_daily_data[~ticker_daily_data.index.duplicated(keep='last')].sort_index()
+            quant = QuantStrategy(ticker, name, ticker_daily_data)
+            d_data = quant.daily_data
+
+            if self._is_recent_3bar_ma_breakout(d_data, 'd_40_ma'):
+                naver_url = self._get_naver_finance_url(ticker)
+                breakout_stocks.append((ticker, name, naver_url))
+            progress = (i + 1) / len(tickers) * 100
+            print(f"\r40일 이평선 돌파 분석 진행 상황: {progress:.1f}%", end="")
         print("\n")
         return breakout_stocks
 

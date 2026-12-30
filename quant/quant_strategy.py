@@ -925,6 +925,7 @@ class QuantStrategy:
         self.daily_data["d_5_ma"] = self.daily_data["close"].rolling(window=5).mean()
         self.daily_data["d_10_ma"] = self.daily_data["close"].rolling(window=10).mean()
         self.daily_data["d_20_ma"] = self.daily_data["close"].rolling(window=20).mean()
+        self.daily_data["d_40_ma"] = self.daily_data["close"].rolling(window=40).mean()
         self.daily_data["d_60_ma"] = self.daily_data["close"].rolling(window=60).mean()
         return self.daily_data
     
@@ -955,6 +956,7 @@ class QuantStrategy:
         weekly_data["w_5_ma"] = weekly_data["close"].rolling(window=5).mean()
         weekly_data["w_10_ma"] = weekly_data["close"].rolling(window=10).mean()
         weekly_data["w_20_ma"] = weekly_data["close"].rolling(window=20).mean()
+        weekly_data["w_40_ma"] = weekly_data["close"].rolling(window=40).mean()
         weekly_data["w_60_ma"] = weekly_data["close"].rolling(window=60).mean()
         
         return weekly_data
