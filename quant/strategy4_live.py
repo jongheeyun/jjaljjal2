@@ -433,6 +433,18 @@ class Strategy4LiveExecutor:
                 cash = max(0.0, cash - entry_cost)
                 remaining_cap = max(0.0, remaining_cap - entry_cost)
                 self.store.save(self.state)
+                self.reporter.record_buy_event(
+                    ticker=ticker,
+                    ticker_name=name,
+                    executed_at=at,
+                    entry_price=fill_price,
+                    quantity=quantity,
+                    entry_cost=entry_cost,
+                    stop_price=position.stop_price,
+                    rank=candidate.rank,
+                    score=candidate.score,
+                    allowed_units=allowed,
+                )
                 self._record_trade_message(
                     messages,
                     self._buy_message(

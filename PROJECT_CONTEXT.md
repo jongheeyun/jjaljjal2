@@ -1,6 +1,6 @@
 # JjalJjal2 프로젝트 컨텍스트
 
-최종 갱신: 2026-12-29
+최종 갱신: 2026-12-30
 
 이 문서는 긴 대화가 압축되거나 새로운 Codex 작업에서 개발을 이어갈 때 사용하는 영구 인수인계 문서다. 실제 동작은 코드와 테스트가 최종 기준이며, 이 문서와 코드가 다르면 차이를 확인한 뒤 문서를 갱신한다.
 
@@ -254,11 +254,12 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
 - **실전 안전 원칙 및 메뉴**:
   - 메뉴 `16. 전략4 백테스트 (듀얼 모멘텀 + 5유닛)` 또는 독립 명령 `.venv-1/bin/python -m quant.strategy4_historical --start 20210101 --end YYYYMMDD`로 로컬 DB(`db/stock.db`) + KOSPI 지수 기반 백테스트를 실행하고 `reports/strategy4/`에 거래 CSV를 저장한다.
   - 메뉴 `17. 전략4 실전매매 (LS증권 실계좌)`는 메뉴 13과 동일하게 `LIVE`를 정확히 입력해야 실행된다.
-  - 전용 상태 파일 `data/strategy4_live_state.json`에 보유 포지션·종목유닛(`perf_units`)·리밸런싱 경과 거래일·당일 매수 이력·중단 상태를 원자적으로 저장한다. 완료 거래는 `data/strategy4_completed_trades.csv`에 누적한다.
+  - 전용 상태 파일 `data/strategy4_live_state.json`에 보유 포지션·종목유닛(`perf_units`)·리밸런싱 경과 거래일·당일 매수 이력·중단 상태를 원자적으로 저장한다. 실전 매수 체결은 `data/strategy4_buy_events.csv`, 완료 매도 거래는 `data/strategy4_completed_trades.csv`에 누적한다.
+  - 메인 프로그램이 실행 중이면 평일 **15:30**에 전략4 일일 투자 보고서(`reports/strategy4/strategy4_daily_report_YYYYMMDD.html`)와 일일 거래 CSV를 자동 생성해 요약 메시지와 함께 텔레그램으로 전송한다(`data/strategy4_daily_report_sent_dates.txt`로 중복 방지, 15:30 이후 시작 시 소급 전송 없음). 보고서에는 당일 매수·매도 내역과 전략4 보유종목 현황(15:30 LS 현재가 기준 평가금액·평가손익·수익률·하드 손절가·손절 여유·스탁이지 링크)을 정리하며 타 전략·수동 보유 종목은 포함하지 않는다. 단독 생성 명령은 `.venv-1/bin/python -m quant.strategy4_daily_report --date YYYYMMDD`다.
   - 전략4 상태 파일에 기록된 종목(`strategy_id="strategy4"`)만 매도·축소·손절하며 전략2나 수동 보유 종목은 건드리지 않는다. 이미 계좌에 보유 중인 타 전략·수동 종목은 신규 매수 대상에서 제외한다.
   - LS 주문 체결이 불확실하거나 타임아웃되면 `manual_review_required=True`로 저장 후 즉시 중단하며 자동 재주문을 하지 않는다.
   - 설정은 `config.ini`의 선택 섹션 `[strategy4]`에서 읽으며(예시는 `config.example.ini`), 섹션이 없으면 U5 기본값을 사용한다. 실전 전용 `max_investment_amount`(원 단위 투자금 상한, 0 또는 생략 시 계좌 전체 평가금액 기준)와 `max_positions`(최대 동시 보유 종목 수 상한, 0 또는 생략 시 허용 유닛 2~5 그대로 적용)를 지정할 수 있다.
-- **테스트**: `tests/test_strategy4.py`, `tests/test_strategy4_live.py`에서 모의 브로커·임시 DB·합성 시세로 검증하며 실계좌 주문과 텔레그램 전송은 수행하지 않는다.
+- **테스트**: `tests/test_strategy4.py`, `tests/test_strategy4_live.py`, `tests/test_strategy4_daily_report.py`에서 모의 브로커·임시 DB·합성 시세로 검증하며 실계좌 주문과 텔레그램 전송은 수행하지 않는다.
 
 ## 운영자가 직접 관리하기로 한 사항
 
@@ -292,7 +293,8 @@ LS증권 OpenAPI를 이용해 국내 주식 데이터를 수집하고 여러 전
 - `quant/strategy4_historical.py`: 공통 DB 기반 전략4 백테스트 실행
 - `quant/strategy4_live.py`: 전략4 LS 실계좌 주간 리밸런싱·장중 손절·상태 보존 실행기
 - `quant/strategy4_settings.py`: `config.ini` `[strategy4]` 설정 로딩과 검증
-- `quant/strategy4_trade_report.py`: 전략4 거래 CSV 리포터
+- `quant/strategy4_trade_report.py`: 전략4 매수 이벤트·완료 거래 CSV 리포터
+- `quant/strategy4_daily_report.py`: 전략4 15:30 일일 투자 보고서(당일 매매 + 보유종목 현황 HTML)
 - `db/stock_db.py`: 모든 전략이 공유하는 SQLite 저장소
 - `sys_trading/ls_security_openapi.py`: LS증권 API와 주문 체결 확인
 

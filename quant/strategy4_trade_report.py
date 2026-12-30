@@ -32,6 +32,20 @@ class Strategy4TradeReporter:
         "거래후종목유닛",
     )
 
+    BUY_FIELDNAMES = (
+        "체결시각",
+        "매수일",
+        "종목코드",
+        "종목명",
+        "매수가",
+        "수량",
+        "매수금액",
+        "손절가",
+        "모멘텀순위",
+        "모멘텀점수",
+        "허용유닛",
+    )
+
     EXIT_REASON_LABELS = {
         Strategy4ExitReason.STOP_LOSS: "하드 손절(-8%)",
         Strategy4ExitReason.RANK_EXIT: "모멘텀 순위 이탈(Top 12 밖)",
@@ -43,9 +57,11 @@ class Strategy4TradeReporter:
         self,
         output_dir: str | Path = "reports/strategy4",
         ledger_path: str | Path = "data/strategy4_completed_trades.csv",
+        buy_ledger_path: str | Path = "data/strategy4_buy_events.csv",
     ):
         self.output_dir = Path(output_dir)
         self.ledger_path = Path(ledger_path)
+        self.buy_ledger_path = Path(buy_ledger_path)
 
     def write_backtest_report(
         self,
@@ -63,6 +79,56 @@ class Strategy4TradeReporter:
         )
         self._write_rows(path, rows)
         return str(path.resolve()), len(rows)
+
+    def record_buy_event(
+        self,
+        *,
+        ticker: str,
+        ticker_name: str,
+        executed_at: datetime,
+        entry_price: float,
+        quantity: int,
+        entry_cost: float,
+        stop_price: float,
+        rank: int = 0,
+        score: float = 0.0,
+        allowed_units: int = 0,
+    ) -> bool:
+        """Append one live buy execution unless already recorded."""
+        row = {
+            "체결시각": executed_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "매수일": executed_at.strftime("%Y-%m-%d"),
+            "종목코드": ticker,
+            "종목명": ticker_name,
+            "매수가": f"{entry_price:.2f}",
+            "수량": str(quantity),
+            "매수금액": f"{entry_cost:.2f}",
+            "손절가": f"{stop_price:.2f}",
+            "모멘텀순위": str(rank) if rank > 0 else "",
+            "모멘텀점수": f"{score:.4f}" if rank > 0 else "",
+            "허용유닛": str(allowed_units) if allowed_units > 0 else "",
+        }
+        existing_keys = set()
+        if self.buy_ledger_path.exists():
+            with self.buy_ledger_path.open("r", encoding="utf-8-sig", newline="") as file:
+                existing_keys = {
+                    self._buy_row_key(existing)
+                    for existing in csv.DictReader(file)
+                }
+        if self._buy_row_key(row) in existing_keys:
+            return False
+
+        self.buy_ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        write_header = (
+            not self.buy_ledger_path.exists()
+            or self.buy_ledger_path.stat().st_size == 0
+        )
+        with self.buy_ledger_path.open("a", encoding="utf-8-sig", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=self.BUY_FIELDNAMES)
+            if write_header:
+                writer.writeheader()
+            writer.writerow(row)
+        return True
 
     def record_completed_trade(
         self,
@@ -162,4 +228,13 @@ class Strategy4TradeReporter:
             row.get("매도일", ""),
             row.get("수량", ""),
             row.get("매도가", ""),
+        )
+
+    @staticmethod
+    def _buy_row_key(row: Mapping[str, str]) -> tuple:
+        return (
+            row.get("체결시각", ""),
+            row.get("종목코드", ""),
+            row.get("수량", ""),
+            row.get("매수가", ""),
         )

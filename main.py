@@ -1307,6 +1307,107 @@ async def strategy2_daily_report_scheduler():
             await asyncio.sleep(300)
 
 
+def _next_strategy4_daily_report_time(now: datetime, sent_dates=None) -> datetime:
+    """Return the next weekday 15:30 run for Strategy 4 without catch-up."""
+    sent_dates = sent_dates or set()
+    target = now.replace(hour=15, minute=30, second=0, microsecond=0)
+    if now.weekday() < 5 and now.date() not in sent_dates and now <= target:
+        return target
+
+    target += timedelta(days=1)
+    while target.weekday() >= 5:
+        target += timedelta(days=1)
+    return target
+
+
+async def strategy4_daily_report_scheduler():
+    """Automatically create and send the Strategy 4 daily HTML report at 15:30."""
+    from quant.strategy4_daily_report import (
+        Strategy4DailyReport,
+        format_daily_report_telegram_message,
+    )
+    from quant.strategy4_live import Strategy4LiveStateStore
+    from quant.strategy4_settings import load_strategy4_settings
+    from quant.strategy4_trade_report import Strategy4TradeReporter
+
+    logger = logging_config.get_logger("jjaljjal2")
+    config = configparser.ConfigParser()
+    config.read("config.ini", encoding="utf-8")
+    try:
+        notifier = TelegramNotifier(
+            token=config["telegram"]["T_BOT_TOKEN"],
+            chat_id=config["telegram"]["T_CHAT_ID"],
+        )
+    except (KeyError, TypeError) as exc:
+        logger.error("전략4 일일 보고서 스케줄러 설정 오류: %s", exc)
+        return
+
+    sent_log_path = Path("data/strategy4_daily_report_sent_dates.txt")
+    sent_dates = set()
+    if sent_log_path.exists():
+        for value in sent_log_path.read_text(encoding="utf-8").splitlines():
+            try:
+                sent_dates.add(datetime.strptime(value, "%Y-%m-%d").date())
+            except ValueError:
+                logger.warning("잘못된 전략4 보고서 전송 기록을 무시합니다: %s", value)
+
+    def _build_report(report_date):
+        settings = load_strategy4_settings()
+        csv_reporter = Strategy4TradeReporter()
+        csv_reporter.write_daily_report(report_date)
+
+        quote_lookup = None
+        state = Strategy4LiveStateStore("data/strategy4_live_state.json").load()
+        if state.positions:
+            try:
+                broker = ls_api.LSSecurityOpenAPI()
+                quote_lookup = broker.get_current_stock_data
+            except Exception as exc:
+                logger.warning(
+                    "전략4 일일 보고서 종가 조회용 LS 연결 실패(매수가 기준 대체): %s",
+                    exc,
+                )
+
+        html_reporter = Strategy4DailyReport(
+            strategy_config=settings.strategy_config
+        )
+        return html_reporter.generate_daily(
+            report_date,
+            quote_lookup=quote_lookup,
+            pause_seconds=1.0 if quote_lookup is not None else 0.0,
+        )
+
+    while True:
+        now = datetime.now()
+        target = _next_strategy4_daily_report_time(now, sent_dates)
+        await asyncio.sleep(max(0.0, (target - now).total_seconds()))
+        report_date = target.date()
+        report_created = False
+        try:
+            summary = await asyncio.to_thread(_build_report, report_date)
+            message = format_daily_report_telegram_message(summary)
+            print(message)
+            logger.info(message)
+            await notifier.send_message(message)
+            sent_doc = await notifier.send_document(summary.report_path)
+            if sent_doc is False:
+                raise RuntimeError("전략4 일일 HTML 보고서 문서 전송 실패")
+            report_created = True
+        except Exception as exc:
+            logger.error(
+                "전략4 일일 투자 보고서 생성/전송 실패: %s",
+                exc,
+                exc_info=True,
+            )
+        if report_created:
+            sent_dates.add(report_date)
+            sent_log_path.parent.mkdir(parents=True, exist_ok=True)
+            with sent_log_path.open("a", encoding="utf-8") as file:
+                file.write(f"{report_date:%Y-%m-%d}\n")
+        else:
+            await asyncio.sleep(300)
+
+
 def _next_market_trend_report_time(now: datetime, sent_dates=None) -> datetime:
     """Return the next 16:00 run without catching up a missed startup run."""
     sent_dates = sent_dates or set()
@@ -1577,6 +1678,9 @@ async def main_menu():
 
     operation_lock = asyncio.Lock()
     daily_report_task = asyncio.create_task(strategy2_daily_report_scheduler())
+    strategy4_daily_report_task = asyncio.create_task(
+        strategy4_daily_report_scheduler()
+    )
     high_volume_task = asyncio.create_task(strategy2_high_volume_report_scheduler())
     market_trend_task = asyncio.create_task(
         market_trend_report_scheduler(operation_lock)
@@ -1608,9 +1712,19 @@ async def main_menu():
             async with operation_lock:
                 await _execute_menu_choice(choice, async_input)
     finally:
-        for task in (daily_report_task, market_trend_task, high_volume_task):
+        for task in (
+            daily_report_task,
+            strategy4_daily_report_task,
+            market_trend_task,
+            high_volume_task,
+        ):
             task.cancel()
-        for task in (daily_report_task, market_trend_task, high_volume_task):
+        for task in (
+            daily_report_task,
+            strategy4_daily_report_task,
+            market_trend_task,
+            high_volume_task,
+        ):
             try:
                 await task
             except asyncio.CancelledError:
